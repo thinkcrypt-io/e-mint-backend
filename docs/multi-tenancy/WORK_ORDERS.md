@@ -6,7 +6,15 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-11-25)
+## Handoff — read this first (kept current; last updated 2026-11-29)
+
+**2026-11-29 — Chatbot: run-ai over socket.io + Social bot.** run-ai chat goes over socket.io
+(`library/functions/chatbot/socket.ts`, websocket-only, attached in server.ts) because Heroku drops HTTP at 30 s; the
+backend keeps history in `ChatbotConversation` (30-day TTL). The Social bot (tenant AI → Social bot) is a hosted Meta
+webhook per project: `https://api.mintapp.cloud/public/meta/<project _id>` (`routes-public/meta.ts`,
+`library/functions/chatbot/meta.ts`). It is signed with the project's App secret (rawBody kept for `/public/meta/`),
+keys live on ChatbotSettings `meta*` (sealed), and `PUT /tenant/api/p/<project>/chatbot/meta` checks them with Graph and
+subscribes the Page. **Backend not deployed.**
 
 **2026-11-25 — Buyer order items carry their picture and variant.** `publicOrder` items now include `product` and
 `variant` ids, and `withItemPictures()` (commerce/orders.ts) adds `image` (variant's own, else the product's), `slug`,
