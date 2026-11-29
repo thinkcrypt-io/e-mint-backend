@@ -14,6 +14,8 @@ dotenv.config();
  * Needs `npm run build` first. Safe to re-run.
  *
  * A store with no shared login is named by its project instead: `project:<name>` (store admin access).
+ * Any other project is named by its public address: `project:<publicSlug>` — super admin, since a panel login with
+ * no role sees nothing outside a store. An accounting project's link opens Mint Accounting (ACCOUNTING_URL).
  *
  * Run with:  node scripts/makeDemoLogins.js admin1@mintapp.site project:Footshop …            (dry run)
  *            node scripts/makeDemoLogins.js --apply admin1@mintapp.site …
@@ -22,6 +24,7 @@ const apply = process.argv.includes('--apply');
 const emails = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const COMMERCE = (process.env.COMMERCE_URL || 'https://commerce.mintapp.site').replace(/\/+$/, '');
 const PANEL = (process.env.PANEL_URL || 'https://panel.tcrypt.site').replace(/\/+$/, '');
+const ACCOUNTING = (process.env.ACCOUNTING_URL || 'https://accounting.tcrypt.site').replace(/\/+$/, '');
 
 const run = async () => {
 	await mongoose.connect(process.env.MONGO_CONNECTION_URI);
@@ -29,20 +32,22 @@ const run = async () => {
 	for (const email of emails) {
 		let shared = null;
 		if (email.startsWith('project:')) {
-			const named = await TenantProject.find({ name: email.slice(8), type: 'ecommerce' }).lean();
+			const name = email.slice(8);
+			const bySlug = await TenantProject.find({ publicSlug: name }).lean();
+			const named = bySlug.length ? bySlug : await TenantProject.find({ name, type: 'ecommerce' }).lean();
 			if (named.length !== 1) {
-				console.log(`${email}: ${named.length} store projects by that name — skipped`);
+				console.log(`${email}: ${named.length} projects by that address / store name — skipped`);
 				continue;
 			}
 			const [p] = named;
-			shared = { project: p._id, organization: p.organization, createdBy: p.createdBy, role: null, superAdmin: false };
+			shared = { project: p._id, organization: p.organization, createdBy: p.createdBy, role: null, superAdmin: p.type !== 'ecommerce' };
 		} else shared = await PanelAdmin.findOne({ $or: [{ email }, { username: email }] }).lean();
 		if (!shared) {
 			console.log(`${email}: no such login — skipped`);
 			continue;
 		}
 		const project = await TenantProject.findById(shared.project).lean();
-		const app = project?.type === 'ecommerce' ? COMMERCE : PANEL;
+		const app = project?.type === 'ecommerce' ? COMMERCE : project?.type === 'accounting' ? ACCOUNTING : PANEL;
 		let demo = await PanelAdmin.findOne({ project: shared.project, demo: true }).select('+demoKey').lean();
 		const access = shared.superAdmin ? 'super admin' : shared.role ? `role ${shared.role}` : 'store admin';
 		if (demo) {

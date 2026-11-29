@@ -137,6 +137,10 @@ All under `~/Desktop/proj/e-mint` (the folder itself is not a git repo).
   is a page now (out of `ACCOUNTING_SOON`); DonutChart got `centerFormat`. Checked in headless Chrome on scratch
   (Demo Traders): numbers, period switch, settings hide/show. Backend not deployed.
 
-## Next step
+- 2026-11-29: backend deployed (Heroku v295 = 1298737e); `upgradeBooks.js --adopt thinkcrypt-expense-management
+  --apply` run on prod (type accounting, books ready, 36 models marked). Demo login for it made with
+  `scripts/makeDemoLogins.js --apply project:thinkcrypt-expense-management` (now takes `project:<publicSlug>` for any
+  project: super admin; accounting → accounting.tcrypt.site). Its 1-hour demo link signs in on the live site (checked).
+
 
 Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-management --apply`), then AC-07. Small follow-up: add `use_accounting` → accounting.tcrypt.site to the other three apps' login pages.
