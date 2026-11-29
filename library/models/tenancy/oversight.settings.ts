@@ -166,19 +166,26 @@ export const tenantProjectSettings: SettingsType<any> = {
 		filter: yesNo('isActive', 'Active'),
 		schema: { default: true, sort: true, helperText: 'Switched off: archived — read-only, its public API answers 404.' },
 	},
+	chatbotEnabled: {
+		title: 'Chatbot',
+		type: 'boolean',
+		edit: true,
+		filter: yesNo('chatbotEnabled', 'Chatbot'),
+		schema: { default: true, sort: true, helperText: 'On: the project can set up and run its AI chatbot (docs/chatbot). Off: its Chatbot page is locked.' },
+	},
 	createdAt: created,
 };
 
 export const tenantProjectConfig = {
-	fields: ['name', 'organization', 'type', 'publicSlug', 'domains', 'isActive', 'createdAt'],
-	table: ['name', 'organization', 'type', 'publicSlug', 'isActive', 'createdAt'],
-	form: [{ sectionTitle: 'Project', fields: ['name', 'isActive'] }],
+	fields: ['name', 'organization', 'type', 'publicSlug', 'domains', 'isActive', 'chatbotEnabled', 'createdAt'],
+	table: ['name', 'organization', 'type', 'publicSlug', 'isActive', 'chatbotEnabled', 'createdAt'],
+	form: [{ sectionTitle: 'Project', fields: ['name', ['isActive', 'chatbotEnabled']] }],
 	route: {
 		title: 'Tenant projects',
 		path: 'tenant-projects',
 		menu: [
-			{ type: 'view-modal', title: 'View', fields: ['name', 'organization', 'type', 'publicSlug', 'domains', 'isActive', 'createdAt'] },
-			{ type: 'edit-modal', title: 'Edit', layout: [{ sectionTitle: 'Project', fields: ['name', 'isActive'] }] },
+			{ type: 'view-modal', title: 'View', fields: ['name', 'organization', 'type', 'publicSlug', 'domains', 'isActive', 'chatbotEnabled', 'createdAt'] },
+			{ type: 'edit-modal', title: 'Edit', layout: [{ sectionTitle: 'Project', fields: ['name', ['isActive', 'chatbotEnabled']] }] },
 		],
 	},
 };

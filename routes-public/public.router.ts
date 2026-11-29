@@ -66,6 +66,7 @@ import { storeSearch, storeSuggest } from '../library/functions/commerce/search/
 import { logSearch, popularQueries, recordEvents } from '../library/functions/commerce/search/events.js';
 import { listSearchUsesEngine, publicAnswer, searchIsOn, searchRequestOf } from '../library/functions/commerce/search/http.js';
 import { createWebsite, myWebsiteOrder, myWebsiteOrders, publicOrder, trackWebsite } from '../library/functions/commerce/orders.js';
+import { reply as chatbotReply, settingsOf as chatbotSettingsOf, staffMessage as chatbotStaff } from '../library/functions/chatbot/reply.js';
 import {
 	fieldKeys,
 	isId,
@@ -969,6 +970,74 @@ router.get(
  * site, design, layout, tree, SEO, menu, page links, tags, widgets.
  * 404 { error: 'not-found' } when nothing is published at the path.
  */
+/* ------------------------------------------------------------ the chatbot (docs/chatbot D8) */
+
+// A visitor on the project's website: 20 messages in 10 minutes from one address. A server key (the site's own server
+// passing its visitors on, or Messenger / Instagram) skips it — that server limits its own visitors.
+const chatLimit = rateLimit({ name: 'public-chatbot', windowMs: 10 * 60 * 1000, max: 20, skip: (req: any) => String(req.headers['x-api-key'] || req.headers.authorization || '').includes('mint_sk_') });
+const CHAT_VISITOR = /^[A-Za-z0-9_:-]{6,120}$/;
+const CHAT_CHANNELS = ['website', 'messenger', 'instagram', 'whatsapp', 'other'];
+
+/** A browser on another site may not use the project's chatbot (it would spend the project's AI credit). */
+const chatOriginOk = (req: any) => {
+	const origin = String(req.headers.origin || '');
+	if (!origin) return true;
+	let host = '';
+	try {
+		host = new URL(origin).hostname.toLowerCase();
+	} catch {
+		return false;
+	}
+	if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) return true;
+	const domains: string[] = (req.project.domains || []).map((d: string) => String(d).toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, ''));
+	if (!domains.length) return true;
+	const bare = host.replace(/^www\./, '');
+	return domains.some(d => bare === d || bare.endsWith(`.${d}`));
+};
+
+// The chatbot's settings a website needs to draw its chat: name, greeting — whether it answers at all.
+router.get(
+	'/chatbot',
+	handle(async (req: any) => {
+		const s: any = await chatbotSettingsOf();
+		return { on: !!(req.project.chatbotEnabled && s?.live), name: s?.name || 'Assistant', greeting: s?.greeting || '' };
+	})
+);
+
+// One message → the reply. Website visitors with the project key; other channels need a server key.
+router.post(
+	'/chatbot/chat',
+	chatLimit,
+	handle(async (req: any) => {
+		const channel = String(req.body?.channel || 'website');
+		if (!CHAT_CHANNELS.includes(channel)) throw new TenancyError(400, 'Unknown channel');
+		const key = await serverKeyOf(req);
+		if (!key && sendsServerKey(req) && String(req.headers['x-api-key'] || req.headers.authorization || '').includes('mint_sk_'))
+			throw new TenancyError(401, 'That server key isn’t valid — it may have been revoked.', 'key_invalid');
+		if (channel !== 'website' && !key) throw new TenancyError(401, 'Only your server (with a server key) can send messages for this channel.', 'key_required');
+		if (!key && !chatOriginOk(req)) throw new TenancyError(403, 'This site isn’t one of the project’s domains.', 'origin_not_allowed');
+		const visitor = String(req.body?.visitorId || req.body?.externalId || '');
+		if (!CHAT_VISITOR.test(visitor)) throw new TenancyError(400, 'visitorId: 6–120 letters, digits, - _ or :');
+		const text = String(req.body?.message || '').trim().slice(0, channel === 'website' ? 1000 : 2000);
+		if (!text) throw new TenancyError(400, 'Write a message first.');
+		const name = key ? String(req.body?.name || '').slice(0, 120) : '';
+		const page = String(req.body?.page || '').slice(0, 200);
+		return chatbotReply({ project: req.project, channel, externalId: visitor, text, name, page: page || channel });
+	})
+);
+
+// The team wrote in a chat outside Mint (Meta Business Suite): the bot pauses there. Server key only.
+router.post(
+	'/chatbot/staff',
+	handle(async (req: any) => {
+		if (!(await serverKeyOf(req))) throw new TenancyError(401, 'This needs a server key.', 'key_required');
+		const channel = String(req.body?.channel || '');
+		const visitor = String(req.body?.visitorId || req.body?.externalId || '');
+		if (!CHAT_CHANNELS.includes(channel) || !CHAT_VISITOR.test(visitor)) throw new TenancyError(400, 'channel and visitorId are needed');
+		return chatbotStaff({ channel, externalId: visitor, text: String(req.body?.message || '') });
+	})
+);
+
 router.get('/render', async (req: any, res: any) => {
 	try {
 		await ensureProjectKey(req.project); // the page's scripts carry it (docs/api-builder D14)

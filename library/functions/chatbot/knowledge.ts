@@ -1,0 +1,130 @@
+import ModelDefinition from '../../models/builder/modelDefinition.model.js';
+import Organization from '../../models/tenancy/organization.model.js';
+import { compiledModel, syncDynamicModels } from '../dynamicModels.function.js';
+import { currentScope } from '../tenantScope.function.js';
+import { liveFind } from '../drafts.function.js';
+import { CHAT_ROUTES } from './kit.js';
+
+/**
+ * What a project's chatbot knows (docs/chatbot D5), as one text for the AI's instructions:
+ *   - the business (the project's business details, or its organization's)
+ *   - the active Chatbot knowledge articles — topic "rules" are instructions, the rest are facts
+ *   - records of the project's own models picked on the Chatbot page
+ * Kept for 2 minutes per project and settings version. Capped at MAX characters, the articles first.
+ */
+const TTL = 2 * 60 * 1000;
+export const MAX = 150_000;
+const PER_RECORD = 1500;
+const cache = new Map<string, { at: number; out: Knowledge }>();
+
+export type Knowledge = { rules: string; text: string; chars: number; trimmed: boolean; counts: { articles: number; records: number } };
+
+/** Fields a bot never reads: secrets, files and links to other records. */
+const SKIP_KINDS = new Set(['password', 'image', 'images', 'file', 'files', 'color', 'reference', 'references', 'icon', 'json', 'vseo', 'seo', 'location']);
+
+export const plain = (v: any): string => {
+	if (v === null || v === undefined || v === '') return '';
+	if (typeof v === 'boolean') return v ? 'yes' : 'no';
+	if (v instanceof Date) return v.toISOString().slice(0, 10);
+	if (Array.isArray(v)) return v.map(plain).filter(Boolean).join(', ');
+	if (typeof v === 'object') {
+		// Key-value pairs (WO-59) and other small objects
+		if ('key' in v && 'value' in v) return `${plain(v.key)}: ${plain(v.value)}`;
+		return Object.entries(v)
+			.filter(([k]) => !k.startsWith('_'))
+			.map(([k, x]) => `${k}: ${plain(x)}`)
+			.join('; ')
+			.slice(0, 500);
+	}
+	return String(v)
+		.replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, '\n')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/&nbsp;/g, ' ')
+		.replace(/&amp;/g, '&')
+		.replace(/&lt;/g, '<')
+		.replace(/&gt;/g, '>')
+		.replace(/[ \t]+/g, ' ')
+		.replace(/\n\s*\n+/g, '\n')
+		.trim();
+};
+
+/** The fields a picked model offers the bot: what the Chatbot page lists. */
+export const readableFields = (def: any) =>
+	(def?.fields || []).filter((f: any) => f?.key && !SKIP_KINDS.has(f.kind)).map((f: any) => ({ key: f.key, label: f.label || f.key, kind: f.kind }));
+
+const businessText = async (project: any) => {
+	let b = project?.business;
+	if (!b?.name) {
+		const org: any = await Organization.findById(project?.organization, { name: 1, business: 1 }).lean();
+		b = org?.business?.name ? org.business : { name: org?.name };
+	}
+	const lines = [
+		b?.name && `Name: ${b.name}`,
+		b?.website && `Website: ${b.website}`,
+		b?.phone && `Phone: ${b.phone}`,
+		b?.email && `Email: ${b.email}`,
+		b?.address && `Address: ${b.address}`,
+	].filter(Boolean);
+	return lines.length ? `## The business\n${lines.join('\n')}` : '';
+};
+
+const recordsText = async (src: any) => {
+	const def: any = await ModelDefinition.findOne({ route: src.route, active: { $ne: false } }).lean();
+	const Model = def ? compiledModel(def.name) : null;
+	if (!Model) return { text: '', count: 0 };
+	const offered = readableFields(def);
+	const fields = src.fields?.length ? offered.filter((f: any) => src.fields.includes(f.key)) : offered;
+	if (!fields.length) return { text: '', count: 0 };
+	// Only what's live: switched-off records stay out
+	const filter: any = {};
+	for (const key of ['active', 'isActive']) if (def.fields.some((f: any) => f.key === key && f.kind === 'boolean')) filter[key] = { $ne: false };
+	// A model with drafts: the published version of each record (docs/cms)
+	const rows: any[] = await liveFind(def, Model, { query: filter, sort: { createdAt: -1 }, limit: Math.min(Number(src.limit) || 100, 300) });
+	if (!rows.length) return { text: '', count: 0 };
+	const lines = rows.map(r =>
+		`- ${fields
+			.map((f: any): [string, string] => [f.label, plain(r[f.key])])
+			.filter(([, v]: [string, string]) => v)
+			.map(([l, v]: [string, string]) => `${l}: ${v}`)
+			.join(' | ')}`.slice(0, PER_RECORD)
+	);
+	return { text: `## ${src.label || def.title || def.name}\n${lines.join('\n')}`, count: rows.length };
+};
+
+export const buildKnowledge = async (project: any, settings: any, { fresh = false } = {}): Promise<Knowledge> => {
+	const key = `${currentScope()?.project || 'admin'}:${new Date(settings?.updatedAt || 0).getTime()}`;
+	const hit = cache.get(key);
+	if (!fresh && hit && Date.now() - hit.at < TTL) return hit.out;
+
+	await syncDynamicModels({});
+	const kdef: any = await ModelDefinition.findOne({ route: CHAT_ROUTES.knowledge, active: { $ne: false } }).lean();
+	const KModel = kdef ? compiledModel(kdef.name) : null;
+	const articles: any[] = KModel ? await KModel.find({ active: { $ne: false } }).sort({ order: 1, createdAt: 1 }).limit(500).lean() : [];
+	const rules = articles.filter(a => a.topic === 'rules').map(a => `- ${a.title}: ${plain(a.content)}`);
+	const facts = articles.filter(a => a.topic !== 'rules').map(a => `### ${a.title}\n${plain(a.content)}`);
+
+	const parts: string[] = [];
+	const business = await businessText(project).catch(() => '');
+	if (business) parts.push(business);
+	if (facts.length) parts.push(`## Knowledge articles\n\n${facts.join('\n\n')}`);
+	let records = 0;
+	for (const src of settings?.sources || []) {
+		const r = await recordsText(src).catch((e: any) => (console.error('chatbot source:', src.route, e?.message), { text: '', count: 0 }));
+		if (r.text) parts.push(r.text);
+		records += r.count;
+	}
+
+	let text = parts.join('\n\n');
+	const trimmed = text.length > MAX;
+	if (trimmed) text = `${text.slice(0, MAX)}\n[…the rest didn’t fit]`;
+	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records } };
+	if (cache.size > 500) cache.delete(cache.keys().next().value as string);
+	cache.set(key, { at: Date.now(), out });
+	return out;
+};
+
+/** Settings saved or an article changed: the next answer reads everything again. */
+export const forgetKnowledge = () => {
+	const p = `${currentScope()?.project || 'admin'}:`;
+	for (const k of cache.keys()) if (k.startsWith(p)) cache.delete(k);
+};

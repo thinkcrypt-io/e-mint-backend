@@ -61,6 +61,7 @@
 		"json2csv": "^6.0.0-alpha.2",
 		"jsonwebtoken": "^9.0.2",
 		"lodash": "^4.17.21",
+		"mammoth": "^1.13.0",
 		"moment": "^2.30.1",
 		"mongodb": "^6.10.0",
 		"mongoose": "^8.7.3",
@@ -78,6 +79,7 @@
 		"swagger-ui-express": "^5.0.1",
 		"textnow-api": "^1.0.3",
 		"ua-parser-js": "^2.0.0",
+		"unpdf": "^2.2.3",
 		"yamljs": "^0.3.0"
 	}
 }

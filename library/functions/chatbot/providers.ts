@@ -1,0 +1,154 @@
+import Anthropic from '@anthropic-ai/sdk';
+
+/**
+ * One chatbot answer from the AI the project picked (docs/chatbot D3), with the project's own key: Claude through the
+ * Anthropic SDK, OpenAI and Gemini through their REST APIs. Each runs the same small tool loop (at most 3 rounds):
+ * the AI may call a tool (save_lead), we run it and send back what happened, then it writes the reply.
+ */
+
+export type Turn = { role: 'user' | 'assistant'; content: string };
+export type Tool = { name: string; description: string; parameters: any };
+export type AskInput = {
+	provider: string;
+	model: string;
+	apiKey: string;
+	system: string;
+	turns: Turn[];
+	tools: Tool[];
+	onTool: (name: string, input: any) => Promise<string>;
+	maxTokens?: number;
+};
+export type AskResult = { text: string; refused?: boolean };
+
+/** Something the team can act on: the key, the model, the account's quota — said plainly. */
+export class AiError extends Error {
+	status: number;
+	constructor(status: number, message: string) {
+		super(message);
+		this.status = status;
+	}
+}
+
+export const MODEL_CHOICES: Record<string, { value: string; label: string }[]> = {
+	anthropic: [
+		{ value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 — fast and low cost (recommended)' },
+		{ value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 — smarter, costs more' },
+		{ value: 'claude-opus-5-5', label: 'Claude Opus 5.5 — the most capable, costs the most' },
+	],
+};
+
+const ROUNDS = 3;
+
+const explain = (provider: string, status: number, detail: string) => {
+	const who = provider === 'anthropic' ? 'Anthropic' : provider === 'openai' ? 'OpenAI' : 'Google';
+	if (status === 401 || status === 403) return new AiError(400, `${who} refused the API key. Check it on the Chatbot page.`);
+	if (status === 404) return new AiError(400, `${who} doesn’t know that model name. Pick or type another one.`);
+	if (status === 429) return new AiError(429, `${who} says the account is over its limit or out of credit. ${detail}`.trim());
+	if (status === 400) return new AiError(400, `${who} turned the request down: ${detail || 'bad request'}`);
+	return new AiError(502, `${who} didn’t answer (${status || 'no connection'}). Try again in a moment.`);
+};
+
+/* ---------------------------------------------------------------- Claude */
+
+const askAnthropic = async (a: AskInput): Promise<AskResult> => {
+	const client = new Anthropic({ apiKey: a.apiKey, maxRetries: 1, timeout: 45_000 });
+	const messages: any[] = a.turns.map(t => ({ role: t.role, content: t.content }));
+	const tools = a.tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters }));
+	for (let i = 0; i < ROUNDS; i++) {
+		let res: any;
+		try {
+			res = await client.messages.create({
+				model: a.model,
+				max_tokens: a.maxTokens || 700,
+				system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
+				...(tools.length && { tools }),
+				messages,
+			} as any);
+		} catch (e: any) {
+			throw explain('anthropic', e?.status || 0, e?.error?.error?.message || '');
+		}
+		if (res.stop_reason === 'refusal') return { text: '', refused: true };
+		const text = res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
+		const calls = res.content.filter((b: any) => b.type === 'tool_use');
+		if (res.stop_reason !== 'tool_use' || !calls.length) return { text };
+		messages.push({ role: 'assistant', content: res.content });
+		const results = [];
+		for (const call of calls) results.push({ type: 'tool_result', tool_use_id: call.id, content: await a.onTool(call.name, call.input || {}) });
+		messages.push({ role: 'user', content: results });
+	}
+	return { text: '' };
+};
+
+/* ---------------------------------------------------------------- OpenAI */
+
+const post = async (provider: string, url: string, headers: Record<string, string>, body: any) => {
+	let res: Response;
+	try {
+		res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(45_000) });
+	} catch {
+		throw explain(provider, 0, '');
+	}
+	const out: any = await res.json().catch(() => null);
+	if (!res.ok) throw explain(provider, res.status, String(out?.error?.message || '').slice(0, 300));
+	return out;
+};
+
+const askOpenAi = async (a: AskInput): Promise<AskResult> => {
+	const messages: any[] = [{ role: 'system', content: a.system }, ...a.turns.map(t => ({ role: t.role, content: t.content }))];
+	const tools = a.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+	for (let i = 0; i < ROUNDS; i++) {
+		const out = await post('openai', 'https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${a.apiKey}` }, {
+			model: a.model,
+			messages,
+			max_completion_tokens: a.maxTokens || 700,
+			...(tools.length && { tools }),
+		});
+		const msg = out?.choices?.[0]?.message || {};
+		if (msg.refusal) return { text: '', refused: true };
+		const calls: any[] = msg.tool_calls || [];
+		if (!calls.length) return { text: String(msg.content || '').trim() };
+		messages.push({ role: 'assistant', content: msg.content || null, tool_calls: calls });
+		for (const call of calls) {
+			let input = {};
+			try {
+				input = JSON.parse(call.function?.arguments || '{}');
+			} catch {}
+			messages.push({ role: 'tool', tool_call_id: call.id, content: await a.onTool(call.function?.name, input) });
+		}
+	}
+	return { text: '' };
+};
+
+/* ---------------------------------------------------------------- Gemini */
+
+const askGemini = async (a: AskInput): Promise<AskResult> => {
+	const contents: any[] = a.turns.map(t => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }));
+	const tools = a.tools.length ? [{ functionDeclarations: a.tools.map(t => ({ name: t.name, description: t.description, parameters: t.parameters })) }] : undefined;
+	const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.model)}:generateContent`;
+	for (let i = 0; i < ROUNDS; i++) {
+		const out = await post('gemini', url, { 'x-goog-api-key': a.apiKey }, {
+			systemInstruction: { parts: [{ text: a.system }] },
+			contents,
+			...(tools && { tools }),
+			generationConfig: { maxOutputTokens: a.maxTokens || 700 },
+		});
+		const cand = out?.candidates?.[0];
+		if (!cand || cand.finishReason === 'SAFETY' || out?.promptFeedback?.blockReason) return { text: '', refused: true };
+		const parts: any[] = cand.content?.parts || [];
+		const calls = parts.filter(p => p.functionCall);
+		if (!calls.length) return { text: parts.map(p => p.text || '').join('').trim() };
+		contents.push({ role: 'model', parts });
+		const answers = [];
+		for (const p of calls) answers.push({ functionResponse: { name: p.functionCall.name, response: { result: await a.onTool(p.functionCall.name, p.functionCall.args || {}) } } });
+		contents.push({ role: 'user', parts: answers });
+	}
+	return { text: '' };
+};
+
+export const ask = (a: AskInput): Promise<AskResult> => {
+	if (!a.apiKey) throw new AiError(400, 'Add the AI’s API key on the Chatbot page first.');
+	if (!a.model) throw new AiError(400, 'Pick a model on the Chatbot page first.');
+	if (a.provider === 'openai') return askOpenAi(a);
+	if (a.provider === 'gemini') return askGemini(a);
+	return askAnthropic(a);
+};

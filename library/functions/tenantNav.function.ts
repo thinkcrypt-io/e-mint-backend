@@ -155,6 +155,8 @@ export const tenantNav = (
 					...(can('view-analytics') ? [{ title: 'Analytics', href: '/analytics', icon: 'chart-line' }] : []),
 			  ])
 			: [];
+	// The AI chatbot (docs/chatbot): every project sees it; the page is locked until the super admin turns it on (D1).
+	const chatbot = inProject && (can('build') || can('manage-projects')) ? section('AI', 'bot', [{ title: 'Chatbot', href: '/chatbot', icon: 'bot' }]) : [];
 	// An API project has these at the top instead (tenantLead).
 	const audience = inProject && projectType !== 'api' ? section('API', 'plug-zap', apiItems(can, projectType !== 'website')) : [];
 	// Everyone who works with records uses the media library, so it isn't kept under Build.
@@ -205,5 +207,5 @@ export const tenantNav = (
 			? [{ title: 'Email', href: '/org/email', icon: 'mail' }, ...(inProject ? [] : [{ title: 'Settings', href: '/org/settings', icon: 'settings' }])]
 			: []),
 	]);
-	return [...reports, ...site, ...files, ...audience, ...activity, ...build, ...project, ...org];
+	return [...reports, ...site, ...chatbot, ...files, ...audience, ...activity, ...build, ...project, ...org];
 };

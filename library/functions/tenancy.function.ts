@@ -237,6 +237,8 @@ export const publicProject = (p: any) => ({
 	domains: p.domains || [],
 	mediaScope: p.mediaScope || 'project',
 	collaboration: collaborationOf(p),
+	// The chatbot is turned on for it by the super admin (docs/chatbot D1).
+	chatbotEnabled: !!p.chatbotEnabled,
 	isActive: p.isActive !== false,
 	...(p.preview && { preview: { expiresAt: p.preview.expiresAt, from: p.preview.from } }),
 	// A website template's starter code, filled for this project (docs/templates T-10).

@@ -42,6 +42,7 @@ import webhooksRouter, { overviewRouter } from './webhooks.router.js';
 import widgetsRouter from './widgets.router.js';
 import paymentsRouter from './payments.router.js';
 import commerceRouter from './commerce.router.js';
+import chatbotRouter from './chatbot.router.js';
 import { booksSetupRouter } from '../library/functions/accounting/install.js';
 import { accountingDashboardRouter } from '../library/functions/accounting/dashboard.js';
 import CommerceSettings from '../library/models/tenancy/commerceSettings.model.js';
@@ -264,6 +265,8 @@ router.use('/widgets', widgetsRouter);
 router.use('/payments', paymentsRouter);
 // An e-commerce project's store: settings, setup, POS, orders, returns (docs/ecommerce).
 router.use('/commerce', commerceRouter);
+// The project's AI chatbot (docs/chatbot): settings, knowledge, demo chat — locked until the super admin turns it on.
+router.use('/chatbot', notPanel, chatbotRouter);
 // An accounting project's books: whether they're set up, and trying again (docs/accounting AC-02).
 router.use('/accounting/books', booksSetupRouter());
 // Its dashboard: DiziCashier's cards and charts, and each login's choice of them (docs/accounting AC-06).

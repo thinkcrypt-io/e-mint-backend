@@ -1,0 +1,57 @@
+import mongoose, { Schema } from 'mongoose';
+import { tenantScoped } from '../../functions/tenantScope.function.js';
+
+/** The AIs a chatbot can run on (docs/chatbot D3). */
+export const CHATBOT_PROVIDERS = ['anthropic', 'openai', 'gemini'] as const;
+
+/**
+ * A project's chatbot (docs/chatbot): which AI and model, the project's own API key, how the bot behaves and what it
+ * reads besides its knowledge articles. One per project. The key is sealed (lib/crypto/secret.ts) and never read back:
+ * the panel only learns its last 4 characters. Works only while the super admin has the project's `chatbotEnabled` on.
+ */
+const source = new Schema(
+	{
+		/** One of the project's own models, by route. */
+		route: { type: String, trim: true, required: true, maxlength: 120 },
+		/** What to call these records in the bot's knowledge ("Packages"). Empty: the model's title. */
+		label: { type: String, trim: true, maxlength: 120, default: '' },
+		/** The fields the bot reads. Empty: every text, number, select and date field. */
+		fields: { type: [String], default: [] },
+		/** At most this many records, newest first. */
+		limit: { type: Number, min: 1, max: 300, default: 100 },
+	},
+	{ _id: false }
+);
+
+const schema = new Schema<any>(
+	{
+		/** Answering or not. Off: the public endpoints answer the fallback message and save nothing. */
+		live: { type: Boolean, default: false },
+		provider: { type: String, enum: CHATBOT_PROVIDERS, default: 'anthropic' },
+		model: { type: String, trim: true, maxlength: 120, default: 'claude-haiku-5-5' },
+		apiKey: { type: String, select: false, default: '' },
+		apiKeyLast4: { type: String, default: '' },
+		/** The bot's name and its first message in a website chat. */
+		name: { type: String, trim: true, maxlength: 80, default: 'Assistant' },
+		greeting: { type: String, trim: true, maxlength: 500, default: 'Hi! How can I help you today?' },
+		/** What the bot is for and how it talks — added to Mint's own rules. */
+		instructions: { type: String, trim: true, maxlength: 20000, default: '' },
+		/** What people get when the bot can't answer (no key, the AI failing, turned off). */
+		fallback: { type: String, trim: true, maxlength: 1000, default: 'Thanks for your message! Our team will get back to you soon.' },
+		/** Ask interested people for a name and phone or email, and save them as leads (D6). */
+		collectLeads: { type: Boolean, default: true },
+		/** Hours the bot stays quiet in a chat after the team writes in it (D7). */
+		pauseHours: { type: Number, min: 0, max: 168, default: 12 },
+		/** The most bot replies a day, across all chats — a brake on the project's AI bill. */
+		dailyLimit: { type: Number, min: 1, max: 100000, default: 500 },
+		/** Records of the project's own models the bot reads (D5). */
+		sources: { type: [source], default: [] },
+		updatedBy: { type: Schema.Types.ObjectId, ref: 'TenantUser' },
+	},
+	{ timestamps: true }
+);
+
+schema.plugin(tenantScoped);
+schema.index({ organization: 1, project: 1 }, { unique: true });
+
+export default mongoose.model<any>('ChatbotSettings', schema, 'chatbotsettings');

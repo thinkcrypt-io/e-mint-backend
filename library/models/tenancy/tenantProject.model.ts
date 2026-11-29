@@ -135,6 +135,8 @@ const schema = new Schema<any>(
 			type: new Schema({ comments: { type: Boolean, default: true }, mentions: { type: Boolean, default: true } }, { _id: false }),
 			default: undefined,
 		},
+		/** The chatbot (docs/chatbot D1): turned on per project by the super admin; until then the Chatbot page is locked. */
+		chatbotEnabled: { type: Boolean, default: false },
 		isActive: { type: Boolean, default: true },
 		createdBy: { type: Schema.Types.ObjectId, ref: 'TenantUser' },
 	},
