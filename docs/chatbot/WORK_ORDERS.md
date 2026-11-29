@@ -2,9 +2,9 @@
 
 | WO | What | Status |
 | --- | --- | --- |
-| CB-01 | `chatbotEnabled` on projects + super admin Edit; settings model; kit models; engine (Anthropic / OpenAI / Gemini, knowledge, save_lead, staff pause); tenant API (settings, models picker, documents, demo chat); public chat + staff endpoints | in progress |
-| CB-02 | Tenant panel Chatbot page: locked state, AI & key, behaviour, knowledge (articles, documents, model sources), demo chat, install (website snippet, server channels) | planned |
+| CB-01 | `chatbotEnabled` on projects + super admin Edit; settings model; kit models; engine (Anthropic / OpenAI / Gemini, knowledge, save_lead, staff pause); tenant API (settings, models picker, documents, demo chat); public chat + staff endpoints | done 2026-11-29 (smoke `chatbot.mjs`, 48 checks) — backend not deployed |
+| CB-02 | Tenant panel Chatbot page: locked state, AI & key, behaviour, knowledge (articles, documents, model sources), demo chat, install (website snippet, server channels) | done 2026-11-29 (mint-tenant 9c178e4, pushed); `chatbot` added to PROJECT_PAGES; shows only after the backend deploy |
 | CB-03 | Thinkcrypt website: the chat bubble and the Meta webhook call Mint's chatbot (env switch, current bot stays the fallback) | planned |
-| CB-04 | Guide in mint-docs, website feature mention | planned |
+| CB-04 | Guide in mint-docs, website feature mention | guide done 2026-11-29 (mint-docs 7561b10, docs.mintapp.shop/chatbot); website mention not yet (the feature is per-project, turned on by Mint) |
 
 Deploy: backend (Heroku, manual) before the website's switch is turned on.
