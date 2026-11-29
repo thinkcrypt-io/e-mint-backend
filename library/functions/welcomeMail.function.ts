@@ -11,7 +11,7 @@ import { esc } from './mail.function.js';
 const trim = (url: string) => url.replace(/\/+$/, '');
 
 /** The user guides' site (mint-docs). */
-export const docsUrl = () => trim(process.env.DOCS_URL || 'https://docs.mintapp.shop');
+export const docsUrl = () => trim(process.env.DOCS_URL || 'https://docs.mintapp.dev');
 
 /** The steps to a first project, and the guide for each (paths and #anchors on the docs site). */
 export const FIRST_STEPS: { title: string; text: string; guide: string }[] = [
