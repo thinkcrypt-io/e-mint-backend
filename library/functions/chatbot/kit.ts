@@ -3,6 +3,7 @@ import ModelDefinition from '../../models/builder/modelDefinition.model.js';
 import { compiledModel, syncDynamicModels } from '../dynamicModels.function.js';
 import { buildFeature } from '../../controllers/builder/features.service.js';
 import { planFromAi } from '../../controllers/builder/features.schema.js';
+import SidebarCategory from '../../models/sidebarcategories/model.js';
 
 /**
  * The chatbot's own models in a project (docs/chatbot D4): conversations, their messages and the knowledge articles.
@@ -160,9 +161,11 @@ export const ensureChatModels = async (req: any) => {
 	const missing = STEPS().filter(s => !Object.entries(CHAT_ROUTES).some(([k, r]) => r === routeOf[s.name] && (status as any)[k]));
 	if (!missing.length) return { built: [] as string[] };
 	// A message links to its conversation: when only the messages are missing, the link is to the project's own.
+	// Their own sidebar category "Chatbot" (the project's, when it has one by that name)
+	const category = (await SidebarCategory.exists({ name: /^chatbot$/i })) ? 'Chatbot' : 'new';
 	await buildFeature(
 		req,
-		planFromAi({ title: 'Chatbot', summary: 'Chats with the AI chatbot, the people in them and what the bot knows.', steps: missing }),
+		planFromAi({ title: 'Chatbot', summary: 'Chats with the AI chatbot, the people in them and what the bot knows.', sidebarCategory: category, steps: missing }),
 		{ source: 'wizard' }
 	);
 	await syncDynamicModels({ app: req?.app, force: true });
