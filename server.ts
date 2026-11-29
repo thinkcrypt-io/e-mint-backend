@@ -33,6 +33,7 @@ import commerceMcpRouter from './routes-tenant/commerceMcp.router.js';
 import templatesMcpRouter from './library/controllers/templates/mcp.router.js';
 import publicRouter from './routes-public/index.js';
 import publicUploadsRouter from './routes-public/uploads.js';
+import { attachChatbotSocket } from './library/functions/chatbot/socket.js';
 
 //User Routes
 
@@ -155,7 +156,9 @@ app.use((req, res, next) => {
 
 const port: string | number = process.env.PORT || 5000;
 
-app.listen(port, () => console.log(`Server running on Port: ${port}`));
+const server = app.listen(port, () => console.log(`Server running on Port: ${port}`));
+// The chatbot's chat over socket.io, for answers past Heroku's 30-second request limit (docs/chatbot).
+attachChatbotSocket(server, port);
 
 scheduleTrashPurge();
 
