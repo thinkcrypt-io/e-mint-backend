@@ -12,6 +12,7 @@ import { buildKnowledge, forgetKnowledge, readableFields } from '../library/func
 import { DOC_MAX_BYTES, DocError, documentText } from '../library/functions/chatbot/documents.js';
 import { AiError, MODEL_CHOICES } from '../library/functions/chatbot/providers.js';
 import { settingsOf, tryChat } from '../library/functions/chatbot/reply.js';
+import { appSecretFits, metaWebhookUrl, newVerifyToken, pageOfToken, subscribePage } from '../library/functions/chatbot/meta.js';
 
 /**
  * /tenant/api/p/:projectId/chatbot — a project's AI chatbot (docs/chatbot). For roles with `build` or
@@ -23,6 +24,9 @@ import { settingsOf, tryChat } from '../library/functions/chatbot/reply.js';
  *   GET  /knowledge           what the bot knows right now, as it reads it
  *   POST /documents           upload a document (field `file`) → a Chatbot knowledge article
  *   POST /try                 the demo chat: { messages: [{ role, text }], draft? } → { reply, leads, … } — nothing saved
+ *   PUT  /meta                the social bot's Meta app: { appId, appSecret?, pageToken?, messenger, instagram } →
+ *                             checks the Page token with Meta and subscribes the Page to the app's webhook
+ *   POST /meta/verify-token   a new verify token for Meta's webhook check
  */
 const router = express.Router({ mergeParams: true });
 
@@ -63,9 +67,37 @@ const check = (schema: Joi.Schema, body: any) => {
 };
 
 const view = (s: any) => {
-	const { apiKey, __v, organization, project, ...rest } = s || {};
+	const { apiKey, metaAppSecret, metaPageToken, __v, organization, project, ...rest } = s || {};
 	return { ...rest, hasKey: !!s?.apiKeyLast4, apiKeyLast4: s?.apiKeyLast4 || '' };
 };
+
+/** The social bot's state for the Social bot tab: where Meta calls, what it must send, what's set. Never the secrets. */
+const socialView = (req: any, s: any) => ({
+	webhookUrl: metaWebhookUrl(String(req.project._id)),
+	verifyToken: s?.metaVerifyToken || '',
+	appId: s?.metaAppId || '',
+	hasAppSecret: !!s?.metaAppSecretLast4,
+	appSecretLast4: s?.metaAppSecretLast4 || '',
+	hasPageToken: !!s?.metaPageTokenLast4,
+	pageTokenLast4: s?.metaPageTokenLast4 || '',
+	pageId: s?.metaPageId || '',
+	pageName: s?.metaPageName || '',
+	messenger: s?.metaMessenger !== false,
+	instagram: s?.metaInstagram !== false,
+	lastEventAt: s?.metaLastEventAt || null,
+	lastError: s?.metaLastError || '',
+	lastErrorAt: s?.metaLastErrorAt || null,
+});
+
+const META = Joi.object({
+	appId: Joi.string().trim().max(40).pattern(/^\d*$/).message('The App ID is digits only').allow(''),
+	/** A new secret / token; '' or missing keeps the saved one. */
+	appSecret: Joi.string().trim().max(200).allow(''),
+	pageToken: Joi.string().trim().max(1000).allow(''),
+	clearPageToken: Joi.boolean(),
+	messenger: Joi.boolean(),
+	instagram: Joi.boolean(),
+});
 
 /** Sources may only name the project's own models, never the chat models themselves. */
 const checkSources = async (sources: any[] = []) => {
@@ -80,7 +112,10 @@ router.get(
 	'/',
 	handle(async (req: any) => {
 		may(req);
-		const [s, models] = await Promise.all([ChatbotSettings.findOne({}).lean(), chatModelsStatus()]);
+		let [s, models]: any[] = await Promise.all([ChatbotSettings.findOne({}).lean(), chatModelsStatus()]);
+		// The verify token Meta's webhook check needs, made once
+		if (s && !s.metaVerifyToken && req.project.chatbotEnabled)
+			s = await ChatbotSettings.findOneAndUpdate({ _id: s._id, metaVerifyToken: { $in: ['', null] } }, { $set: { metaVerifyToken: newVerifyToken() } }, { new: true }).lean() || (await ChatbotSettings.findOne({}).lean());
 		const m = models.conversations ? await chatModels() : null;
 		const counts = m
 			? {
@@ -92,6 +127,7 @@ router.get(
 		return {
 			locked: !req.project.chatbotEnabled,
 			settings: s ? view(s) : null,
+			social: s ? socialView(req, s) : null,
 			models,
 			counts,
 			choices: { providers: CHATBOT_PROVIDERS, models: MODEL_CHOICES },
@@ -173,6 +209,50 @@ router.post(
 		const article = await m.knowledge.create({ title: doc.title, content: doc.text, active: true, order: (Number(top?.order) || 0) + 1, ...(topic && { topic }) });
 		forgetKnowledge();
 		return { article: { _id: String(article._id), title: doc.title }, chars: doc.chars, trimmed: doc.trimmed };
+	})
+);
+
+router.put(
+	'/meta',
+	handle(async (req: any) => {
+		unlocked(req);
+		const body = check(META, req.body);
+		if (!(await ChatbotSettings.exists({}))) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.');
+		const set: any = { updatedBy: req.user?._id };
+		if (body.appId !== undefined) set.metaAppId = body.appId;
+		if (body.messenger !== undefined) set.metaMessenger = body.messenger;
+		if (body.instagram !== undefined) set.metaInstagram = body.instagram;
+		if (body.appSecret) {
+			const appId = body.appId ?? ((await ChatbotSettings.findOne({}, { metaAppId: 1 }).lean()) as any)?.metaAppId;
+			if (!appId) throw new TenancyError(400, 'Add the App ID with the App secret.');
+			const fits = await appSecretFits(appId, body.appSecret);
+			if (!fits.ok) throw new TenancyError(400, `Meta didn’t accept that App ID and App secret together: ${fits.error}`, 'meta_secret');
+			Object.assign(set, { metaAppSecret: seal(body.appSecret), metaAppSecretLast4: last4(body.appSecret) });
+		}
+		let subscribed: { ok: boolean; error?: string } | null = null;
+		if (body.pageToken) {
+			// A Page token, checked with Meta now — not when the first message comes in
+			const page = await pageOfToken(body.pageToken);
+			if (!page.ok) throw new TenancyError(400, `Meta refused that Page access token: ${page.error}`, 'meta_token');
+			Object.assign(set, { metaPageToken: seal(body.pageToken), metaPageTokenLast4: last4(body.pageToken), metaPageId: page.id, metaPageName: page.name, metaLastError: '' });
+			// Ask Meta to send the Page's messages to the app's webhook (the step people most often miss)
+			subscribed = await subscribePage(page.id, body.pageToken);
+		} else if (body.clearPageToken) {
+			Object.assign(set, { metaPageToken: '', metaPageTokenLast4: '', metaPageId: '', metaPageName: '' });
+		}
+		const s: any = await ChatbotSettings.findOneAndUpdate({}, { $set: set }, { new: true }).lean();
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: s._id, name: 'Chatbot', text: 'changed the social bot’s Meta settings' });
+		return { social: socialView(req, s), subscribed };
+	})
+);
+
+router.post(
+	'/meta/verify-token',
+	handle(async (req: any) => {
+		unlocked(req);
+		const s: any = await ChatbotSettings.findOneAndUpdate({}, { $set: { metaVerifyToken: newVerifyToken() } }, { new: true }).lean();
+		if (!s) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.');
+		return { social: socialView(req, s) };
 	})
 );
 

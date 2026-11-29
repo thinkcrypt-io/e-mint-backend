@@ -156,7 +156,11 @@ export const tenantNav = (
 			  ])
 			: [];
 	// The AI chatbot (docs/chatbot): every project sees it; the page is locked until the super admin turns it on (D1).
-	const chatbot = inProject && (can('build') || can('manage-projects')) ? section('AI', 'bot', [{ title: 'Chatbot', href: '/chatbot', icon: 'bot' }]) : [];
+	const chatbot = inProject && (can('build') || can('manage-projects')) ? section('AI', 'bot', [
+					{ title: 'Chatbot', href: '/chatbot', icon: 'bot' },
+					// The same bot on the project's Facebook Page and Instagram, through its own Meta app (Social bot page)
+					{ title: 'Social bot', href: '/social-bot', icon: 'messages-square' },
+			  ]) : [];
 	// An API project has these at the top instead (tenantLead).
 	const audience = inProject && projectType !== 'api' ? section('API', 'plug-zap', apiItems(can, projectType !== 'website')) : [];
 	// Everyone who works with records uses the media library, so it isn't kept under Build.

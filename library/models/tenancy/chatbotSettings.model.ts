@@ -47,6 +47,32 @@ const schema = new Schema<any>(
 		dailyLimit: { type: Number, min: 1, max: 100000, default: 500 },
 		/** Records of the project's own models the bot reads (D5). */
 		sources: { type: [source], default: [] },
+
+		/*
+		 * The social bot (docs/chatbot, Social bot tab): the bot answering on the project's Facebook Page (Messenger)
+		 * and its linked Instagram account, through the project's own Meta app. Meta calls Mint's webhook
+		 * (/public/meta/<project id>, routes-public/meta.ts); the bot answers with the Page token. The secret and the
+		 * token are sealed and never read back — the panel sees their last 4.
+		 */
+		/** The Meta app's id: tells the bot's own replies (echoes) apart from the team writing in Meta Business Suite. */
+		metaAppId: { type: String, trim: true, maxlength: 40, default: '' },
+		/** The Meta app's secret: Meta signs every webhook call with it. */
+		metaAppSecret: { type: String, select: false, default: '' },
+		metaAppSecretLast4: { type: String, default: '' },
+		/** A Page access token (Messenger and Instagram replies), and the Page it belongs to. */
+		metaPageToken: { type: String, select: false, default: '' },
+		metaPageTokenLast4: { type: String, default: '' },
+		metaPageId: { type: String, default: '' },
+		metaPageName: { type: String, default: '' },
+		/** What Meta must send when it checks the webhook — made by Mint, shown in the panel. */
+		metaVerifyToken: { type: String, default: '' },
+		/** Which channels the bot answers on. */
+		metaMessenger: { type: Boolean, default: true },
+		metaInstagram: { type: Boolean, default: true },
+		/** The last call from Meta, and the last thing that went wrong, for the panel's status. */
+		metaLastEventAt: { type: Date },
+		metaLastError: { type: String, default: '' },
+		metaLastErrorAt: { type: Date },
 		updatedBy: { type: Schema.Types.ObjectId, ref: 'TenantUser' },
 	},
 	{ timestamps: true }

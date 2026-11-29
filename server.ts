@@ -48,9 +48,9 @@ const swaggerDocument = YAML.load('./docs/swagger.yaml');
 app.use(
 	express.json({
 		limit: '50mb',
-		// Payment providers and couriers sign the exact bytes they send (docs/widgets W-06, docs/couriers CR-06).
+		// Payment providers, couriers and Meta sign the exact bytes they send (docs/widgets W-06, docs/couriers CR-06, docs/chatbot).
 		verify: (req: any, _res, buf) => {
-			if (/^\/public\/(payments|couriers)\//.test(String(req.url || ''))) req.rawBody = Buffer.from(buf);
+			if (/^\/public\/(payments|couriers|meta)\//.test(String(req.url || ''))) req.rawBody = Buffer.from(buf);
 		},
 	})
 );
