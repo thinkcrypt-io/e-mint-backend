@@ -30,6 +30,7 @@ export class AiError extends Error {
 }
 
 export const MODEL_CHOICES: Record<string, { value: string; label: string }[]> = {
+	runpod: [{ value: 'Qwen/Qwen3-8B', label: 'Qwen3 8B on RunPod' }],
 	anthropic: [
 		{ value: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 — fast and low cost (recommended)' },
 		{ value: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 — smarter, costs more' },
@@ -40,6 +41,13 @@ export const MODEL_CHOICES: Record<string, { value: string; label: string }[]> =
 const ROUNDS = 3;
 
 const explain = (provider: string, status: number, detail: string) => {
+	if (provider === 'runpod') {
+		if (status === 401 || status === 403) return new AiError(502, 'RunPod refused the server’s key (RUNPOD_API_KEY).');
+		if (status === 404) return new AiError(502, 'RunPod has no endpoint with that ID (RUNPOD_ENDPOINT_ID), or the OpenAI route isn’t on.');
+		if (status === 429) return new AiError(429, `RunPod is out of credit or busy. ${detail}`.trim());
+		if (status === 400) return new AiError(400, `The model turned the request down: ${detail || 'bad request'}`);
+		return new AiError(502, 'RunPod didn’t answer — the worker may still be starting (the first reply after a quiet spell can take a minute or more). Try again in a moment.');
+	}
 	const who = provider === 'anthropic' ? 'Anthropic' : provider === 'openai' ? 'OpenAI' : 'Google';
 	if (status === 401 || status === 403) return new AiError(400, `${who} refused the API key. Check it on the Chatbot page.`);
 	if (status === 404) return new AiError(400, `${who} doesn’t know that model name. Pick or type another one.`);
@@ -81,10 +89,10 @@ const askAnthropic = async (a: AskInput): Promise<AskResult> => {
 
 /* ---------------------------------------------------------------- OpenAI */
 
-const post = async (provider: string, url: string, headers: Record<string, string>, body: any) => {
+const post = async (provider: string, url: string, headers: Record<string, string>, body: any, timeout = 45_000) => {
 	let res: Response;
 	try {
-		res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(45_000) });
+		res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
 	} catch {
 		throw explain(provider, 0, '');
 	}
@@ -119,6 +127,35 @@ const askOpenAi = async (a: AskInput): Promise<AskResult> => {
 	return { text: '' };
 };
 
+/* ---------------------------------------------------------------- RunPod (Qwen) */
+
+/**
+ * Mint's own Qwen on a RunPod serverless vLLM endpoint, through its OpenAI-compatible route. The key and endpoint are
+ * the server's (RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID), not the project's. No tools: save_lead needs vLLM's tool calling
+ * switched on, so the bot answers from its knowledge only. A cold worker takes a while to load the model, so the wait is long.
+ */
+const askRunpod = async (a: AskInput): Promise<AskResult> => {
+	const key = process.env.RUNPOD_API_KEY;
+	const endpoint = process.env.RUNPOD_ENDPOINT_ID;
+	if (!key || !endpoint) throw new AiError(500, 'RunPod isn’t set up on the server (RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID).');
+	const out = await post(
+		'runpod',
+		`https://api.runpod.ai/v2/${endpoint}/openai/v1/chat/completions`,
+		{ Authorization: `Bearer ${key}` },
+		{
+			model: a.model,
+			messages: [{ role: 'system', content: a.system }, ...a.turns.map(t => ({ role: t.role, content: t.content }))],
+			max_tokens: a.maxTokens || 700,
+			temperature: 0.4,
+			// Qwen3's thinking mode off: faster and cheaper, and the bot's replies are short
+			chat_template_kwargs: { enable_thinking: false },
+		},
+		170_000
+	);
+	const raw = String(out?.choices?.[0]?.message?.content || '');
+	return { text: raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim() };
+};
+
 /* ---------------------------------------------------------------- Gemini */
 
 const askGemini = async (a: AskInput): Promise<AskResult> => {
@@ -146,6 +183,7 @@ const askGemini = async (a: AskInput): Promise<AskResult> => {
 };
 
 export const ask = (a: AskInput): Promise<AskResult> => {
+	if (a.provider === 'runpod') return askRunpod(a);
 	if (!a.apiKey) throw new AiError(400, 'Add the AI’s API key on the Chatbot page first.');
 	if (!a.model) throw new AiError(400, 'Pick a model on the Chatbot page first.');
 	if (a.provider === 'openai') return askOpenAi(a);
