@@ -53,6 +53,8 @@ const schema = new Schema<any>(
 		dailyLimit: { type: Number, min: 1, max: 100000, default: 500 },
 		/** Records of the project's own models the bot reads (D5). */
 		sources: { type: [source], default: [] },
+		/** Websites the bot reads, every page in their sitemaps (CB-06): "https://www.example.com". */
+		websites: { type: [String], default: [] },
 
 		/*
 		 * The social bot (docs/chatbot, Social bot tab): the bot answering on the project's Facebook Page (Messenger)

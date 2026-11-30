@@ -5,20 +5,26 @@ import { compiledModel, syncDynamicModels } from '../dynamicModels.function.js';
 import { currentScope } from '../tenantScope.function.js';
 import { liveFind } from '../drafts.function.js';
 import { CHAT_ROUTES } from './kit.js';
+import { websitesText } from './websites.js';
 
 /**
  * What a project's chatbot knows (docs/chatbot D5), as one text for the AI's instructions:
  *   - the business (the project's business details, or its organization's)
  *   - the active Chatbot knowledge articles — topic "rules" are instructions, the rest are facts
  *   - records of the project's own models picked on the Chatbot page: all of them, only some, or all but some
- * Kept for 2 minutes per project and settings version. Capped at MAX characters, the articles first.
+ *   - every page of the websites listed there (websites.ts), last — the first to be trimmed
+ * Kept for 2 minutes per project and settings version. Capped at the AI's share (MAX, or MAX_LARGE for the big
+ * hosted models), the articles first.
  */
 const TTL = 2 * 60 * 1000;
 export const MAX = 150_000;
+/** Claude, GPT and Gemini read far more (about 120k tokens here); Mint AI (a small model) keeps MAX. */
+export const MAX_LARGE = 480_000;
+export const maxFor = (provider?: string) => (provider && provider !== 'runpod' ? MAX_LARGE : MAX);
 const PER_RECORD = 1500;
 const cache = new Map<string, { at: number; out: Knowledge }>();
 
-export type Knowledge = { rules: string; text: string; chars: number; trimmed: boolean; counts: { articles: number; records: number } };
+export type Knowledge = { rules: string; text: string; chars: number; trimmed: boolean; counts: { articles: number; records: number; pages?: number } };
 
 /** Fields a bot never reads: secrets, files and links to other records. */
 const SKIP_KINDS = new Set(['password', 'image', 'images', 'file', 'files', 'color', 'reference', 'references', 'icon', 'json', 'vseo', 'seo', 'location']);
@@ -132,12 +138,17 @@ export const buildKnowledge = async (project: any, settings: any, { fresh = fals
 		records += r.count;
 	}
 
+	const sites = settings?.websites?.length ? await websitesText(settings.websites).catch(() => null) : null;
+	if (sites?.text) parts.push(`# Websites, word for word\nIf a page here and the facts above disagree, go by the facts above.\n\n${sites.text}`);
+
+	const max = maxFor(settings?.provider);
 	let text = parts.join('\n\n');
-	const trimmed = text.length > MAX;
-	if (trimmed) text = `${text.slice(0, MAX)}\n[…the rest didn’t fit]`;
-	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records } };
+	const trimmed = text.length > max;
+	if (trimmed) text = `${text.slice(0, max)}\n[…the rest didn’t fit]`;
+	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records, pages: sites?.pages || 0 } };
 	if (cache.size > 500) cache.delete(cache.keys().next().value as string);
-	cache.set(key, { at: Date.now(), out });
+	// A website still being read: ask again on the next message
+	if (!sites || sites.complete) cache.set(key, { at: Date.now(), out });
 	return out;
 };
 

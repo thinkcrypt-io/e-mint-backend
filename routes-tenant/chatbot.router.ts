@@ -9,6 +9,7 @@ import { seal, last4 } from '../lib/crypto/secret.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { CHAT_ROUTES, chatModels, chatModelsStatus, ensureChatModels } from '../library/functions/chatbot/kit.js';
 import { buildKnowledge, forgetKnowledge, readableFields, recordLabel } from '../library/functions/chatbot/knowledge.js';
+import { siteBase } from '../library/functions/chatbot/websites.js';
 import { compiledModel, syncDynamicModels } from '../library/functions/dynamicModels.function.js';
 import { DOC_MAX_BYTES, DocError, documentText } from '../library/functions/chatbot/documents.js';
 import { AiError, MODEL_CHOICES } from '../library/functions/chatbot/providers.js';
@@ -63,6 +64,7 @@ const SETTINGS = Joi.object({
 	pauseHours: Joi.number().min(0).max(168),
 	dailyLimit: Joi.number().integer().min(1).max(100000),
 	sources: Joi.array().items(SOURCE).max(20),
+	websites: Joi.array().items(Joi.string().trim().max(300)).max(10),
 });
 const check = (schema: Joi.Schema, body: any) => {
 	const { error, value } = schema.validate(body || {}, { abortEarly: true, stripUnknown: true });
@@ -112,6 +114,19 @@ const checkSources = async (sources: any[] = []) => {
 	for (const r of routes) if (own.has(r) || !have.has(r)) throw new TenancyError(400, `“${r}” isn’t one of this project’s models.`);
 };
 
+/** Websites as their home address ("https://www.example.com"), each once. */
+const checkWebsites = (list: string[]) => {
+	const out: string[] = [];
+	for (const raw of list) {
+		if (!raw.trim()) continue;
+		const base = siteBase(raw);
+		if (!base) throw new TenancyError(400, `“${raw}” isn’t a website address.`);
+		if (/^https?:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/i.test(base)) throw new TenancyError(400, 'The bot can only read public websites.');
+		if (!out.includes(base)) out.push(base);
+	}
+	return out;
+};
+
 router.get(
 	'/',
 	handle(async (req: any) => {
@@ -146,6 +161,7 @@ router.put(
 		unlocked(req);
 		const body = check(SETTINGS, req.body);
 		if (body.sources) await checkSources(body.sources);
+		if (body.websites) body.websites = checkWebsites(body.websites);
 		const { apiKey, clearKey, ...rest } = body;
 		const set: any = { ...rest, updatedBy: req.user?._id };
 		if (apiKey) Object.assign(set, { apiKey: seal(apiKey), apiKeyLast4: last4(apiKey) });
@@ -292,6 +308,7 @@ router.post(
 		unlocked(req);
 		const draft = req.body?.draft ? check(SETTINGS, req.body.draft) : {};
 		if (draft.sources) await checkSources(draft.sources);
+		if (draft.websites) draft.websites = checkWebsites(draft.websites);
 		delete draft.clearKey;
 		const messages = Array.isArray(req.body?.messages) ? req.body.messages.filter((m: any) => m && ['user', 'assistant'].includes(m.role)) : [];
 		try {
