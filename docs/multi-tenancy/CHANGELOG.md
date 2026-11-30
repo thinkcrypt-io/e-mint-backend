@@ -2072,3 +2072,15 @@ Decisions D14–D17 (README).
 - Verified: smoke `commerce-panel.mjs` + `commerce-settings.mjs` all passed on a private backend (:5091); headless Chrome
   on mint-commerce :3044 — the seven settings pages, Site settings and Connect AI open for a store login, /store/setup
   bounces. `tsc` clean in both. Backend not deployed.
+
+## 2026-12-01 — WO-60 Spaces (docs/spaces SP-01…05)
+- Backend: `spaces.function.ts` (address cleaning, reserved names, availability + suggestion, `spaceUrl`);
+  `GET /tenant/api/projects/address`; `address` on `POST /tenant/api/projects` (409 `address_taken`);
+  `publicProject.spaceUrl`; `GET /panel/auth/space/:space`; `space` on panel login + demo (`wrong_space`).
+- mint-panel: space from host, storage keys `<key>:<space>`, login shows the project and sends `space`,
+  other-app projects move to their app's sign-in.
+- mint-tenant: New project page `/projects/new` (ProjectWizard: Kind → Name & address → Options → Review),
+  Panel users shows the project's own sign-in address.
+- Vercel: `*.mintapp.dev` added to mint-panel (verified; Vercel DNS).
+- Verified: `scripts/tenancy-smoke/spaces.mjs` + panel-users.mjs on a private backend (:5097); headless Chrome
+  on `<space>.localhost`. Backend not deployed.

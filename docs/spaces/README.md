@@ -29,9 +29,9 @@ free. The tenant panel's Create project becomes a multi-page wizard (Odoo-style)
 |---|---|---|
 | SP-01 | Backend: `spaces.function.ts` (`checkAddress`, `spaceUrl`, reserved names); `GET /projects/address?value=`; `POST /projects` takes `address` (409 `address_taken` + `suggestion`); `publicProject.spaceUrl` | done 2026-12-01 |
 | SP-02 | Backend: `GET /panel/auth/space/:space` (public: name, organization, logo, app, theme); `space` on `/panel/auth/login` + `/demo` (`wrong_space`) | done 2026-12-01 |
-| SP-03 | mint-panel: space from the host (`<space>.mintapp.dev`, `<space>.localhost`), storage keys per space, login shows the project and sends `space` | done 2026-12-01 |
-| SP-04 | mint-tenant: New project is a page `/projects/new`, a stepped wizard: Kind → Name & address (live check) → Options → Review | done 2026-12-01 |
-| SP-05 | Vercel: `*.mintapp.dev` on `mint-panel`; mint-tenant shows the project's own address (Panel users) | done 2026-12-01 |
+| SP-03 | mint-panel: space from the host (`<space>.mintapp.dev`, `<space>.localhost`), storage keys per space, login shows the project and sends `space` | done 2026-12-01 (mint-panel 604f4da) |
+| SP-04 | mint-tenant: New project is a page `/projects/new`, a stepped wizard: Kind → Name & address (live check) → Options → Review | done 2026-12-01 (mint-tenant 23d5368) |
+| SP-05 | Vercel: `*.mintapp.dev` on `mint-panel`; mint-tenant shows the project's own address (Panel users) | done 2026-12-01 (mint-tenant 23d5368; Vercel domain added) |
 | SP-06 | Wildcards for mint-commerce / mint-seo / mint-accounting (domain to be picked by the user) | open |
 | SP-07 | Change a project's address later (Project settings), with a warning that old links stop working | open |
 
