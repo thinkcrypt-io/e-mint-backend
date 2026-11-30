@@ -12,7 +12,7 @@ import { buildKnowledge, forgetKnowledge, readableFields } from '../library/func
 import { DOC_MAX_BYTES, DocError, documentText } from '../library/functions/chatbot/documents.js';
 import { AiError, MODEL_CHOICES } from '../library/functions/chatbot/providers.js';
 import { settingsOf, tryChat } from '../library/functions/chatbot/reply.js';
-import { appSecretFits, metaWebhookUrl, newVerifyToken, pageOfToken, subscribePage } from '../library/functions/chatbot/meta.js';
+import { appSecretFits, metaSettings, metaWebhookUrl, newVerifyToken, pageOfToken, subscribePage } from '../library/functions/chatbot/meta.js';
 
 /**
  * /tenant/api/p/:projectId/chatbot — a project's AI chatbot (docs/chatbot). For roles with `build` or
@@ -232,7 +232,9 @@ router.put(
 		let subscribed: { ok: boolean; error?: string } | null = null;
 		if (body.pageToken) {
 			// A Page token, checked with Meta now — not when the first message comes in
-			const page = await pageOfToken(body.pageToken);
+			const stored: any = await metaSettings();
+			const app = { id: String(body.appId ?? stored?.metaAppId ?? ''), secret: String(body.appSecret || stored?.appSecret || '') };
+			const page = await pageOfToken(body.pageToken, app);
 			if (!page.ok) throw new TenancyError(400, `Meta refused that Page access token: ${page.error}`, 'meta_token');
 			Object.assign(set, { metaPageToken: seal(body.pageToken), metaPageTokenLast4: last4(body.pageToken), metaPageId: page.id, metaPageName: page.name, metaLastError: '' });
 			// Ask Meta to send the Page's messages to the app's webhook (the step people most often miss)

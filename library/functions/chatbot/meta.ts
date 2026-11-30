@@ -54,8 +54,24 @@ const graph = async (path: string, token: string, init?: { method?: string; body
 	return { ok: res.ok, status: res.status, out, error: String(out?.error?.message || (res.ok ? '' : `Meta answered ${res.status}`)).slice(0, 300) };
 };
 
-/** The Page a token belongs to. A user token or an app token isn't a Page token: no `id` page. */
-export const pageOfToken = async (token: string) => {
+/**
+ * The Page a token belongs to. With the app's id and secret, Meta's debug_token says it (and that it's this app's
+ * Page token) without any Page permission — `me?fields=id,name` needs pages_read_engagement, which Messenger-only
+ * tokens often lack. The Page's name is best effort.
+ */
+export const pageOfToken = async (token: string, app?: { id: string; secret: string }) => {
+	if (app?.id && app.secret) {
+		const r = await graph(`debug_token?input_token=${encodeURIComponent(token)}`, `${app.id}|${app.secret}`);
+		const d = r.out?.data;
+		if (!r.ok || !d) return { ok: false as const, error: r.error || 'Meta refused the token.' };
+		if (!d.is_valid) return { ok: false as const, error: String(d.error?.message || 'The token is no longer valid — generate a new one.') };
+		if (String(d.type || '').toUpperCase() !== 'PAGE' || !d.profile_id)
+			return { ok: false as const, error: 'That’s not a Page access token — press Generate next to the Page in Messenger API Settings.' };
+		if (String(d.app_id || '') !== String(app.id)) return { ok: false as const, error: 'That token was made by a different Meta app.' };
+		const id = String(d.profile_id);
+		const n = await graph(`${id}?fields=name`, token).catch(() => null);
+		return { ok: true as const, id, name: String((n?.ok && n.out?.name) || '') };
+	}
 	const r = await graph('me?fields=id,name', token);
 	if (!r.ok) return { ok: false as const, error: r.error || 'Meta refused the token.' };
 	return { ok: true as const, id: String(r.out?.id || ''), name: String(r.out?.name || '') };
