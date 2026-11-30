@@ -1,0 +1,38 @@
+# Spaces: each project at its own subdomain
+
+The user asked on 2026-12-01: every project ("app") gets its own subdomain, such as `thinkcrypt-website.mintapp.dev`. It runs
+the panel app with the same features. Only that project's panel users can sign in there. Each subdomain keeps its own
+sign-in, with its own localStorage token, on localhost too. The address is picked when the project is made and must be
+free. The tenant panel's Create project becomes a multi-page wizard (Odoo-style), not a modal.
+
+## Decisions
+
+- **D1. The address is the project's `publicSlug`.** It is already global and unique, and it already names the project in the tenant
+  panel (`/<publicSlug>/<page>`). There is no second name to keep in step. Existing projects get a subdomain for free,
+  when their publicSlug is a valid DNS label (3–63 chars, a–z 0–9 and single hyphens). `spaceUrl` is null otherwise.
+- **D2. One wildcard, one app.** `*.mintapp.dev` points at the Vercel project `mint-panel`. mintapp.dev is on Vercel DNS,
+  so the wildcard needs no DNS record. Names that already exist (`app.`, `admin.`, `docs.mintapp.dev`) win over the
+  wildcard and are reserved (`RESERVED_SPACES`).
+- **D3. On a subdomain, only that project's logins sign in.** The login and demo bodies carry `space`. A login from
+  another project gets the same answer as a wrong password (`wrong_space`), so the page doesn't reveal who has an
+  account where. With no `space` (panel.tcrypt.site), sign-in works as before.
+- **D4. Separate tokens.** Different subdomains are different origins, so localStorage and cookies are already apart.
+  All panel storage keys also get `:<space>` added (`MINT_COMMERCE_TOKEN:acme`), so `acme.localhost:3710` and
+  `beta.localhost:3710` stay apart during development, and so do two spaces opened from one origin.
+- **D5. Stores, Mint SEO and Mint Accounting** have their own apps (mint-commerce, mint-seo, mint-accounting). Their
+  addresses are reserved the same way. A subdomain of theirs on mint-panel sends the visitor to their app's sign-in
+  (the panel's existing `use_*` move). Giving them a wildcard of their own is SP-06, and its domain is the user's call.
+
+## Work orders
+
+| WO | What | Status |
+|---|---|---|
+| SP-01 | Backend: `spaces.function.ts` (`checkAddress`, `spaceUrl`, reserved names); `GET /projects/address?value=`; `POST /projects` takes `address` (409 `address_taken` + `suggestion`); `publicProject.spaceUrl` | done 2026-12-01 |
+| SP-02 | Backend: `GET /panel/auth/space/:space` (public: name, organization, logo, app, theme); `space` on `/panel/auth/login` + `/demo` (`wrong_space`) | done 2026-12-01 |
+| SP-03 | mint-panel: space from the host (`<space>.mintapp.dev`, `<space>.localhost`), storage keys per space, login shows the project and sends `space` | done 2026-12-01 |
+| SP-04 | mint-tenant: New project is a page `/projects/new`, a stepped wizard: Kind → Name & address (live check) → Options → Review | done 2026-12-01 |
+| SP-05 | Vercel: `*.mintapp.dev` on `mint-panel`; mint-tenant shows the project's own address (Panel users) | done 2026-12-01 |
+| SP-06 | Wildcards for mint-commerce / mint-seo / mint-accounting (domain to be picked by the user) | open |
+| SP-07 | Change a project's address later (Project settings), with a warning that old links stop working | open |
+
+Smoke test: `scripts/tenancy-smoke/spaces.mjs`.

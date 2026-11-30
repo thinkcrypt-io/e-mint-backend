@@ -27,7 +27,8 @@ import Folder from '../models/folders/model.js';
 import { deleteS3ObjectIfUnused } from '../../routes-admin/file/media.helpers.js';
 import { runInScope } from './tenantScope.function.js';
 import { settleProjectModels } from './dynamicModels.function.js';
-import { PANEL_PAGES, uniqueSlug } from './tenancy.function.js';
+import { PANEL_PAGES, TenancyError, uniqueSlug } from './tenancy.function.js';
+import { checkAddress } from './spaces.function.js';
 import { projectHooks } from './projectHooks.function.js';
 import { newProjectKey } from './projectKey.function.js';
 // Registers the website kit on projectHooks (a website project is seeded with it — WO-18).
@@ -150,7 +151,19 @@ export const createProject = async (req: any, organization: any, body: { name: s
 	const org: any = await Organization.findById(organization, { slug: 1, name: 1, logo: 1, business: 1, onboarding: 1 }).lean();
 	const slug = await uniqueSlug(body.name, s => TenantProject.exists({ organization, slug: s }));
 	// The tenant panel's addresses start with it (/<publicSlug>/<page>): never one of the panel's own pages.
-	const publicSlug = await uniqueSlug(`${org.slug}-${slug}`, async s => PANEL_PAGES.has(s) || TenantProject.exists({ publicSlug: s }));
+	// Picked in New project (docs/spaces SP-01): its address and subdomain (<address>.mintapp.dev) — refused when taken.
+	const { address, ...fields } = body;
+	let publicSlug: string;
+	if (address) {
+		const checked = await checkAddress(address);
+		if (!checked.available) {
+			const e: any = new TenancyError(409, checked.reason || 'That address is taken.', 'address_taken');
+			e.extra = { address: checked.address, ...(checked.suggestion && { suggestion: checked.suggestion }) };
+			throw e;
+		}
+		publicSlug = checked.address;
+	} else publicSlug = await uniqueSlug(`${org.slug}-${slug}`, async s => PANEL_PAGES.has(s) || TenantProject.exists({ publicSlug: s }));
+	body = fields as typeof body;
 	// Its business details start as the organization's (docs/pdf-templates D14).
 	// Its key names it on the public API (docs/api-builder D14).
 	const project: any = await TenantProject.create({ business: orgBusiness(org), ...body, ...extra, slug, publicSlug, organization, apiKey: newProjectKey() });

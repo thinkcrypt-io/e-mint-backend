@@ -9,6 +9,7 @@ import TenantProject from '../models/tenancy/tenantProject.model.js';
 import TenantUser from '../models/tenancy/tenantUser.model.js';
 import { memberPermissions, normalizePermissions, projectPermissions, projectRoleOf, seedOrgRoles } from './tenantPermissions.function.js';
 import { currentScope } from './tenantScope.function.js';
+import { spaceUrl } from './spaces.function.js';
 
 /**
  * Shared tenancy helpers (docs/multi-tenancy WO-05/06/07): making an
@@ -226,6 +227,8 @@ export const publicProject = (p: any) => ({
 	name: p.name,
 	slug: p.slug,
 	publicSlug: p.publicSlug,
+	// Its own address, where its panel logins sign in (docs/spaces SP-01); null for an older, too-long publicSlug.
+	spaceUrl: spaceUrl(p.publicSlug),
 	type: p.type || 'app',
 	// An SEO project (docs/seo-panel D1).
 	...(p.edition && { edition: p.edition }),

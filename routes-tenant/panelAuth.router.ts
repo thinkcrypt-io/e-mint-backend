@@ -53,8 +53,10 @@ const check = (schema: Joi.Schema, body: any) => {
  * A token for `admin`, after the checks every sign-in makes: its project and organization are open, and it
  * belongs to this app (a store's login opens the commerce panel, any other project's the panel app).
  */
-const signIn = async (admin: any, req: any, app: 'commerce' | 'panel' | 'seo' | 'accounting', method: string) => {
+const signIn = async (admin: any, req: any, app: 'commerce' | 'panel' | 'seo' | 'accounting', method: string, space?: string) => {
 	const project: any = await TenantProject.findById(admin.project).lean();
+	// On a project's own address (docs/spaces SP-02) only that project's logins sign in.
+	if (space && project?.publicSlug !== space) throw new TenancyError(400, 'That username and password don’t match.', 'wrong_space');
 	const organization: any = project && (await Organization.findById(project.organization, { isActive: 1 }).lean());
 	if (!project || project.isActive === false || !organization || organization.isActive === false)
 		throw new TenancyError(400, 'This project isn’t open any more.');
@@ -82,6 +84,40 @@ const signIn = async (admin: any, req: any, app: 'commerce' | 'panel' | 'seo' | 
 	};
 };
 
+const SPACE_FIELD = Joi.string().trim().lowercase().max(63).pattern(/^[a-z0-9-]+$/);
+
+/** Which app a project's logins open (the same rule as signIn). */
+const appOf = (project: any) =>
+	isAccountingProject(project) ? 'accounting' : isSeoProject(project) ? 'seo' : project.type === 'ecommerce' ? 'commerce' : 'panel';
+
+const spaceLimit = rateLimit({ name: 'panel-space', windowMs: 60 * 1000, max: 120 });
+
+/**
+ * A project's own address (docs/spaces SP-02): what its sign-in page shows — the name, logo and theme — and which
+ * app its logins open. Public: it's the sign-in page of <space>.mintapp.dev. 404 for no such (or a closed) project.
+ */
+router.get(
+	'/space/:space',
+	spaceLimit,
+	handle(async req => {
+		const space = String(req.params.space || '').toLowerCase();
+		if (!/^[a-z0-9-]{1,63}$/.test(space)) throw new TenancyError(404, 'No workspace at this address.', 'no_space');
+		const project: any = await TenantProject.findOne({ publicSlug: space, isActive: { $ne: false } }).lean();
+		const organization: any = project && (await Organization.findById(project.organization, { isActive: 1, name: 1, logo: 1 }).lean());
+		if (!project || !organization || organization.isActive === false) throw new TenancyError(404, 'No workspace at this address.', 'no_space');
+		return {
+			space,
+			name: project.name,
+			organization: organization.name,
+			logo: project.business?.logo || organization.logo || '',
+			type: project.type || 'app',
+			...(project.edition && { edition: project.edition }),
+			app: appOf(project),
+			...(project.panelTheme && { theme: project.panelTheme }),
+		};
+	})
+);
+
 router.post(
 	'/login',
 	authLimit,
@@ -92,6 +128,8 @@ router.post(
 				email: Joi.string().trim().lowercase().max(200),
 				password: Joi.string().required(),
 				app: Joi.string().valid('commerce', 'panel', 'seo', 'accounting').default('commerce'),
+				// The project's own address it was typed at (docs/spaces SP-02): <space>.mintapp.dev.
+				space: SPACE_FIELD,
 			})
 				.or('username', 'email')
 				.messages({ 'object.missing': 'Enter your username' }),
@@ -100,7 +138,7 @@ router.post(
 		const admin: any = await findPanelLogin(body.username || body.email, '+password');
 		if (!admin || !(await admin.checkPassword(body.password))) throw new TenancyError(400, 'That username and password don’t match.');
 		if (admin.isActive === false) throw new TenancyError(400, 'This login has been switched off. Ask the store’s owner.');
-		return signIn(admin, req, body.app, 'password');
+		return signIn(admin, req, body.app, 'password', body.space);
 	})
 );
 
@@ -118,12 +156,13 @@ router.post(
 			Joi.object({
 				key: Joi.string().trim().pattern(/^[\w-]{16,100}$/).required(),
 				app: Joi.string().valid('commerce', 'panel', 'seo', 'accounting').default('commerce'),
+				space: SPACE_FIELD,
 			}).messages({ 'string.pattern.base': 'This demo link isn’t right.', 'any.required': 'This demo link isn’t right.' }),
 			req.body
 		);
 		const admin: any = await PanelAdmin.findOne({ demo: true, demoKey: body.key });
 		if (!admin || admin.isActive === false) throw new TenancyError(400, 'This demo link isn’t working any more. Ask for a new one.', 'demo_link_off');
-		const out = await signIn(admin, req, body.app, 'demo');
+		const out = await signIn(admin, req, body.app, 'demo', body.space);
 		return { ...out, expiresAt: new Date(Date.now() + DEMO_TOKEN_SECONDS * 1000).toISOString() };
 	})
 );

@@ -11,6 +11,8 @@ import { grants, normalizePermissions, requestPermissionsIn, tenantPermissions }
 import { runInScope } from '../../library/functions/tenantScope.function.js';
 import { TenancyError, canOpenProject, collaborationOf, handle, isId, opensAllProjects, projectAccessFilter, publicProject } from '../../library/functions/tenancy.function.js';
 import { createProject, removeProjectContents } from '../../library/functions/projectLifecycle.function.js';
+import { checkAddress } from '../../library/functions/spaces.function.js';
+import { rateLimit } from '../../library/functions/rateLimit.function.js';
 import { businessJoi, cleanBusiness, projectBusiness } from '../../library/functions/business.function.js';
 
 /**
@@ -103,6 +105,8 @@ router.post(
 				...fields,
 				name: fields.name.required().messages({ 'any.required': 'Name the project' }),
 				type: Joi.string().valid(...PROJECT_TYPES).default('app'),
+				// Its address and subdomain (docs/spaces SP-01): checked in createProject, 409 address_taken when taken.
+				address: Joi.string().trim().lowercase().max(63),
 				// An SEO project (docs/seo-panel D1) is a website project; other kinds have no edition.
 				edition: Joi.string()
 					.valid(...PROJECT_EDITIONS)
@@ -119,6 +123,17 @@ router.post(
 			await OrganizationMember.updateOne({ _id: req.member._id }, { $addToSet: { projects: project._id } });
 		return publicProject(project);
 	})
+);
+
+/**
+ * Is this address free? (docs/spaces SP-01) — New project asks as it's typed.
+ * GET /address?value=thinkcrypt-website → { address, available, reason?, suggestion?, url? }
+ */
+const addressLimit = rateLimit({ name: 'project-address', windowMs: 60 * 1000, max: 120 });
+router.get(
+	'/address',
+	addressLimit,
+	handle(async req => checkAddress(String(req.query.value || '').slice(0, 100)))
 );
 
 router.get(
