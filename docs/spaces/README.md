@@ -19,9 +19,13 @@ free. The tenant panel's Create project becomes a multi-page wizard (Odoo-style)
 - **D4. Separate tokens.** Different subdomains are different origins, so localStorage and cookies are already apart.
   All panel storage keys also get `:<space>` added (`MINT_COMMERCE_TOKEN:acme`), so `acme.localhost:3710` and
   `beta.localhost:3710` stay apart during development, and so do two spaces opened from one origin.
-- **D5. Stores, Mint SEO and Mint Accounting** have their own apps (mint-commerce, mint-seo, mint-accounting). Their
-  addresses are reserved the same way. A subdomain of theirs on mint-panel sends the visitor to their app's sign-in
-  (the panel's existing `use_*` move). Giving them a wildcard of their own is SP-06, and its domain is the user's call.
+- **D5. Stores, Mint SEO and Mint Accounting are on mintapp.dev too** (the user's choice, 2026-12-01). The wildcard
+  still points at mint-panel only (Vercel allows one project per wildcard). The panel app's `proxy.ts` looks the space
+  up (`GET /panel/auth/space/:space`, kept 5 minutes) and, for a store / SEO / accounting project, passes the whole
+  request, `/_next` files included, on to that app (`NEXT_PUBLIC_COMMERCE_URL` / `_SEO_URL` / `_ACCOUNTING_URL`) and
+  turns its redirects back to the address. The visitor stays at `<space>.mintapp.dev`, so the sign-in stays the
+  address's own. mint-commerce, mint-seo and mint-accounting read the space from the host exactly like mint-panel.
+  Cost: those apps' pages and files go through a mint-panel function on Vercel.
 
 ## Work orders
 
@@ -32,7 +36,7 @@ free. The tenant panel's Create project becomes a multi-page wizard (Odoo-style)
 | SP-03 | mint-panel: space from the host (`<space>.mintapp.dev`, `<space>.localhost`), storage keys per space, login shows the project and sends `space` | done 2026-12-01 (mint-panel 604f4da) |
 | SP-04 | mint-tenant: New project is a page `/projects/new`, a stepped wizard: Kind → Name & address (live check) → Options → Review | done 2026-12-01 (mint-tenant 23d5368) |
 | SP-05 | Vercel: `*.mintapp.dev` on `mint-panel`; mint-tenant shows the project's own address (Panel users) | done 2026-12-01 (mint-tenant 23d5368; Vercel domain added) |
-| SP-06 | Wildcards for mint-commerce / mint-seo / mint-accounting (domain to be picked by the user) | open |
+| SP-06 | Stores, Mint SEO, Mint Accounting at `<space>.mintapp.dev` too: mint-panel passes their address on to their app; space sign-in + keys in mint-commerce, mint-seo, mint-accounting; Panel users shows every project's address | done 2026-12-01 |
 | SP-07 | Change a project's address later (Project settings), with a warning that old links stop working | open |
 
 Smoke test: `scripts/tenancy-smoke/spaces.mjs`.

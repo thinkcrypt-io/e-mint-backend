@@ -16,7 +16,9 @@ address: `<publicSlug>.mintapp.dev` runs mint-panel (Vercel wildcard `*.mintapp.
 space from the host (`<space>.mintapp.dev`, `<space>.localhost:<port>`), suffixes every storage key with `:<space>`, and its
 login page shows the project. mint-tenant's New project is now a page `/projects/new` (ProjectWizard.tsx: Kind → Name &
 address → Options → Review). Smoke `scripts/tenancy-smoke/spaces.mjs`. **Backend not deployed** — until it is, the
-wizard's address check fails on prod. Open: SP-06 (subdomains for store/SEO/accounting apps), SP-07 (change address).
+wizard's address check fails on prod. SP-06 (same day): stores, Mint SEO and Mint Accounting
+projects are on `<space>.mintapp.dev` too — mint-panel's `proxy.ts` passes their address on to their own app. Open:
+SP-07 (change address).
 
 **2026-11-29 — Chatbot: run-ai over socket.io + Social bot.** run-ai chat goes over socket.io
 (`library/functions/chatbot/socket.ts`, websocket-only, attached in server.ts) because Heroku drops HTTP at 30 s; the
@@ -543,7 +545,7 @@ the tenant panel's own Vercel project from `main` with `NEXT_PUBLIC_PANEL=tenant
 | — | **Bug: records saved over MCP `create_records` didn't start automations** (a Discount's products never got it) — saves now go through `recordHistory` like a panel save, with real before/after changes | backend | S | done (2026-11-22; pushed, not deployed) |
 | — | **Bug: a store product added over MCP with options got no variants** (Product type defaulted to Simple) — a product sent with options and no type is now With variations | backend | S | done (2026-11-22; pushed, not deployed) |
 | 59 | **Key values** — a generic Key values model in every new project (name, description, keys) and a Key-value pairs field kind whose sections come from it: always, by a linked record (a category's specifications) or by a choice's value. Plan + decisions in `docs/key-values` | backend + mint-tenant | M | done (2026-11-16; not deployed; new projects only) |
-| 60 | **Spaces** — each project at `<address>.mintapp.dev` (mint-panel), only its own panel logins, its own token keys; address picked + checked in the new stepped New project page. Plan + WOs in `docs/spaces` | backend + mint-panel + mint-tenant | L | SP-01…05 done 2026-12-01 (backend pushed, not deployed) |
+| 60 | **Spaces** — each project at `<address>.mintapp.dev` (mint-panel), only its own panel logins, its own token keys; address picked + checked in the new stepped New project page. Plan + WOs in `docs/spaces` | backend + mint-panel + mint-tenant | L | SP-01…06 done 2026-12-01 (backend pushed, not deployed) |
 
 Execution order: 01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 12 → 13 → 14 →
 15 → 10 → 11 → 18 → 19 → 16 → 17 → 20 → 21 → 22 → 23 → 24 → 25 … 32 → 33. (12–15 need 05–09; 18–19 need 08 and 11.)

@@ -2084,3 +2084,12 @@ Decisions D14–D17 (README).
 - Vercel: `*.mintapp.dev` added to mint-panel (verified; Vercel DNS).
 - Verified: `scripts/tenancy-smoke/spaces.mjs` + panel-users.mjs on a private backend (:5097); headless Chrome
   on `<space>.localhost`. Backend not deployed.
+
+## 2026-12-01 — WO-60 Spaces SP-06: every kind of project on mintapp.dev
+- mint-panel `src/proxy.ts`: on `<space>.mintapp.dev` / `<space>.localhost`, a store / SEO / accounting space is
+  passed on to its app (fetch, redirects turned back to the address); matcher takes every path on those hosts. Same
+  file in mint-commerce, mint-seo, mint-accounting (it only acts in the panel app).
+- mint-commerce, mint-seo, mint-accounting: SP-03 ported (space from host, keys `:<space>`, space sign-in page).
+- mint-tenant Panel users: every project's sign-in address is its own `<space>.mintapp.dev`.
+- Verified locally: shop-space.localhost:3797 served the commerce app (title, `/_next` files, redirect
+  `/dashboard` → `http://shop-space.localhost:3797/`); beta-space.localhost served the panel app.
