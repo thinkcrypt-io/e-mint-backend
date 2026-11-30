@@ -20,6 +20,12 @@ const source = new Schema(
 		fields: { type: [String], default: [] },
 		/** At most this many records, newest first. */
 		limit: { type: Number, min: 1, max: 300, default: 100 },
+		/**
+		 * Which records: `all` (newest first, up to `limit`), `only` the ones in `records`, or every one `except`
+		 * them — a project, a client or a single record left out of (or kept in) what the AI reads.
+		 */
+		mode: { type: String, enum: ['all', 'only', 'except'], default: 'all' },
+		records: { type: [String], default: [] },
 	},
 	{ _id: false }
 );

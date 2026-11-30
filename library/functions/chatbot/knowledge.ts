@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import ModelDefinition from '../../models/builder/modelDefinition.model.js';
 import Organization from '../../models/tenancy/organization.model.js';
 import { compiledModel, syncDynamicModels } from '../dynamicModels.function.js';
@@ -9,7 +10,7 @@ import { CHAT_ROUTES } from './kit.js';
  * What a project's chatbot knows (docs/chatbot D5), as one text for the AI's instructions:
  *   - the business (the project's business details, or its organization's)
  *   - the active Chatbot knowledge articles — topic "rules" are instructions, the rest are facts
- *   - records of the project's own models picked on the Chatbot page
+ *   - records of the project's own models picked on the Chatbot page: all of them, only some, or all but some
  * Kept for 2 minutes per project and settings version. Capped at MAX characters, the articles first.
  */
 const TTL = 2 * 60 * 1000;
@@ -52,6 +53,16 @@ export const plain = (v: any): string => {
 export const readableFields = (def: any) =>
 	(def?.fields || []).filter((f: any) => f?.key && !SKIP_KINDS.has(f.kind)).map((f: any) => ({ key: f.key, label: f.label || f.key, kind: f.kind }));
 
+/** A record's name for the picker: the model's display field, else its first filled text field. */
+export const recordLabel = (def: any, r: any) => {
+	const keys = [def?.displayField, 'name', 'title', ...(def?.fields || []).filter((f: any) => f.kind === 'text').map((f: any) => f.key)].filter(Boolean);
+	for (const k of keys) {
+		const v = plain(r?.[k]);
+		if (v) return v.slice(0, 120);
+	}
+	return String(r?._id || '');
+};
+
 const businessText = async (project: any) => {
 	let b = project?.business;
 	if (!b?.name) {
@@ -78,8 +89,15 @@ const recordsText = async (src: any) => {
 	// Only what's live: switched-off records stay out
 	const filter: any = {};
 	for (const key of ['active', 'isActive']) if (def.fields.some((f: any) => f.key === key && f.kind === 'boolean')) filter[key] = { $ne: false };
+	// Picked records: only these, or every one but these
+	// ObjectIds, not strings: a model with drafts matches them inside its published copy, where nothing casts them
+	const ids = (src.records || []).filter((x: any) => /^[a-f0-9]{24}$/i.test(String(x))).map((x: any) => new mongoose.Types.ObjectId(String(x)));
+	if (src.mode === 'only') {
+		if (!ids.length) return { text: '', count: 0 };
+		filter._id = { $in: ids };
+	} else if (src.mode === 'except' && ids.length) filter._id = { $nin: ids };
 	// A model with drafts: the published version of each record (docs/cms)
-	const rows: any[] = await liveFind(def, Model, { query: filter, sort: { createdAt: -1 }, limit: Math.min(Number(src.limit) || 100, 300) });
+	const rows: any[] = await liveFind(def, Model, { query: filter, sort: { createdAt: -1 }, limit: src.mode === 'only' ? ids.length : Math.min(Number(src.limit) || 100, 300) });
 	if (!rows.length) return { text: '', count: 0 };
 	const lines = rows.map(r =>
 		`- ${fields

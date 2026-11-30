@@ -8,7 +8,8 @@ import { grants } from '../library/functions/tenantPermissions.function.js';
 import { seal, last4 } from '../lib/crypto/secret.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { CHAT_ROUTES, chatModels, chatModelsStatus, ensureChatModels } from '../library/functions/chatbot/kit.js';
-import { buildKnowledge, forgetKnowledge, readableFields } from '../library/functions/chatbot/knowledge.js';
+import { buildKnowledge, forgetKnowledge, readableFields, recordLabel } from '../library/functions/chatbot/knowledge.js';
+import { compiledModel, syncDynamicModels } from '../library/functions/dynamicModels.function.js';
 import { DOC_MAX_BYTES, DocError, documentText } from '../library/functions/chatbot/documents.js';
 import { AiError, MODEL_CHOICES } from '../library/functions/chatbot/providers.js';
 import { settingsOf, tryChat } from '../library/functions/chatbot/reply.js';
@@ -21,6 +22,7 @@ import { appSecretFits, metaSettings, metaWebhookUrl, newVerifyToken, pageOfToke
  *   GET  /                    settings (the key only as its last 4), the models' state, counts, model choices
  *   PUT  /                    save settings; builds the chat models the first time (D4)
  *   GET  /sources             the project's own models and their readable fields, for "what the bot reads"
+ *   GET  /sources/:route/records?search=&ids=   a model's records as { _id, label }, to pick which ones the bot reads
  *   GET  /knowledge           what the bot knows right now, as it reads it
  *   POST /documents           upload a document (field `file`) → a Chatbot knowledge article
  *   POST /try                 the demo chat: { messages: [{ role, text }], draft? } → { reply, leads, … } — nothing saved
@@ -43,6 +45,8 @@ const SOURCE = Joi.object({
 	label: Joi.string().trim().max(120).allow(''),
 	fields: Joi.array().items(Joi.string().trim().max(120)).max(60),
 	limit: Joi.number().integer().min(1).max(300),
+	mode: Joi.string().valid('all', 'only', 'except'),
+	records: Joi.array().items(Joi.string().hex().length(24)).max(300),
 });
 const SETTINGS = Joi.object({
 	live: Joi.boolean(),
@@ -169,6 +173,30 @@ router.get(
 		const own = new Set(Object.values(CHAT_ROUTES) as string[]);
 		const defs: any[] = await ModelDefinition.find({ active: { $ne: false } }, { name: 1, title: 1, route: 1, fields: 1, kind: 1 }).sort({ title: 1 }).lean();
 		return { doc: defs.filter(d => d.route && !own.has(d.route)).map(d => ({ route: d.route, title: d.title || d.name, fields: readableFields(d) })) };
+	})
+);
+
+const escapeRx = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+router.get(
+	'/sources/:route/records',
+	handle(async (req: any) => {
+		may(req);
+		if ((Object.values(CHAT_ROUTES) as string[]).includes(req.params.route)) throw new TenancyError(400, 'The chat pages can’t be read by the bot.');
+		await syncDynamicModels({});
+		const def: any = await ModelDefinition.findOne({ route: req.params.route, active: { $ne: false } }).lean();
+		const Model = def ? compiledModel(def.name) : null;
+		if (!Model) throw new TenancyError(404, 'That page doesn’t exist in this project.');
+		const ids = String(req.query.ids || '')
+			.split(',')
+			.filter(x => /^[a-f0-9]{24}$/i.test(x))
+			.slice(0, 300);
+		const search = String(req.query.search || '').trim().slice(0, 100);
+		const texts = (def.fields || []).filter((f: any) => ['text', 'string', 'email', 'textarea'].includes(f.kind) || f.key === def.displayField).map((f: any) => f.key);
+		const query: any = ids.length ? { _id: { $in: ids } } : {};
+		if (!ids.length && search && texts.length) query.$or = texts.slice(0, 8).map((k: string) => ({ [k]: { $regex: escapeRx(search), $options: 'i' } }));
+		const rows: any[] = await Model.find(query).sort({ createdAt: -1 }).limit(ids.length ? 300 : 50).lean();
+		return { doc: rows.map(r => ({ _id: String(r._id), label: recordLabel(def, r) })) };
 	})
 );
 
