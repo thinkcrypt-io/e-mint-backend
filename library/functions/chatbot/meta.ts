@@ -134,6 +134,9 @@ const firstTime = (mid?: string) => {
 
 const note = (fields: any) => ChatbotSettings.updateOne({}, { $set: fields }).catch(() => null);
 
+// When each person last wrote ("messenger:<id>" → Meta's ms timestamp), to tell the Page's instant replies from the team
+const lastInbound = new Map<string, number>();
+
 /** One messaging event. Call inside the project's scope. */
 const handleEvent = async (project: any, s: any, channel: 'messenger' | 'instagram', event: any) => {
 	const m = event?.message;
@@ -143,17 +146,31 @@ const handleEvent = async (project: any, s: any, channel: 'messenger' | 'instagr
 		// The bot's own replies echo back with the app's id; anything else is the team writing in Meta Business Suite
 		if (s.metaAppId && String(m.app_id || '') === String(s.metaAppId)) return;
 		if (!s.metaAppId && !m.app_id) return; // without the app id we can't tell; don't guess
+		// Seconds after the person wrote: the Page's own automation, not the team (staffMessage checks the saved
+		// messages too; this catches the echo that beats the person's message to the database)
+		const wrote = lastInbound.get(`${channel}:${event.recipient?.id}`);
+		if (wrote && Number(event.timestamp || Date.now()) - wrote < 15_000) return;
 		if (m.text && event.recipient?.id) await staffMessage({ channel, externalId: String(event.recipient.id), text: m.text });
 		return;
 	}
 
 	const from = String(event.sender?.id || '');
 	if (!from || from === s.metaPageId) return;
+	lastInbound.set(`${channel}:${from}`, Number(event.timestamp || Date.now()));
+	if (lastInbound.size > 5000) lastInbound.delete(lastInbound.keys().next().value as string);
 	const text = m.text || (m.attachments?.length ? '[sent an attachment]' : '');
 	if (!text) return;
-	await typing(channel, from, s.pageToken);
 	const name = await nameOf(channel, from, s.pageToken);
-	const out = await reply({ project, channel, externalId: from, text, name, page: channel === 'instagram' ? 'Instagram' : 'Facebook Page' });
+	// Typing dots only once reply() knows the bot will answer — not in a chat the team has taken over
+	const out = await reply({
+		project,
+		channel,
+		externalId: from,
+		text,
+		name,
+		page: channel === 'instagram' ? 'Instagram' : 'Facebook Page',
+		onAnswering: () => typing(channel, from, s.pageToken),
+	});
 	if (out.reply) await send(channel, from, out.reply, s.pageToken);
 };
 

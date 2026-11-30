@@ -95,13 +95,14 @@ const startOfDay = () => {
 	return d;
 };
 
-export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; page?: string };
+/** onAnswering: called once the bot is going to answer (not paused, not closed) — e.g. Messenger's typing dots */
+export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; page?: string; onAnswering?: () => unknown };
 
 /**
  * One message in → the reply ('' = stay quiet: the bot is off in that chat, the team wrote lately, or it's closed).
  * Without the super admin's switch, the bot turned off, a key or the models: the fallback, nothing saved.
  */
-export const reply = async ({ project, channel, externalId, text, name, page }: ReplyInput): Promise<{ reply: string; conversation?: string }> => {
+export const reply = async ({ project, channel, externalId, text, name, page, onAnswering }: ReplyInput): Promise<{ reply: string; conversation?: string }> => {
 	const s = await settingsOf({ withKey: true });
 	const fallback = s?.fallback || 'Thanks for your message! Our team will get back to you soon.';
 	const message = String(text || '').trim().slice(0, 2000);
@@ -141,6 +142,11 @@ export const reply = async ({ project, channel, externalId, text, name, page }: 
 		await touch({ lastMessage: message.slice(0, 200), lastMessageAt: new Date() });
 		return { reply: '', conversation: String(convo._id) };
 	}
+	try {
+		Promise.resolve(onAnswering?.()).catch(() => null);
+	} catch {
+		// a hint only
+	}
 
 	let answer = '';
 	const today = await m.messages.countDocuments({ role: 'assistant', createdAt: { $gte: startOfDay() } });
@@ -176,6 +182,8 @@ export const reply = async ({ project, channel, externalId, text, name, page }: 
 	return { reply: answer, conversation: String(convo._id) };
 };
 
+const AUTOMATED_WITHIN_MS = 15_000;
+
 /** A message the team sent outside Mint (Meta Business Suite): saved, so the bot pauses in that chat (D7). */
 export const staffMessage = async ({ channel, externalId, text }: { channel: string; externalId: string; text: string }) => {
 	const said = String(text || '').trim();
@@ -186,6 +194,10 @@ export const staffMessage = async ({ channel, externalId, text }: { channel: str
 	// An echo of the bot's own reply that came back without its app id: the bot said it in the last 10 minutes
 	const recent: any[] = await m.messages.find({ conversation: convo._id, role: 'assistant', createdAt: { $gte: new Date(Date.now() - 10 * 60 * 1000) } }).lean();
 	if (recent.some(r => String(r.text).includes(said))) return { saved: false };
+	// No person answers within seconds: a reply that fast is the Page's own automation (instant reply, FAQ,
+	// greeting) and mustn't make the bot go quiet
+	const lastUser: any = await m.messages.findOne({ conversation: convo._id, role: 'user' }).sort({ createdAt: -1 }).lean();
+	if (lastUser && Date.now() - new Date(lastUser.createdAt).getTime() < AUTOMATED_WITHIN_MS) return { saved: false, automated: true };
 	await m.messages.create({ conversation: convo._id, role: 'staff', text: said.slice(0, 8000) });
 	await m.conversations.updateOne({ _id: convo._id }, { $set: { lastMessage: said.slice(0, 200), lastMessageAt: new Date() } });
 	return { saved: true };
