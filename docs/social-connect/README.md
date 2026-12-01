@@ -115,4 +115,13 @@ Person writes on Messenger / Instagram
 Until review passes, only people with a role on the app (admin, developer, tester) can connect, which is enough to
 build and record the screencast.
 
+## Where the code is (MB-01…04)
+
+- `library/models/tenancy/socialConnection.model.ts`: `SocialConnection` and `SocialConnectPending`.
+- `library/functions/chatbot/graph.ts`: Graph calls shared by both modes.
+- `library/functions/chatbot/socialConnect.ts`: state, connect URL, callback, pick/connect/disconnect, webhook lookup.
+- `routes-tenant/metaConnect.router.ts`: `GET /tenant/api/meta/callback`.
+- `routes-tenant/chatbot.router.ts`: `/tenant/api/p/:projectId/chatbot/meta/{connect-url,pending/:id,pages,pages/:pageId}`.
+- `routes-public/meta.ts`: `GET/POST /public/meta` (Mint's app) and `/public/meta/:project` (own app).
+
 Work orders: [WORK_ORDERS.md](WORK_ORDERS.md).
