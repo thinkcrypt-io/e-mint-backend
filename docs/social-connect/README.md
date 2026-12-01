@@ -31,9 +31,12 @@ Person writes on Messenger / Instagram
 - **D1: One Mint app.** It is a Business-type app in the verified Thinkcrypt business portfolio (thinkcrypt.io,
   286538103506990). It has the *Engage with customers on Messenger* use case plus Instagram messaging. Its secret lives
   in the server env: `META_APP_ID`, `META_APP_SECRET`, `META_LOGIN_CONFIG_ID`, `META_VERIFY_TOKEN`.
-  **Open:** do we make a new app called "Mint" or rename **thinkbot** (1337568977033596)? People see the app's name in
-  the login dialog. thinkbot already passes business verification and has a privacy policy, but a new app in the same
-  portfolio inherits the verification anyway. Recommendation: a new app called **Mint**.
+  **Decided 2026-12-01:** the app is **ThinkWApp** (App ID `2895710427230823`), the user's choice.
+  - It is already in the thinkcrypt.io portfolio and passes business verification.
+  - It already has WhatsApp Business messaging, which leaves room for a WhatsApp channel later.
+  - Its display name changes to **Mint**, because people see it in the login dialog.
+  - Use cases can't be added through the Meta MCP from Claude Code: every change there comes back "declined". The user
+    adds them in the App Dashboard (MB-00).
 - **D2: Facebook Login for Business with a configuration** (config_id). The login asks for exactly the permissions
   below. It uses the redirect flow: the panel opens `facebook.com/dialog/oauth?...&config_id=...&state=<signed project +
   user>`, and Meta returns to `https://api.mintapp.cloud/tenant/api/meta/callback`. That way the code is exchanged on
