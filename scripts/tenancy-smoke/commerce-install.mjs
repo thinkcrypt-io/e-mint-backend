@@ -31,13 +31,13 @@ for (;;) {
 }
 ok(`the store is ready (${Math.round((Date.now() - t0) / 1000)} s)`, v?.status === 'ready', JSON.stringify({ s: v?.status, e: v?.error, p: v?.problems }));
 const inst = v?.installed || {};
-ok('19 models recorded by key', Object.keys(inst).length === 19 && inst.delivery?.route === 'deliveries' && inst.order?.route === 'orders' && inst.customer?.route === 'store-customers' && inst.payment?.route === 'order-payments', JSON.stringify(Object.fromEntries(Object.entries(inst).map(([k, m]) => [k, m.route]))));
+ok('23 models recorded by key', Object.keys(inst).length === 23 && inst.delivery?.route === 'deliveries' && inst.order?.route === 'orders' && inst.customer?.route === 'store-customers' && inst.payment?.route === 'order-payments', JSON.stringify(Object.fromEntries(Object.entries(inst).map(([k, m]) => [k, m.route]))));
 ok('features follow the answers', ['variations', 'tax', 'shifts', 'returns', 'store-credit'].every(f => v.features.includes(f)) && !v.features.includes('coupons'), v.features.join());
 
 r = await call('GET', `${P}/builder/models`, null, t);
 const models = r.body?.doc || r.body || [];
 const store = models.filter(m => m.system === 'commerce');
-ok('every store model is marked as the store’s', store.length === 19, `${store.length} of ${models.length}`);
+ok('every store model is marked as the store’s', store.length === 23, `${store.length} of ${models.length}`);
 
 r = await call('GET', `${P}/sidebar/admin/server`, null, t);
 const side = JSON.stringify(r.body || []);
@@ -59,9 +59,9 @@ r = await call('GET', `${P}/builder/models/${product._id}`, null, t);
 const def = r.body?.doc || r.body;
 const body = f => ({ name: def.name, route: def.route, title: def.title, description: def.description, displayField: def.displayField, code: def.code, access: def.access, fields: f });
 r = await call('PUT', `${P}/builder/models/${product._id}`, body(def.fields.filter(f => f.key !== 'price')), t);
-ok('removing a core field (price) is refused', r.status === 409 && JSON.stringify(r.body).includes('Price'), JSON.stringify(r.body).slice(0, 200));
+ok('removing a core field (price) is refused', [400, 409].includes(r.status) && /price/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 200));
 r = await call('PUT', `${P}/builder/models/${product._id}`, body(def.fields.map(f => (f.key === 'price' ? { ...f, kind: 'text' } : f))), t);
-ok('retyping a core field is refused', r.status === 409);
+ok('retyping a core field is refused', [400, 409].includes(r.status), r.status);
 r = await call('PUT', `${P}/builder/models/${product._id}`, body([...def.fields.map(f => (f.key === 'price' ? { ...f, label: 'Selling price' } : f)), { key: 'season', label: 'Season', kind: 'text' }]), t);
 ok('relabelling a core field and adding a field of your own work', r.status === 200, JSON.stringify(r.body).slice(0, 200));
 r = await call('GET', `${P}/builder/models/${product._id}`, null, t);

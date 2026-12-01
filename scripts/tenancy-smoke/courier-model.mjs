@@ -22,7 +22,7 @@ for (let i = 0; i < 240; i++) {
 }
 r = await call('GET', `${C}/settings`, null, t);
 const inst = r.body?.installed || {};
-ok('store built with 19 models, Deliveries among them', r.body?.status === 'ready' && Object.keys(inst).length === 19 && inst.delivery?.route === 'deliveries', JSON.stringify({ s: r.body?.status, e: r.body?.error, keys: Object.keys(inst).length, d: inst.delivery }));
+ok('store built with 23 models, Deliveries among them', r.body?.status === 'ready' && Object.keys(inst).length === 23 && inst.delivery?.route === 'deliveries', JSON.stringify({ s: r.body?.status, e: r.body?.error, keys: Object.keys(inst).length, d: inst.delivery }));
 
 const modelOf = async id => {
 	const x = await call('GET', `${P}/builder/models/${id}`, null, t);

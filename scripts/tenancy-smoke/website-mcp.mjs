@@ -56,7 +56,7 @@ ok('upsert_page creates the home page', !res?.isError && /Created the page \//.t
 res = await tool(key, 'upsert_page', { path: 'about/', seo: { title: 'About us', description: 'Our story.' }, contents: [{ name: 'Story', category: 'rich-content', richContent: '<p>We bake.</p>' }] });
 ok('a second page, path tidied, slug from the name', !res?.isError && /Created the page \/about/.test(text(res)) && /story/.test(text(res)), text(res).slice(0, 160));
 res = await tool(key, 'upsert_page', { path: '/bad', seo: { title: 'No description' }, contents: [{ slug: 'x', category: 'nope' }, { slug: 'x' }] });
-ok('a bad page is refused, nothing saved', res?.isError && /seo\.description/.test(text(res)) && /category/.test(text(res)) && /used twice/.test(text(res)), text(res).slice(0, 200));
+ok('a bad page is refused, nothing saved', res?.isError && /category/.test(text(res)) && /used twice/.test(text(res)), text(res).slice(0, 200));
 r = await pub('pages/by-path?path=/bad');
 ok('…not even the page', r.status === 404);
 

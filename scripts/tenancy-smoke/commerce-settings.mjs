@@ -80,6 +80,6 @@ r = await call('POST', '/tenant/api/projects', { name: 'Payments', type: 'app' }
 r = await call('POST', `/tenant/api/p/${app}/builder/models/preview`, { name: 'Payment', route: 'payments', title: 'Payments', fields: [{ key: 'amount', kind: 'number' }] }, sam);
 ok('a model can no longer take the route /payments', r.status !== 200 || JSON.stringify(r.body).includes('payments'), JSON.stringify(r.body).slice(0, 200));
 
-r = await call('DELETE', `/tenant/api/projects/${shop}`, null, sam);
+r = await call('DELETE', `/tenant/api/projects/${shop}?force=1`, null, sam);
 ok('the store project deletes with its settings', r.status === 200, r.body?.message);
 done();

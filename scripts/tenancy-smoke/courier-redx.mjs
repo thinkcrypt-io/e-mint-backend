@@ -75,18 +75,20 @@ const hook = async (body, token = hookUrl.searchParams.get('token')) => {
 	return res.status;
 };
 const ev = (status, at) => ({ tracking_number: d1.consignment, timestamp: at, status, message_en: `RedX: ${status}`, message_bn: '', invoice_number: o1.code, delivery_type: 'regular' });
-ok('webhook without the token: 401', (await hook(ev('delivered', '2026-10-31T10:00:00Z'), null)) === 401);
-ok('webhook with a wrong token: 401', (await hook(ev('delivered', '2026-10-31T10:00:00Z'), 'nope')) === 401);
-ok('webhook with Mint’s token: 200', (await hook(ev('delivery-in-progress', '2026-10-31T09:00:00Z'))) === 200);
+// Event times after the booking (an older event doesn't move the status — CR9), so the run doesn't age.
+const at = mins => new Date(Date.now() + mins * 60_000).toISOString();
+ok('webhook without the token: 401', (await hook(ev('delivered', at(2)), null)) === 401);
+ok('webhook with a wrong token: 401', (await hook(ev('delivered', at(2)), 'nope')) === 401);
+ok('webhook with Mint’s token: 200', (await hook(ev('delivery-in-progress', at(1)))) === 200);
 await sleep(700);
 let x = (await call('GET', `${C}/deliveries/${d1._id}`, null, t)).body?.delivery;
 ok('delivery-in-progress → out for delivery, RedX’s words on the timeline', x?.status === 'out-for-delivery' && x.events.slice(-1)[0].message === 'RedX: delivery-in-progress', x?.status);
-await hook(ev('delivered', '2026-10-31T10:00:00Z'));
+await hook(ev('delivered', at(2)));
 await sleep(700);
 x = (await call('GET', `${C}/deliveries/${d1._id}`, null, t)).body?.delivery;
 const od = await orderOf(o1._id);
 ok('delivered → the order delivered and paid', x?.status === 'delivered' && od.order.fulfilment === 'delivered' && od.order.paymentStatus === 'paid', `${x?.status} ${od.order.paymentStatus}`);
-await hook(ev('paid', '2026-11-02T10:00:00Z'));
+await hook(ev('paid', at(3)));
 await sleep(700);
 x = (await call('GET', `${C}/deliveries/${d1._id}`, null, t)).body?.delivery;
 ok('paid → paid out by RedX', x?.settled === true && x.status === 'delivered', JSON.stringify({ s: x?.settled }));

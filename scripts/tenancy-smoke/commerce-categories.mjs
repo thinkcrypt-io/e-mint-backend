@@ -67,13 +67,13 @@ else {
 	const configs = db.collection('routeconfigs');
 	let page = await configs.findOne({ route: cat.route, project: new ObjectId(shopId) });
 	ok(
-		'a new store’s form: Category, POS configuration, Website configuration, Images — short fields side by side',
-		JSON.stringify(page?.data?.form?.map(x => x.sectionTitle)) === JSON.stringify(['Category', 'POS configuration', 'Website configuration', 'Images']) &&
-			JSON.stringify(page.data.form[1].fields) === JSON.stringify([['posStatus', 'sortOrder']]) &&
-			JSON.stringify(page.data.form[2].fields) === JSON.stringify([['webStatus', 'webOrder'], 'slug']),
+		'a new store’s form: Category, Tax / VAT, POS configuration, Website configuration, Images, SEO — short fields side by side',
+		JSON.stringify(page?.data?.form?.map(x => x.sectionTitle)) === JSON.stringify(['Category', 'Tax / VAT', 'POS configuration', 'Website configuration', 'Images', 'SEO']) &&
+			JSON.stringify(page.data.form[2].fields) === JSON.stringify([['posStatus', 'sortOrder']]) &&
+			JSON.stringify(page.data.form[3].fields) === JSON.stringify([['webStatus', 'webOrder'], 'slug']),
 		JSON.stringify(page?.data?.form)
 	);
-	ok('…and its detail page the same', JSON.stringify(page?.data?.view?.map(x => x.title)) === JSON.stringify(['Category', 'POS configuration', 'Website configuration', 'Images']), JSON.stringify(page?.data?.view?.map(x => x.title)));
+	ok('…and its detail page the same', JSON.stringify(page?.data?.view?.map(x => x.title)) === JSON.stringify(['Category', 'Tax / VAT', 'POS configuration', 'Website configuration', 'Images', 'SEO', 'Details']), JSON.stringify(page?.data?.view?.map(x => x.title)));
 	const def = await defs.findOne({ _id: new ObjectId(cat.id) });
 	const OLD = ['name', 'parent', 'image', 'sortOrder'];
 	await defs.updateOne(
@@ -97,19 +97,19 @@ else {
 	const backend = process.env.SMOKE_BACKEND || fileURLToPath(new URL('../..', import.meta.url));
 	const run = (...args) => execFileSync('node', ['scripts/upgradeStores.js', ...args], { cwd: backend, env: { ...process.env, MONGO_CONNECTION_URI: uri }, encoding: 'utf8' });
 	let out = run();
-	ok('dry run: says what it would do, writes nothing', /Meat shop:/.test(out) && /adds slug, posStatus, webStatus, webOrder, images/.test(out) && (await col.countDocuments({ _model: def.name, slug: { $exists: true } })) === 0, out.split('\n').filter(l => /Meat shop|Categories/.test(l)).join(' | '));
+	ok('dry run: says what it would do, writes nothing', /Meat shop:/.test(out) && /adds slug, taxRate, posStatus, webStatus, webOrder, images, seo/.test(out) && (await col.countDocuments({ _model: def.name, slug: { $exists: true } })) === 0, out.split('\n').filter(l => /Meat shop|Categories/.test(l)).join(' | '));
 	out = run('--apply');
 	ok('applied', /Meat shop:/.test(out) && !/FAILED/.test(out), out.split('\n').filter(l => /Meat shop|FAILED|Categories/.test(l)).join(' | '));
 	const after = await defs.findOne({ _id: def._id });
 	const keys = after.fields.map(f => f.key);
-	ok('the fields in the blueprint’s order, label renewed, locked', JSON.stringify(keys) === JSON.stringify(['name', 'slug', 'parent', 'posStatus', 'webStatus', 'sortOrder', 'webOrder', 'image', 'images', 'description']) && after.fields.find(f => f.key === 'sortOrder').label === 'Order on POS' && after.systemFields.includes('webStatus') && /POS and your website/.test(after.description), JSON.stringify(keys));
+	ok('the fields in the blueprint’s order, label renewed, locked', JSON.stringify(keys) === JSON.stringify(['name', 'slug', 'parent', 'taxRate', 'posStatus', 'webStatus', 'sortOrder', 'webOrder', 'image', 'images', 'seo', 'description']) && after.fields.find(f => f.key === 'sortOrder').label === 'Order on POS' && after.systemFields.includes('webStatus') && /POS and your website/.test(after.description), JSON.stringify(keys));
 	const rows = await col.find({ _model: def.name }).sort({ sortOrder: -1 }).toArray();
 	ok('records filled: addresses, shown, order kept (highest first now)', rows.every(x => x.slug && x.posStatus === 'active' && x.webStatus === 'active') && JSON.stringify(rows.map(x => x.name)) === JSON.stringify(['Mutton', 'Local Chicken', 'Beef', 'Local chicken']), JSON.stringify(rows.map(x => [x.name, x.sortOrder, x.webOrder, x.slug])));
 	page = await configs.findOne({ _id: page._id });
 	ok(
 		'its page in sections, the field it added under More details',
-		JSON.stringify(page.data.form.map(x => x.sectionTitle)) === JSON.stringify(['Category', 'POS configuration', 'Website configuration', 'Images', 'More details']) &&
-			JSON.stringify(page.data.form[4].fields) === JSON.stringify(['description']) &&
+		JSON.stringify(page.data.form.map(x => x.sectionTitle)) === JSON.stringify(['Category', 'Tax / VAT', 'POS configuration', 'Website configuration', 'Images', 'SEO', 'More details']) &&
+			JSON.stringify(page.data.form[6].fields) === JSON.stringify(['description']) &&
 			page.data.view.some(x => x.title === 'More details'),
 		JSON.stringify(page.data.form)
 	);
