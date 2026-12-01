@@ -15,6 +15,9 @@ import { DOC_MAX_BYTES, DocError, documentText } from '../library/functions/chat
 import { AiError, MODEL_CHOICES } from '../library/functions/chatbot/providers.js';
 import { settingsOf, tryChat } from '../library/functions/chatbot/reply.js';
 import { appSecretFits, metaSettings, metaWebhookUrl, newVerifyToken, pageOfToken, subscribePage } from '../library/functions/chatbot/meta.js';
+import TenantProject from '../library/models/tenancy/tenantProject.model.js';
+import { runUnscoped } from '../library/functions/tenantScope.function.js';
+import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaReady, pendingView, updateConnection } from '../library/functions/chatbot/socialConnect.js';
 
 /**
  * /tenant/api/p/:projectId/chatbot — a project's AI chatbot (docs/chatbot). For roles with `build` or
@@ -30,6 +33,15 @@ import { appSecretFits, metaSettings, metaWebhookUrl, newVerifyToken, pageOfToke
  *   PUT  /meta                the social bot's Meta app: { appId, appSecret?, pageToken?, messenger, instagram } →
  *                             checks the Page token with Meta and subscribes the Page to the app's webhook
  *   POST /meta/verify-token   a new verify token for Meta's webhook check
+ *
+ * Mint's own Meta app, "Mint Social" (docs/social-connect MB-02/03):
+ *   GET    /meta/connect-url        the Facebook sign-in address (signed state: this project and person, 15 minutes)
+ *   GET    /meta/pending/:id        after signing in: the person's Pages to pick from (where each is connected now)
+ *   GET    /meta/pages              the project's connected Pages
+ *   POST   /meta/pages              { pending, pages: [pageId], move? } — connect the picked Pages (409 meta_taken
+ *                                   when one is in another project and move isn't set)
+ *   PATCH  /meta/pages/:pageId      { messenger?, instagram? }
+ *   DELETE /meta/pages/:pageId      unsubscribe the Page and forget it
  */
 const router = express.Router({ mergeParams: true });
 
@@ -299,6 +311,86 @@ router.post(
 		const s: any = await ChatbotSettings.findOneAndUpdate({}, { $set: { metaVerifyToken: newVerifyToken() } }, { new: true }).lean();
 		if (!s) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.');
 		return { social: socialView(req, s) };
+	})
+);
+
+/* ------------------------------------------------------------ Mint's own Meta app (docs/social-connect) */
+
+const connectReady = async (req: any) => {
+	unlocked(req);
+	if (!mintMetaReady()) throw new TenancyError(503, 'Connect Facebook isn’t set up on this server yet.', 'meta_not_ready');
+	if (!(await ChatbotSettings.exists({}))) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.', 'chatbot_unset');
+};
+const who = (req: any) => ({ project: String(req.project._id), organization: String(req.project.organization), user: String(req.user?._id || '') });
+const projectName = async (id: string) => {
+	const p: any = await runUnscoped(() => TenantProject.findById(id, { name: 1 }).lean());
+	return String(p?.name || 'another project');
+};
+const PICK = Joi.object({
+	pending: Joi.string().hex().length(24).required(),
+	pages: Joi.array().items(Joi.string().pattern(/^\d{1,40}$/)).min(1).max(50).required(),
+	move: Joi.boolean(),
+});
+const SWITCHES = Joi.object({ messenger: Joi.boolean(), instagram: Joi.boolean() });
+const pageIdOf = (req: any) => {
+	const id = String(req.params.pageId || '');
+	if (!/^\d{1,40}$/.test(id)) throw new TenancyError(404, 'That Page isn’t connected to this project.');
+	return id;
+};
+
+router.get(
+	'/meta/connect-url',
+	handle(async (req: any) => {
+		await connectReady(req);
+		return { url: connectUrl(who(req)) };
+	})
+);
+
+router.get(
+	'/meta/pending/:id',
+	handle(async (req: any) => {
+		unlocked(req);
+		const w = who(req);
+		return pendingView(String(req.params.id), w.project, w.user, projectName);
+	})
+);
+
+router.get(
+	'/meta/pages',
+	handle(async (req: any) => {
+		may(req);
+		return { pages: await listConnections(String(req.project._id)), ready: mintMetaReady() };
+	})
+);
+
+router.post(
+	'/meta/pages',
+	handle(async (req: any) => {
+		await connectReady(req);
+		const body = check(PICK, req.body);
+		const out = await connectPages({ ...who(req), ...body });
+		if (out.connected.length)
+			recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: `connected ${out.connected.map((c: any) => c.pageName || c.pageId).join(', ')} to the social bot` });
+		return { ...out, pages: await listConnections(String(req.project._id)) };
+	})
+);
+
+router.patch(
+	'/meta/pages/:pageId',
+	handle(async (req: any) => {
+		unlocked(req);
+		const body = check(SWITCHES, req.body);
+		return { page: await updateConnection(String(req.project._id), pageIdOf(req), body) };
+	})
+);
+
+router.delete(
+	'/meta/pages/:pageId',
+	handle(async (req: any) => {
+		may(req);
+		const out = await disconnectPage(String(req.project._id), pageIdOf(req));
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: 'disconnected a Facebook Page from the social bot' });
+		return { ...out, pages: await listConnections(String(req.project._id)) };
 	})
 );
 
