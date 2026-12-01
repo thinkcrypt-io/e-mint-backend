@@ -22,6 +22,7 @@ import { scheduleCourierSync } from './library/functions/commerce/courierSync.js
 import { scheduleSearchIndex } from './library/functions/commerce/search/indexer.js';
 import { scheduleAutomationDue } from './library/functions/automationDue.function.js';
 import { scheduleSeoWatch } from './library/functions/seoWatch.function.js';
+import { scheduleSocialSweep } from './library/functions/chatbot/socialConnect.js';
 import userRouter from './user-routes/user.router.js';
 import appRouter from './app-route/app.router.js';
 import sellerApi from './seller-api/sellerApi.js';
@@ -90,6 +91,8 @@ connectDb().then(() => {
 	scheduleAutomationDue();
 	// Mint SEO's live sites checked again once a day; a lost connection → attention (docs/seo-panel SP-09).
 	scheduleSeoWatch();
+	// Connected Facebook Pages' tokens checked with Meta once a day (docs/social-connect MB-05).
+	scheduleSocialSweep();
 });
 
 // Swagger UI setup

@@ -74,4 +74,19 @@ const pendingSchema = new Schema<any>(
 
 export const SocialConnectPending = mongoose.models.SocialConnectPending || mongoose.model('SocialConnectPending', pendingSchema);
 
+/**
+ * A data deletion Meta asked for (docs/social-connect D9): the code Meta shows the person and the status page reads.
+ * Holds no personal data — only how many Pages went. Kept 90 days.
+ */
+const deletionSchema = new Schema<any>(
+	{
+		code: { type: String, required: true, unique: true },
+		pages: { type: Number, default: 0 },
+		createdAt: { type: Date, default: Date.now, expires: 90 * 24 * 3600 },
+	},
+	{ versionKey: false }
+);
+
+export const SocialDataDeletion = mongoose.models.SocialDataDeletion || mongoose.model('SocialDataDeletion', deletionSchema);
+
 export default SocialConnection;

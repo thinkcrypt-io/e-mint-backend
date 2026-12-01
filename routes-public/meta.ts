@@ -3,8 +3,9 @@ import mongoose from 'mongoose';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
 import { runInScope, runUnscoped } from '../library/functions/tenantScope.function.js';
 import { eventsOf, handleEvent, handleMetaCall, metaSettings, signedByMeta } from '../library/functions/chatbot/meta.js';
+import { SocialDataDeletion } from '../library/models/tenancy/socialConnection.model.js';
 import { GraphError, TOKEN_DEAD } from '../library/functions/chatbot/graph.js';
-import { connectionFor, mintMetaApp, noteConnection } from '../library/functions/chatbot/socialConnect.js';
+import { connectionFor, deauthorize, deleteUserData, markDead, mintMetaApp, noteConnection, readSignedRequest } from '../library/functions/chatbot/socialConnect.js';
 
 /**
  * /public/meta — Meta's one webhook for Mint's own app, "Mint Social" (docs/social-connect MB-04). Every connected
@@ -56,12 +57,8 @@ const routeEntry = async (channel: 'messenger' | 'instagram', entry: any) => {
 		} catch (e: any) {
 			console.error('meta webhook (Mint app)', channel, e?.message);
 			const dead = e instanceof GraphError && e.code !== undefined && TOKEN_DEAD.has(e.code);
-			await noteConnection(c._id, {
-				lastError: String(dead ? 'Facebook no longer accepts this Page’s token — connect the Page again.' : e?.message || 'Something went wrong answering a message.').slice(0, 300),
-				lastErrorAt: new Date(),
-				...(dead && { status: 'token_invalid' }),
-			});
-			if (dead) return;
+			if (dead) return markDead(c, 'Facebook no longer accepts this Page’s token — connect the Page again.');
+			await noteConnection(c._id, { lastError: String(e?.message || 'Something went wrong answering a message.').slice(0, 300), lastErrorAt: new Date() });
 		}
 	}
 };
@@ -73,6 +70,48 @@ router.post('/', (req: any, res) => {
 	const { channel, entries } = eventsOf(req.body);
 	if (!channel) return;
 	Promise.all(entries.map((entry) => routeEntry(channel, entry).catch((e: any) => console.error('meta webhook (Mint app):', e?.message)))).catch(() => null);
+});
+
+/*
+ * Meta's required callbacks for Mint's app (docs/social-connect MB-05, D9). Both get a form-encoded signed_request.
+ *   POST /deauthorize      the person removed the app → their Pages are marked token_invalid (the project is told)
+ *   POST /data-deletion    the person asked for their data to go → { url, confirmation_code }
+ *   GET  /deletion/:code   the status page Meta links the person to
+ */
+const form = express.urlencoded({ extended: false, limit: '20kb' });
+
+router.post('/deauthorize', form, async (req: any, res) => {
+	const who = readSignedRequest(String(req.body?.signed_request || ''));
+	if (!who) return res.status(400).send('Bad signed_request');
+	try {
+		await deauthorize(who.userId);
+		res.status(200).json({ success: true });
+	} catch (e: any) {
+		console.error('meta deauthorize:', e?.message);
+		res.status(500).send('Something went wrong');
+	}
+});
+
+router.post('/data-deletion', form, async (req: any, res) => {
+	const who = readSignedRequest(String(req.body?.signed_request || ''));
+	if (!who) return res.status(400).json({ error: 'Bad signed_request' });
+	try {
+		const out = await deleteUserData(who.userId);
+		res.status(200).json({ url: out.url, confirmation_code: out.code });
+	} catch (e: any) {
+		console.error('meta data deletion:', e?.message);
+		res.status(500).json({ error: 'Something went wrong' });
+	}
+});
+
+const esc = (v: string) => v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+router.get('/deletion/:code', async (req: any, res) => {
+	const code = String(req.params.code || '').slice(0, 40);
+	const d: any = /^[A-Za-z0-9_-]+$/.test(code) ? await SocialDataDeletion.findOne({ code }).lean() : null;
+	const body = d
+		? `<h1>Your data is deleted</h1><p>Confirmation code <code>${esc(code)}</code>, ${new Date(d.createdAt).toUTCString()}.</p><p>Mint removed ${d.pages} connected Facebook Page${d.pages === 1 ? '' : 's'} and their access tokens. Conversations a business had with its customers stay with that business.</p>`
+		: `<h1>Not found</h1><p>There’s no deletion request with that code. Codes are kept for 90 days.</p>`;
+	res.status(d ? 200 : 404).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mint Social: data deletion</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:64px auto;padding:0 20px;color:#111">${body}<p style="color:#666">Mint Social, by Thinkcrypt — <a href="https://mintapp.shop/privacy">Privacy policy</a></p></body>`);
 });
 
 router.get('/:project', async (req: any, res) => {

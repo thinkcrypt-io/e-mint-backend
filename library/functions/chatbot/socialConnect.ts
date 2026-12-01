@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { SocialConnection, SocialConnectPending } from '../../models/tenancy/socialConnection.model.js';
+import { SocialConnection, SocialConnectPending, SocialDataDeletion } from '../../models/tenancy/socialConnection.model.js';
 import { open, seal, last4 } from '../../../lib/crypto/secret.js';
 import { GRAPH_VERSION, graph, subscribePage, unsubscribePage } from './graph.js';
 import { apiBase } from './meta.js';
@@ -281,3 +281,111 @@ export const connectionFor = async (channel: 'messenger' | 'instagram', id: stri
 };
 
 export const noteConnection = (id: any, fields: Record<string, any>) => SocialConnection.updateOne({ _id: id }, { $set: fields }).catch(() => null);
+
+/* ------------------------------------------------------------ token health (MB-05, D8) */
+
+/**
+ * The Page's token stopped working: mark it, and tell the project's chatbot builders once (not on every message).
+ * `why` is what the panel shows.
+ */
+export const markDead = async (c: any, why: string) => {
+	const before: any = await SocialConnection.findOneAndUpdate(
+		{ _id: c._id },
+		{ $set: { status: 'token_invalid', lastError: why.slice(0, 300), lastErrorAt: new Date() } },
+		{ new: false, projection: { status: 1, pageName: 1, pageId: 1, project: 1, organization: 1 } }
+	).lean();
+	if (!before || before.status !== 'active') return;
+	try {
+		const { notifyTenant, projectAudience, projectHrefFor } = await import('../tenantNotify.function.js');
+		const people = await projectAudience({ organization: before.organization, project: before.project, permission: 'build' });
+		const href = await projectHrefFor(before.project, '/social-bot');
+		await notifyTenant(
+			people.map((recipient: any) => ({
+				recipient,
+				organization: before.organization,
+				project: before.project,
+				type: 'social_bot',
+				title: `Reconnect ${before.pageName || 'your Facebook Page'}`,
+				message: `The social bot can’t answer on ${before.pageName || 'the Page'} any more: ${why}`,
+				href,
+			}))
+		);
+	} catch (e: any) {
+		console.error('social bot notify:', e?.message);
+	}
+};
+
+/** Meta's signed_request (deauthorize, data deletion): `<sig>.<payload>`, HMAC-SHA256 of the payload with the app secret. */
+export const readSignedRequest = (signed: string) => {
+	const secret = mintMetaApp().secret;
+	const [sig, payload] = String(signed || '').split('.');
+	if (!secret || !sig || !payload) return null;
+	const want = crypto.createHmac('sha256', secret).update(payload).digest();
+	const got = Buffer.from(sig.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+	if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) return null;
+	try {
+		const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+		if (String(data?.algorithm || '').toUpperCase() !== 'HMAC-SHA256' || !data?.user_id) return null;
+		return { userId: String(data.user_id) };
+	} catch {
+		return null;
+	}
+};
+
+/** The person removed Mint Social from their Facebook account: every Page they connected stops working. */
+export const deauthorize = async (fbUserId: string) => {
+	const list: any[] = await SocialConnection.find({ fbUserId, status: 'active' }).lean();
+	for (const c of list) await markDead(c, 'The person who connected it removed Mint Social from their Facebook account.');
+	await SocialConnectPending.deleteMany({ fbUserId });
+	return list.length;
+};
+
+/** The person asked Facebook to delete what Mint holds for them: their connections and pending choices go. */
+export const deleteUserData = async (fbUserId: string) => {
+	const pages = await SocialConnection.deleteMany({ fbUserId });
+	await SocialConnectPending.deleteMany({ fbUserId });
+	const code = crypto.randomBytes(9).toString('base64url');
+	await SocialDataDeletion.create({ code, pages: pages.deletedCount || 0 });
+	return { code, url: `${apiBase()}/public/meta/deletion/${code}` };
+};
+
+/** Once a day: ask Meta whether each active Page token still works (catches the silent breaks). */
+export const sweepTokens = async () => {
+	const app = mintMetaApp();
+	if (!app.id || !app.secret) return 0;
+	const list: any[] = await SocialConnection.find({ status: 'active' }).select('+pageToken').lean();
+	let dead = 0;
+	for (const c of list) {
+		let token = '';
+		try {
+			token = open(c.pageToken);
+		} catch {
+			token = '';
+		}
+		const r = token ? await graph('debug_token', `${app.id}|${app.secret}`, { query: { input_token: token } }).catch(() => null) : null;
+		if (r && !r.ok) continue; // Meta itself failing: try again tomorrow
+		const d = r?.out?.data;
+		if (!token || d?.is_valid === false) {
+			dead++;
+			await markDead(c, String(d?.error?.message || 'Facebook no longer accepts this Page’s token — connect the Page again.'));
+		}
+		await new Promise((res) => setTimeout(res, 200));
+	}
+	return dead;
+};
+
+let sweeping = false;
+export const scheduleSocialSweep = () => {
+	const ms = Number(process.env.SOCIAL_SWEEP_MS) || 24 * 3600 * 1000;
+	setInterval(async () => {
+		if (sweeping) return;
+		sweeping = true;
+		try {
+			await sweepTokens();
+		} catch (e: any) {
+			console.error('social sweep:', e?.message);
+		} finally {
+			sweeping = false;
+		}
+	}, ms).unref();
+};
