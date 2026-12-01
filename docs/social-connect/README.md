@@ -34,9 +34,9 @@ Person writes on Messenger / Instagram
   **Decided 2026-12-01:** the app is **ThinkWApp** (App ID `2895710427230823`), the user's choice.
   - It is already in the thinkcrypt.io portfolio and passes business verification.
   - It already has WhatsApp Business messaging, which leaves room for a WhatsApp channel later.
-  - Its display name changes to **Mint**, because people see it in the login dialog.
-  - Use cases can't be added through the Meta MCP from Claude Code: every change there comes back "declined". The user
-    adds them in the App Dashboard (MB-00).
+  - Its display name is now **Mint Social**, which people see in the login dialog.
+  - Use cases can't be added through the Meta MCP from Claude Code: every change there comes back "declined". The Messenger use case was
+    added through `claude` in a terminal; the rest of the setup was done in the dashboard (MB-00).
 - **D2: Facebook Login for Business with a configuration** (config_id). The login asks for exactly the permissions
   below. It uses the redirect flow: the panel opens `facebook.com/dialog/oauth?...&config_id=...&state=<signed project +
   user>`, and Meta returns to `https://api.mintapp.cloud/tenant/api/meta/callback`. That way the code is exchanged on
