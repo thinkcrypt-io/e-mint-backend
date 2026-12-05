@@ -211,7 +211,7 @@ export const API_ENDPOINT_TOOLS: ToolDef[] = [
 		name: 'generate_endpoints',
 		title: 'Generate a model’s endpoints',
 		description:
-			'A model’s standard endpoints at its own address (/<route> for list and create, /<route>/:id for get, update and delete), for `who`: "anyone", "customer" (signed-in customers) or "key" (a server key — for the business’s own server). "upload" makes its upload endpoint at /<route>/files (models with a file or image field): POST multipart `files` (≤5 × 10 MB, photos and documents) → their URLs, to send in the record’s file field — a valid server key may always use it. Endpoints it has already are kept (turned on if off). Show the user what you’ll make first.',
+			'A model’s standard endpoints at its own address (/<route> for list and create, /<route>/:id for get, update and delete), for `who`: "anyone", "customer" (signed-in customers) or "key" (a server key — for the business’s own server). "upload" makes its upload endpoint at /<route>/files (models with a file or image field): POST multipart `files` (≤5 × 10 MB, photos, documents and 3D models — glb, usdz, stl) → their URLs, to send in the record’s file field — a valid server key may always use it. Endpoints it has already are kept (turned on if off). Show the user what you’ll make first.',
 		scope: 'build',
 		only: 'project',
 		inputSchema: {

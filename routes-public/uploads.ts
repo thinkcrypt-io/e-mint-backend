@@ -26,7 +26,7 @@ import { getS3, resolveUploadFolder } from '../routes-admin/file/media.helpers.j
  * on to routes-public/public.router.ts. Who may call it is the endpoint's: anyone (rate-limited per IP),
  * signed-in customers (their token, and the endpoint's customer roles), or a server key — and a valid
  * server key (`X-Api-Key` / `Authorization: Bearer mint_sk_…`) may always upload, whoever the endpoint is
- * for, without the per-IP limit. Photos and documents only, never svg or html (a browser would run them
+ * for, without the per-IP limit. Photos, documents and 3D models (glb, usdz, stl) only, never svg or html (a browser would run them
  * from the bucket). Files land in the project's media library, folder "website-uploads" (the organization's
  * library when the project shares it); each call is counted and logged like the rest of the API.
  */
@@ -53,6 +53,10 @@ const ALLOWED: Record<string, string> = {
 	'text/csv': 'csv',
 	'application/zip': 'zip',
 	'application/x-zip-compressed': 'zip',
+	// 3D models (a scanner app's GLB for the viewer, USDZ for iPhone AR, STL for printing)
+	'model/gltf-binary': 'glb',
+	'model/vnd.usdz+zip': 'usdz',
+	'model/stl': 'stl',
 };
 const BY_EXTENSION: Record<string, string> = Object.fromEntries(Object.entries(ALLOWED).map(([type, ext]) => [ext, type]));
 BY_EXTENSION.jpeg = 'image/jpeg';
