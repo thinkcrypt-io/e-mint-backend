@@ -224,7 +224,7 @@ router.use(async (req: any, res: any, next: any) => {
 		const files = await readFiles(req, res);
 		if (!files.length) throw new Refused(400, 'upload_empty', 'Send the files as multipart form data, field `files`.');
 		const bad = files.find(f => !typeOf(f) || !f.size);
-		if (bad) throw new Refused(415, 'upload_type', `“${bad.originalname}” can’t be attached — photos, PDF, Word, Excel, PowerPoint, text, CSV or zip only.`);
+		if (bad) throw new Refused(415, 'upload_type', `“${bad.originalname}” can’t be attached — photos, PDF, Word, Excel, PowerPoint, text, CSV, zip or 3D models (glb, usdz, stl) only.`);
 
 		const saved = await runInScope(project.mediaScope === 'organization' ? { organization: project.organization } : scope, () => store(files));
 		answer(201, { files: saved });
