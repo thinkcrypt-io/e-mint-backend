@@ -27,6 +27,7 @@ import { fireCommerce } from '../../functions/commerce/hooks.js';
 import recordHistory, { diffFields } from '../../functions/recordHistory.function.js';
 import { FLAT, TRACKERS, forgetSite, loadSite, patchFromFlat, publicConfig, publicSettings, saveSite } from '../../functions/siteConfig.function.js';
 import type { Caller, ToolDef } from './mcp.router.js';
+import { syncVercelQuietly } from '../../functions/vercel.function.js';
 
 /**
  * The MCP tools that make a site an AI builds into a managed website
@@ -363,6 +364,7 @@ const updateSiteSettings = async (req: any, args: any, caller: Caller): Promise<
 		if (!caller.allows('build')) return refuse(`${caller.user.name || 'The key’s owner'} can't change the site setup (their role needs Build).`);
 		try {
 			doc = await saveSite(caller.project, patch, { req });
+			if (patch.redirects !== undefined) syncVercelQuietly(caller.project);
 		} catch (e: any) {
 			return refuse(`Nothing saved — ${e.message}.`);
 		}

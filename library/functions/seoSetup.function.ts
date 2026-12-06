@@ -113,21 +113,28 @@ export type Detected = {
 	proxied: boolean;
 	/** The nameservers are Cloudflare's (null: couldn't tell). */
 	cloudflare: boolean | null;
+	/** Served by Vercel (`server: Vercel` / `x-vercel-id`): Connect Vercel can add Mint's routing rules (SC-18). */
+	vercel: boolean;
 	seo: { title: string; description: string; image: string; canonical: string };
 	snippet: 'ours' | 'other' | 'none';
 	snippetSeo: boolean;
 	/** mint-edge's version from its `x-mint-edge` header, when the Worker is in front of the site. */
 	worker: string;
 	sitemapPages: number | null;
-	recommend: 'script' | 'cloudflare';
+	recommend: 'script' | 'cloudflare' | 'vercel';
 	why: string;
 	checkedAt: string;
 };
 
-export const recommendWay = (d: Pick<Detected, 'platform' | 'proxied' | 'cloudflare' | 'worker' | 'snippet'>): { way: 'script' | 'cloudflare'; why: string } => {
+export const recommendWay = (
+	d: Pick<Detected, 'platform' | 'proxied' | 'cloudflare' | 'worker' | 'snippet'> & { vercel?: boolean }
+): { way: 'script' | 'cloudflare' | 'vercel'; why: string } => {
+	if (d.worker.startsWith('vercel')) return { way: 'vercel', why: 'Mint’s routing rules are already on your Vercel project.' };
 	if (d.worker) return { way: 'cloudflare', why: 'Mint’s Worker is already in front of your site.' };
 	if (HOSTED.includes(d.platform))
 		return { way: 'script', why: `${PLATFORM_LABELS[d.platform]} runs your site’s servers, so the snippet is the way — paste it in its custom code settings.` };
+	if (d.vercel && !d.proxied)
+		return { way: 'vercel', why: 'Your site is on Vercel, so Mint adds a few routing rules with a token — no DNS change — and link previews show your SEO.' };
 	if (d.proxied || d.cloudflare)
 		return { way: 'cloudflare', why: 'Your site is already on Cloudflare, so the Worker is a few clicks — and every crawler and link preview sees your SEO.' };
 	if (d.platform === 'spa')
@@ -153,7 +160,7 @@ export const detectSite = async (project: any, raw: unknown): Promise<{ error: s
 	const host = final.host.toLowerCase();
 	const html = page.html;
 	const headers = page.headers || {};
-	const tags = [...html.matchAll(/<script\b[^>]*\/public\/track\.js[^>]*>/gi)].map(m => m[0]);
+	const tags = [...html.matchAll(/<script\b[^>]*\/(?:public|_mint)\/track\.js[^>]*>/gi)].map(m => m[0]);
 	const ours = tags.find(t => !!project.apiKey && attr(t, 'data-key') === project.apiKey);
 	const platform = platformOf(html, headers);
 	const [cloudflare, sitemapPages] = await Promise.all([cloudflareDns(host), sitemapCount(final.origin)]);
@@ -161,6 +168,7 @@ export const detectSite = async (project: any, raw: unknown): Promise<{ error: s
 		platform,
 		proxied: !!headers['cf-ray'] || /cloudflare/i.test(headers['server'] || ''),
 		cloudflare,
+		vercel: /vercel/i.test(headers['server'] || '') || !!headers['x-vercel-id'],
 		worker: String(headers['x-mint-edge'] || '').split(';')[0].trim(),
 		snippet: (ours ? 'ours' : tags.length ? 'other' : 'none') as Detected['snippet'],
 	};
@@ -207,9 +215,9 @@ export const detectSite = async (project: any, raw: unknown): Promise<{ error: s
 	return { detected, connection: connectionOf({ connection }), domains };
 };
 
-/** Saves the way the owner picked (`script` = head snippet, `cloudflare` = Worker) and moves the wizard to step 3. */
+/** Saves the way the owner picked (`script` = head snippet, `cloudflare` = Worker, `vercel` = routing rules) and moves the wizard to step 3. */
 export const chooseWay = async (project: any, mode: unknown): Promise<{ error: string } | { connection: any }> => {
-	if (mode !== 'script' && mode !== 'cloudflare') return { error: 'Choose the snippet or Cloudflare.' };
+	if (mode !== 'script' && mode !== 'cloudflare' && mode !== 'vercel') return { error: 'Choose the snippet, Cloudflare or Vercel.' };
 	await loadSite(project);
 	const doc: any = await WebsiteSettings.findOne({}, { connection: 1 }).lean();
 	const now = connectionOf(doc);

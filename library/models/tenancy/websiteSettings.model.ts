@@ -160,7 +160,7 @@ const schema = new Schema<any>(
 		connection: {
 			type: new Schema(
 				{
-					mode: { type: String, enum: ['script', 'code', 'cloudflare'] },
+					mode: { type: String, enum: ['script', 'code', 'cloudflare', 'vercel'] },
 					siteUrl: { type: String, trim: true },
 					hostnames: { type: [String], default: undefined },
 					status: { type: String, enum: ['setup', 'live', 'attention', 'removed'], default: 'setup' },
@@ -185,6 +185,8 @@ const schema = new Schema<any>(
 					 * the panel only cloudflareOf's safe part.
 					 */
 					cloudflare: { type: Schema.Types.Mixed, default: undefined },
+					/** Mint's routing rules in the owner's Vercel project (SC-18): team, project, rule count, hash, token sealed. vercelOf is the safe part. */
+					vercel: { type: Schema.Types.Mixed, default: undefined },
 				},
 				{ _id: false }
 			),

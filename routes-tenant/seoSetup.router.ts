@@ -16,6 +16,7 @@ import {
 	removeCloudflare,
 	updateCloudflare,
 } from '../library/functions/cloudflare.function.js';
+import { TOKEN_URL as VERCEL_TOKEN_URL, VercelError, checkVercel, connectVercel, previewVercel, removeVercel, syncVercel, syncVercelQuietly } from '../library/functions/vercel.function.js';
 
 /**
  * /tenant/api/p/:projectId/seo-setup — Mint SEO's setup wizard (docs/seo-panel SP-05…07). Open before the site is
@@ -86,6 +87,7 @@ router.post(
 		const test = await testConnection(req.project, doc, { pages: pages || undefined, seo: seo || undefined }, doc?.connection?.siteUrl);
 		const out = await startUsing(req.project, test, owned);
 		if ('error' in out) throw new TenancyError(409, out.error);
+		await syncVercelQuietly(req.project);
 		return out;
 	})
 );
@@ -94,7 +96,10 @@ router.post(
 	'/disconnect',
 	handle(async req => {
 		mayConnect(req);
-		return disconnect(req.project);
+		const out = await disconnect(req.project);
+		// On Vercel, Disconnect's pass-through means taking Mint's rules out (they come back on Start using).
+		await syncVercelQuietly(req.project);
+		return out;
 	})
 );
 
@@ -122,6 +127,32 @@ const cfHandle = (fn: (req: any) => Promise<any>) =>
 	});
 
 router.get('/cloudflare', cfHandle(async () => ({ tokenUrl: TOKEN_TEMPLATE_URL })));
+
+/*
+ * Connect Vercel (docs/site-connect SC-18): Mint's routing rules in the owner's own Vercel project, with their token.
+ *   GET  /vercel                      the token page link
+ *   POST /vercel/preview { token }    the team and project serving the site, what Mint would add
+ *   POST /vercel/connect { token }    add the rules (Mint's first, theirs kept), check the site answers with them
+ *   POST /vercel/sync                 bring the rules in line with the site's settings now
+ *   POST /vercel/check                rules still there, and the site answering with them
+ *   POST /vercel/remove               Mint's rules out of their project, token forgotten
+ */
+const vcHandle = (fn: (req: any) => Promise<any>) =>
+	handle(async req => {
+		mayConnect(req);
+		try {
+			return await fn(req);
+		} catch (e: any) {
+			if (e instanceof VercelError) throw new TenancyError(e.status, e.message);
+			throw e;
+		}
+	});
+router.get('/vercel', vcHandle(async () => ({ tokenUrl: VERCEL_TOKEN_URL })));
+router.post('/vercel/preview', vcHandle(req => previewVercel(req.project, req.body?.token)));
+router.post('/vercel/connect', vcHandle(req => connectVercel(req.project, req.body || {})));
+router.post('/vercel/sync', vcHandle(req => syncVercel(req.project, { force: true })));
+router.post('/vercel/check', vcHandle(req => checkVercel(req.project)));
+router.post('/vercel/remove', vcHandle(req => removeVercel(req.project)));
 router.post('/cloudflare/preview', cfHandle(req => previewCloudflare(req.project, req.body?.token)));
 router.post('/cloudflare/connect', cfHandle(req => connectCloudflare(req.project, req.body || {})));
 router.post('/cloudflare/update', cfHandle(req => updateCloudflare(req.project)));

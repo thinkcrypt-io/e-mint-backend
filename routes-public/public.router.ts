@@ -536,7 +536,9 @@ router.post(
 		if (!['website', 'ecommerce'].includes(req.project.type)) return { ok: false };
 		// Sent on by the mint-edge Worker (SC-10), whose own address is what reaches us: the visitor's. No more
 		// trusted than the rest of a page view (anyone with the public key can send one); used only for analytics.
-		const viaEdge = String(req.headers['x-mint-visitor-ip'] || '').trim();
+		// Through Connect Vercel's rewrite (SC-18) Vercel itself sends the visitor's address (a spoofed X-Forwarded-For is dropped there).
+		const viaVercel = String(req.headers['x-mint-edge'] || '').startsWith('vercel') ? String(req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim() : '';
+		const viaEdge = String(req.headers['x-mint-visitor-ip'] || '').trim() || viaVercel;
 		// request-ip's middleware defines req.clientIp as a getter.
 		if (viaEdge && /^[0-9a-f.:]{3,45}$/i.test(viaEdge)) Object.defineProperty(req, 'clientIp', { value: viaEdge, configurable: true });
 		const ua = String(req.headers['user-agent'] || '');
@@ -873,6 +875,8 @@ router.get(
  * One page's SEO by its address, for a website built anywhere (docs/site-connect SC-02):
  *   GET /site/head?path=/about              JSON — tags (each `set` or `fill`), jsonLd, and the resolved `seo`
  *   GET /site/head?path=/about&format=html  the same as <head> tags, for the site's own server to print
+ *   GET /site/head?path=/about&format=page  a whole head-only page — what link-preview bots get through Connect Vercel's
+ *                                           rules (SC-18); never search engines
  */
 router.get(
 	'/site/head',
@@ -883,6 +887,11 @@ router.get(
 		res.setHeader('Cache-Control', 'public, max-age=60');
 		if (req.query.format === 'html') {
 			res.type('text/html').send(headHtml(head));
+			return undefined;
+		}
+		if (req.query.format === 'page') {
+			res.setHeader('X-Robots-Tag', 'noindex');
+			res.type('text/html').send(`<!doctype html>\n<html><head>\n<meta charset="utf-8">\n${headHtml(head)}</head><body></body></html>\n`);
 			return undefined;
 		}
 		return head;

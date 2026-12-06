@@ -3,6 +3,7 @@ import TenantProject from '../models/tenancy/tenantProject.model.js';
 import TenantUser from '../models/tenancy/tenantUser.model.js';
 import WebsiteEvent from '../models/tenancy/websiteEvent.model.js';
 import WebsiteSettings from '../models/tenancy/websiteSettings.model.js';
+import { syncVercelQuietly } from './vercel.function.js';
 import sendMail from '../controllers/marketing/mail/sendMail.controller.js';
 import { button, esc, mailPage, para } from './mail.function.js';
 import { fetchPage } from './siteCheck.function.js';
@@ -77,6 +78,12 @@ export const checkSite = async (project: any, c: ReturnType<typeof connectionOf>
 	if (!c.siteUrl) return { ok: false, reason: 'The site’s address is missing.', how: '' };
 	const page = await fetchTwice(c.siteUrl);
 	const reached = typeof page !== 'string' && page.status < 400;
+	if (c.mode === 'vercel') {
+		// Mint's routing rules in their Vercel project (SC-18) mark every answer; brought in line with the settings first.
+		if (reached && String(page.headers?.['x-mint-edge'] || '').startsWith('vercel')) return { ok: true, reason: '', how: 'vercel' };
+		if (!reached) return { ok: false, reason: `${noAnswer(page)}.`, how: '' };
+		return { ok: false, reason: 'Mint’s routing rules aren’t on your Vercel project any more — they may have been deleted, or the domain moved to another project.', how: '' };
+	}
 	if (c.mode === 'cloudflare') {
 		if (reached && String(page.headers?.['x-mint-edge'] || '').trim()) return { ok: true, reason: '', how: 'worker' };
 		const seen = c.edgeSeenAt ? new Date(c.edgeSeenAt).getTime() : 0;
@@ -131,6 +138,7 @@ export const recheckSeoSite = async (project: any) => {
 	const doc: any = await loadSite(project);
 	const c: any = { ...connectionOf(doc), edgeSeenAt: doc?.connection?.edgeSeenAt };
 	if (c.status !== 'live' && c.status !== 'attention') return { connection: connectionOf(doc), result: null };
+	if (c.mode === 'vercel') await syncVercelQuietly(project);
 	const result = await checkSite(project, c);
 	const at = new Date();
 	const status = result.ok ? 'live' : 'attention';

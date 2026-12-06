@@ -467,6 +467,27 @@ export const cloudflareOf = (cfDoc: any) =>
 		  }
 		: null;
 
+/** The Vercel rules' version (docs/site-connect SC-18); the site answers `x-mint-edge: vercel-<this>`. */
+export const VERCEL_RULES_VERSION = '1';
+/** The connection's Vercel part as the panel may see it — never the token. */
+export const vercelOf = (v: any) =>
+	v?.projectId
+		? {
+				team: v.teamName || '',
+				project: v.projectName || '',
+				domains: v.domains || [],
+				rules: v.ruleCount || 0,
+				previewPages: v.previewPages || 0,
+				cut: v.cut || { redirects: 0, pages: 0 },
+				version: v.version || '',
+				latest: VERCEL_RULES_VERSION,
+				tokenEnds: v.tokenLast4 || '',
+				installedAt: v.installedAt || null,
+				syncedAt: v.syncedAt || null,
+				lastCheck: v.lastCheck || null,
+		  }
+		: null;
+
 export const connectionOf = (doc: any) => {
 	const c = doc?.connection || {};
 	return {
@@ -486,6 +507,7 @@ export const connectionOf = (doc: any) => {
 		edgeVersion: c.edgeVersion || '',
 		edgeLatest: EDGE_WORKER_VERSION,
 		cloudflare: cloudflareOf(c.cloudflare),
+		vercel: vercelOf(c.vercel),
 	};
 };
 /** The SEO panel's screens open once a site has passed setup — and stay open while it needs attention (D7). */

@@ -91,7 +91,7 @@ export const testConnection = async (project: any, doc: any, models: { pages?: a
 	else if (page.status >= 400) items.push({ key: 'snippet', label: 'Snippet', status: 'missing', message: `The page answered ${page.status} — check the address.` });
 	else {
 		html = page.html;
-		const tags = [...html.matchAll(/<script\b[^>]*\/public\/track\.js[^>]*>/gi)].map(m => m[0]);
+		const tags = [...html.matchAll(/<script\b[^>]*\/(?:public|_mint)\/track\.js[^>]*>/gi)].map(m => m[0]);
 		const ours = tags.find(t => !!project.apiKey && attr(t, 'data-key') === project.apiKey);
 		if (ours) {
 			seoOn = has(ours, 'data-seo');

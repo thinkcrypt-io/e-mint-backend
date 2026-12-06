@@ -15,6 +15,7 @@ import { CRAWLERS, buildRobots, robotsProblems, robotsSettings } from '../librar
 import { linkPreview } from '../library/functions/linkPreview.function.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { runInScope } from '../library/functions/tenantScope.function.js';
+import { syncVercelQuietly } from '../library/functions/vercel.function.js';
 
 /**
  * /tenant/api/p/:projectId — a website project's settings (docs/multi-tenancy
@@ -113,6 +114,8 @@ router.put(
 			} catch (e: any) {
 				throw new TenancyError(e.status || 500, e.message);
 			}
+			// Redirects and the robots / sitemap switches live in Vercel's routing rules on that way (SC-18).
+			if (patch.redirects !== undefined || patch.edge !== undefined) syncVercelQuietly(project);
 		}
 		if (domains !== undefined) {
 			await TenantProject.updateOne({ _id: req.project._id }, { $set: { domains: project.domains } });
