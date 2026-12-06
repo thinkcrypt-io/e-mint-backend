@@ -128,13 +128,21 @@ router.post(
 
 /**
  * Is this address free? (docs/spaces SP-01) — New project asks as it's typed.
- * GET /address?value=thinkcrypt-website → { address, available, reason?, suggestion?, url? }
+ * GET /address?value=thinkcrypt-website[&project=<id>] → { address, available, reason?, suggestion?, url? }
  */
 const addressLimit = rateLimit({ name: 'project-address', windowMs: 60 * 1000, max: 120 });
 router.get(
 	'/address',
 	addressLimit,
-	handle(async req => checkAddress(String(req.query.value || '').slice(0, 100)))
+	handle(async req => {
+		// Changing a project's address (SP-07): ?project=<id> — its own addresses, today's and old ones, count as free.
+		let except: any;
+		if (req.query.project) {
+			req.params.id = String(req.query.project);
+			except = (await loadProject(req))._id;
+		}
+		return checkAddress(String(req.query.value || '').slice(0, 100), except);
+	})
 );
 
 router.get(
