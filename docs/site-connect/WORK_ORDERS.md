@@ -67,7 +67,7 @@ Order: SC-02 → 03 → 08 make the code ways work. SC-04 → 05 → 06 → 07 a
     `VERCEL_API_BASE`, `VERCEL_CHECK_WAIT_MS`). Cloudflare, edge, head and seo-panel smokes still pass.
   - Real test 2026-12-06 on the scratch project `mint-vercel-connect-test` (team_xu6Gg9I2gmJFmJpE6AivrfAW): Vercel took
     the rules; mark header, `/_mint/track.js`, `/old` 301, robots from Mint, Facebook UA → Mint head, Googlebot and
-    browsers → the real page, the owner's own rule kept and left on remove. Its rules are empty again.
+    browsers → the real page, the owner's own rule kept and left on remove. The scratch project was deleted afterwards (the user's OK).
   - mint-seo: `src/app/_seo/VercelConnect.tsx` (`VercelConnect` token → paste → Add Mint's rules → snippet;
     `VercelManage` Sync now / Check / Remove from Vercel), the Vercel card in `parts.tsx` WAYS, setup step 3 and
     Connection (switches panel “Vercel rules”, For reference shows the `/_mint` snippet). Guide mint-docs
