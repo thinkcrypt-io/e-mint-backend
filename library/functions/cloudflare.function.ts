@@ -28,18 +28,22 @@ const COMPATIBILITY_DATE = EDGE_WORKER_COMPATIBILITY_DATE;
 const MODULE = 'mint-edge.js';
 
 /** Cloudflare's "create token" page with the three permissions ticked and the name filled in. */
-export const TOKEN_TEMPLATE_URL = `https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(
-	JSON.stringify([
-		{ key: 'workers_scripts', type: 'edit' },
-		{ key: 'workers_routes', type: 'edit' },
-		{ key: 'zone', type: 'read' },
-	])
-)}&name=${encodeURIComponent('Mint SEO Worker')}`;
+export const tokenTemplateUrl = (name: string) =>
+	`https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=${encodeURIComponent(
+		JSON.stringify([
+			{ key: 'workers_scripts', type: 'edit' },
+			{ key: 'workers_routes', type: 'edit' },
+			{ key: 'zone', type: 'read' },
+		])
+	)}&name=${encodeURIComponent(name)}`;
+export const TOKEN_TEMPLATE_URL = tokenTemplateUrl('Mint SEO Worker');
 
 export class CloudflareError extends Error {
+	/** `upstream`: Cloudflare's own status (404 for a route or Worker already gone), where there was one. */
 	constructor(
 		message: string,
-		public status = 400
+		public status = 400,
+		public upstream = 0
 	) {
 		super(message);
 	}
@@ -59,7 +63,7 @@ const explain = (status: number, errors: { code?: number; message?: string }[]) 
 type CfInit = { method?: string; body?: any; form?: FormData; query?: Record<string, string> };
 
 /** One Cloudflare API call with the owner's token: the `result`, or a CloudflareError in plain words. */
-const cf = async (token: string, path: string, init: CfInit = {}) => {
+export const cf = async (token: string, path: string, init: CfInit = {}) => {
 	const url = new URL(`${API()}${path}`);
 	for (const [k, v] of Object.entries(init.query || {})) url.searchParams.set(k, v);
 	const res = await fetch(url, {
@@ -70,14 +74,14 @@ const cf = async (token: string, path: string, init: CfInit = {}) => {
 	}).catch((e: any) => e as Error);
 	if (res instanceof Error) throw new CloudflareError(`Couldn’t reach Cloudflare (${res.name === 'TimeoutError' ? 'it took too long' : res.message}).`, 502);
 	const json: any = await res.json().catch(() => ({}));
-	if (!res.ok || json.success === false) throw new CloudflareError(explain(res.status, json.errors || []), res.status === 401 || res.status === 403 ? 400 : 502);
+	if (!res.ok || json.success === false) throw new CloudflareError(explain(res.status, json.errors || []), res.status === 401 || res.status === 403 ? 400 : 502, res.status);
 	return json.result;
 };
 
-const hostOf = (h: string) => String(h || '').toLowerCase().split(':')[0].replace(/\.$/, '');
+export const hostOf = (h: string) => String(h || '').toLowerCase().split(':')[0].replace(/\.$/, '');
 
 /** The zone that holds the host (the host itself, then each parent), with its account — or null. */
-const findZone = async (token: string, host: string) => {
+export const findZone = async (token: string, host: string) => {
 	const parts = hostOf(host).split('.');
 	for (let i = 0; i <= parts.length - 2; i++) {
 		const name = parts.slice(i).join('.');
@@ -89,7 +93,7 @@ const findZone = async (token: string, host: string) => {
 };
 
 /** The site's addresses that belong in the zone, each as a route pattern (`acme.com/*`, `www.acme.com/*`). */
-const patternsFor = (hostnames: string[], zone: string) =>
+export const patternsFor = (hostnames: string[], zone: string) =>
 	[...new Set(hostnames.map(hostOf).filter(h => h === zone || h.endsWith(`.${zone}`)))].map(h => `${h}/*`);
 
 /** One Worker per project, so two sites in one account never share settings. */
@@ -156,7 +160,7 @@ export const previewCloudflare = async (project: any, token: unknown) => {
 };
 
 /** A route off Mint's Worker: back to the owner's own Worker it had before, else deleted. */
-const giveBack = (token: string, zoneId: string, r: { id: string; pattern: string; replaced?: string }) =>
+export const giveBack = (token: string, zoneId: string, r: { id: string; pattern: string; replaced?: string }) =>
 	r.replaced
 		? cf(token, `/zones/${zoneId}/workers/routes/${r.id}`, { method: 'PUT', body: { pattern: r.pattern, script: r.replaced } })
 		: cf(token, `/zones/${zoneId}/workers/routes/${r.id}`, { method: 'DELETE' });
@@ -316,8 +320,8 @@ export const removeCloudflare = async (project: any) => {
 	let note = '';
 	try {
 		const token = open(s.token);
-		for (const r of s.routes || []) await giveBack(token, s.zoneId, r).catch((e: any) => (e.status === 404 ? null : Promise.reject(e)));
-		await cf(token, `/accounts/${s.accountId}/workers/scripts/${s.script}`, { method: 'DELETE', query: { force: 'true' } }).catch((e: any) => (e.status === 404 ? null : Promise.reject(e)));
+		for (const r of s.routes || []) await giveBack(token, s.zoneId, r).catch((e: any) => (e.upstream === 404 ? null : Promise.reject(e)));
+		await cf(token, `/accounts/${s.accountId}/workers/scripts/${s.script}`, { method: 'DELETE', query: { force: 'true' } }).catch((e: any) => (e.upstream === 404 ? null : Promise.reject(e)));
 	} catch (e: any) {
 		note = `Mint couldn’t reach your Cloudflare account (${e.message}). Delete the Worker “${s.script}” and its routes there by hand.`;
 	}

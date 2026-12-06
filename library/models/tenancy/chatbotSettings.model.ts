@@ -55,6 +55,11 @@ const schema = new Schema<any>(
 		sources: { type: [source], default: [] },
 		/** Websites the bot reads, every page in their sitemaps (CB-06): "https://www.example.com". */
 		websites: { type: [String], default: [] },
+		/**
+		 * The mint-chat Worker Mint put into the owner's Cloudflare account (CB-13, chatCloudflare.function.ts): account,
+		 * zone, site, script, routes, version, the token sealed, the last check. Never read back to the panel.
+		 */
+		cloudflare: { type: Schema.Types.Mixed, select: false },
 		/** The chat bubble chat.js draws on a website (CB-09). */
 		bubble: {
 			/** Off: chat.js draws nothing (the site's own chat box may still call the API). */

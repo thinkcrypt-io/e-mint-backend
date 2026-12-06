@@ -8,6 +8,15 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-06)
 
+**2026-12-06 — Connect Cloudflare for the chat Worker too (docs/chatbot CB-13).** `/public/edge/mint-chat.js` is gone;
+Chatbot → Install → Or through Cloudflare takes the owner's token and Mint uploads mint-chat (1.0.1, minified) into their
+account — `library/functions/chatCloudflare.function.ts` (reuses `cf`/`findZone`/`giveBack` from cloudflare.function.ts),
+`GET /tenant/api/p/:id/chatbot/cloudflare` + `POST …/{preview,connect,update,check,remove}`, token sealed in
+`ChatbotSettings.cloudflare` (select: false). The install check reads `x-mint-chat` from `https://site/_mint-chat/ping`.
+mint-edge's routes are never taken (409); another Worker's only with `replace`, handed back on remove. Fixed on the way:
+Cloudflare 404s on remove were wrapped as 502 (`CloudflareError.upstream`). Smoke `chatbot-cloudflare.mjs`. Panel:
+mint-tenant `chatbot/_components/ChatCloudflare.tsx`. Guide: mint-docs `/chatbot#chatbot-cloudflare`. **Backend not deployed.**
+
 **2026-12-06 — Connect Cloudflare (site-connect SC-11 = seo-panel SP-12).** The mint-edge Worker's code is no longer
 public (`/public/edge/mint-edge.js` removed, user: "our code can not go in public"). The owner pastes a Cloudflare token
 (Workers Scripts: Edit, Workers Routes: Edit, Zone: Read) in Mint SEO and Mint uploads the minified Worker into their
@@ -26,7 +35,7 @@ and the 20-in-10-minutes limit stay theirs; a team reply saved on the conversati
 `chat:message` (recordHistory → `pushStaffReply`). New `GET /public/api/chatbot/thread`; `GET /chatbot` returns `look`
 (ChatbotSettings `bubble`). The Worker is its own repo `mint-chat` (aiasifistiaque/mint-chat, private): it injects chat.js
 and proxies `/_mint-chat/{chat.js,api/*,socket.io/}`; requests with `x-mint-chat` + `x-mint-visitor-ip` are rate-limited per
-visitor. `npm run bundle` there rewrites `library/edge/chatWorker.code.ts` (served at `/public/edge/mint-chat.js`). Smoke
+visitor. `npm run bundle` there rewrites `library/edge/chatWorker.code.ts` (no longer served: CB-13 below). Smoke
 `scripts/tenancy-smoke/chatbot-socket.mjs`; `mint-chat` `npm test`. **Backend not deployed.**
 
 **2026-12-01 — Spaces: every project at its own subdomain (docs/spaces SP-01…05).** The project's `publicSlug` is its

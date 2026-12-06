@@ -3,7 +3,6 @@ import publicApiRouter from './public.router.js';
 import { WIDGET_JS } from './widget.js';
 import { TRACK_JS } from './track.js';
 import { CHAT_JS } from './chat.js';
-import { CHAT_WORKER_CODE, CHAT_WORKER_FILE_VERSION } from '../library/edge/chatWorker.code.js';
 import crypto from 'crypto';
 import { MINT_JS } from './mint.js';
 import { LOGIN_WIDGET_JS } from './widgets/login.js';
@@ -86,17 +85,9 @@ router.get('/track.js', (_req, res) => {
 });
 
 /*
- * The mint-edge Worker is not served here: Mint uploads it into the owner's Cloudflare account with their token
- * (docs/site-connect SC-11, cloudflare.function.ts), so its code never goes public.
+ * Mint's Workers (mint-edge, docs/site-connect SC-11; mint-chat, docs/chatbot CB-13) are not served here: Mint uploads
+ * them into the owner's Cloudflare account with their token, so their code never goes public.
  */
-
-/* The mint-chat Worker as one file (docs/chatbot CB-11), for the Chatbot page's Install → Cloudflare. No key in it. */
-router.get('/edge/mint-chat.js', (_req, res) => {
-	res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-	res.setHeader('Cache-Control', 'public, max-age=300');
-	res.setHeader('X-Mint-Chat-Version', CHAT_WORKER_FILE_VERSION);
-	res.send(CHAT_WORKER_CODE);
-});
 
 /*
  * MINT's own "choose a new password" page (docs/widgets W-25) — where a

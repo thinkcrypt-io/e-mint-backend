@@ -1,5 +1,5 @@
 // The website chat over socket.io and chat.js (docs/chatbot CB-07…CB-11): the bubble's look saved and served, chat.js
-// and the mint-chat Worker file served, the `/chat` namespace spoken the way chat.js speaks it (raw Engine.IO 4 over a
+// served (the mint-chat Worker's code not), the `/chat` namespace spoken the way chat.js speaks it (raw Engine.IO 4 over a
 // WebSocket) — a wrong key refused, another site's page refused, hello with the thread, a message answered (the
 // fallback: the AI key is fake), the visitor's other tab seeing the turn, the thread over HTTP, a team reply from the
 // panel pushed to the open chat and pausing the bot — and visitors through the Worker counted by their own address.
@@ -47,8 +47,7 @@ let res = await fetch(`${ROOT}/public/chat.js`);
 let text = await res.text();
 ok('chat.js served', res.status === 200 && /javascript/.test(res.headers.get('content-type')) && text.includes("'chat:send'") && !text.includes('${'), `${res.status} ${text.length} chars`);
 res = await fetch(`${ROOT}/public/edge/mint-chat.js`);
-text = await res.text();
-ok('the mint-chat Worker file served', res.status === 200 && text.startsWith('// mint-chat ') && res.headers.get('x-mint-chat-version') === '1.0.0' && !/^export (?!default)/m.test(text), `${res.status} ${text.slice(0, 40)}`);
+ok('the mint-chat Worker code is not served publicly (CB-13: Mint uploads it with the owner’s token)', res.status === 404, String(res.status));
 
 /* ------------------------------------------------------------ socket.io, as chat.js speaks it */
 const socketUrl = ROOT.replace(/^http/, 'ws') + '/socket.io/?EIO=4&transport=websocket';

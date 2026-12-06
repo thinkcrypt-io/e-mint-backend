@@ -17,6 +17,15 @@ import { settingsOf, tryChat } from '../library/functions/chatbot/reply.js';
 import { appSecretFits, metaSettings, metaWebhookUrl, newVerifyToken, pageOfToken, subscribePage } from '../library/functions/chatbot/meta.js';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
 import { runUnscoped } from '../library/functions/tenantScope.function.js';
+import { CloudflareError } from '../library/functions/cloudflare.function.js';
+import {
+	checkChatCloudflare,
+	chatCloudflareState,
+	connectChatCloudflare,
+	previewChatCloudflare,
+	removeChatCloudflare,
+	updateChatCloudflare,
+} from '../library/functions/chatCloudflare.function.js';
 import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaReady, pendingView, updateConnection } from '../library/functions/chatbot/socialConnect.js';
 
 /**
@@ -42,6 +51,15 @@ import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaRead
  *                                   when one is in another project and move isn't set)
  *   PATCH  /meta/pages/:pageId      { messenger?, instagram? }
  *   DELETE /meta/pages/:pageId      unsubscribe the Page and forget it
+ *
+ * Connect Cloudflare for the chat (CB-13, chatCloudflare.function.ts): Mint installs its mint-chat Worker into the
+ * owner's own Cloudflare account with their token — the Worker's code is never served publicly.
+ *   GET  /cloudflare                 the token link, the project's domains, the Worker if Mint installed one
+ *   POST /cloudflare/preview         { token, address? } → zone, account, routes, `taken` (another Worker), `edge`
+ *   POST /cloudflare/connect         { token, address?, replace? } → installs it and adds the routes (409 when taken)
+ *   POST /cloudflare/update          the Worker Mint ships now, same key
+ *   POST /cloudflare/check           the routes still there, the site answering through it
+ *   POST /cloudflare/remove          routes off (handed back), Worker deleted, token forgotten
  */
 const router = express.Router({ mergeParams: true });
 
@@ -92,7 +110,7 @@ const check = (schema: Joi.Schema, body: any) => {
 };
 
 const view = (s: any) => {
-	const { apiKey, metaAppSecret, metaPageToken, __v, organization, project, ...rest } = s || {};
+	const { apiKey, metaAppSecret, metaPageToken, cloudflare, __v, organization, project, ...rest } = s || {};
 	return { ...rest, hasKey: !!s?.apiKeyLast4, apiKeyLast4: s?.apiKeyLast4 || '' };
 };
 
@@ -418,6 +436,49 @@ router.post(
 			if (e instanceof AiError) throw new TenancyError(e.status === 429 ? 429 : 400, e.message, 'ai_error');
 			throw e;
 		}
+	})
+);
+
+/** The chat's Cloudflare calls: chatbot on for the project, a role that sets it up, Cloudflare's errors said plainly. */
+const cfHandle = (fn: (req: any) => Promise<any>, write = true) =>
+	handle(async (req: any) => {
+		if (write) unlocked(req);
+		else may(req);
+		try {
+			return await fn(req);
+		} catch (e: any) {
+			if (e instanceof CloudflareError) throw new TenancyError(e.status, e.message);
+			throw e;
+		}
+	});
+const chatEvent = (req: any, text: string) =>
+	recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text });
+
+router.get('/cloudflare', cfHandle(req => chatCloudflareState(req.project), false));
+router.post('/cloudflare/preview', cfHandle(req => previewChatCloudflare(req.project, req.body || {})));
+router.post(
+	'/cloudflare/connect',
+	cfHandle(async req => {
+		const out = await connectChatCloudflare(req.project, req.body || {});
+		chatEvent(req, `put the chat Worker on ${out.cloudflare?.site} in Cloudflare`);
+		return out;
+	})
+);
+router.post(
+	'/cloudflare/update',
+	cfHandle(async req => {
+		const out = await updateChatCloudflare(req.project);
+		chatEvent(req, `updated the chat Worker in Cloudflare to ${out.cloudflare?.version}`);
+		return out;
+	})
+);
+router.post('/cloudflare/check', cfHandle(() => checkChatCloudflare()));
+router.post(
+	'/cloudflare/remove',
+	cfHandle(async req => {
+		const out = await removeChatCloudflare();
+		chatEvent(req, 'took the chat Worker off Cloudflare');
+		return out;
 	})
 );
 
