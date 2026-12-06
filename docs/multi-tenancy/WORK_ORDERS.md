@@ -8,6 +8,16 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-06)
 
+**2026-12-06 — Connect Cloudflare (site-connect SC-11 = seo-panel SP-12).** The mint-edge Worker's code is no longer
+public (`/public/edge/mint-edge.js` removed, user: "our code can not go in public"). The owner pastes a Cloudflare token
+(Workers Scripts: Edit, Workers Routes: Edit, Zone: Read) in Mint SEO and Mint uploads the minified Worker into their
+account, adds fail-open routes, checks the site through it (rolls back if it breaks), and later updates / checks /
+removes it — `library/functions/cloudflare.function.ts`, `/tenant/api/p/:id/seo-setup/cloudflare/*`, token sealed in
+`WebsiteSettings.connection.cloudflare`. Smoke `site-connect-cloudflare.mjs`. Details: `../site-connect/WORK_ORDERS.md`
+Handoff. Backend not deployed; not yet tried on a real Cloudflare zone. Left: the customer guide PDF
+(`../site-connect/guide/cloudflare-seo-analytics.*`) still shows the by-hand paste; mint-tenant Website setup has no
+Connect Cloudflare yet; updates to every account in waves (D10).
+
 **2026-12-06 — Chatbot on any website: chat.js over socket.io + the mint-chat Worker (docs/chatbot CB-07…11).**
 `<script src=".../public/chat.js" data-key="mint_pk_…" defer>` draws the project's chat button (`routes-public/chat.ts`,
 a String.raw string: no backticks or `${` in it). The chat runs on socket.io namespace `/chat` (`socket.ts`

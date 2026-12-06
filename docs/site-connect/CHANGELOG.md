@@ -1,5 +1,20 @@
 # Site connect — changelog
 
+## 2026-12-06 — SC-11: Connect Cloudflare
+
+- The Worker's code is no longer public: `GET /public/edge/mint-edge.js` is gone. Owners don't paste code any more.
+- **Connect Cloudflare** in Mint SEO (setup step 3, and Connection for sites set up by hand):
+  - *Make the token for me* opens Cloudflare's token page with Workers Scripts: Edit, Workers Routes: Edit and Zone: Read ticked.
+  - The pasted token is checked first: the account, the site, the routes Mint will add, and any route already on
+    another Worker (replacing it needs a yes; Remove gives it back later).
+  - Install uploads the minified Worker (`MINT_KEY`, `BYPASS_SECRET` as secrets; workers.dev off), adds the routes
+    fail open and opens the site through it. If the site answers worse, the routes come off again.
+  - Connection: the account, Worker version, routes, last check; **Update** when Mint has a newer Worker, **Check**,
+    **Remove from Cloudflare** (Worker and routes deleted, token forgotten).
+  - The token is stored sealed (AES-256-GCM) and never sent back to the browser.
+- mint-edge 1.0.2: `npm run bundle` makes the minified upload; default API `https://api.mintapp.cloud/public/api`.
+- Guide: docs.mintapp.shop/seo-connect `#cloudflare-dns`, `#cloudflare-token`, `#cloudflare-install`, `#cloudflare-manage`.
+
 ## 2026-10-27 — SC-10: the mint-edge Worker
 
 - New repo `mint-edge`: a Cloudflare Worker for the customer's own account, in front of their site.

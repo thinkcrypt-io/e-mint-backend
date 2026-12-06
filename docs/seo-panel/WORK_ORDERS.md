@@ -11,7 +11,7 @@ update the guide (`docs/site-connect/guide` + mint-docs), the marketing website,
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
 | SP-00a | `EDGE_WORKER_VERSION` → 1.0.1 (backend says 1.0.0, Worker sends 1.0.1) and one place for the number | backend | XS | done 2026-11-22 (now read from the generated bundle file) |
-| SP-00b | One-file Worker bundle (`mint-edge/dist/mint-edge.js`, `lib.js` inlined) served to the panel for *Copy Worker code* | mint-edge + backend | S | done 2026-11-22 (`npm run bundle`; `GET /public/edge/mint-edge.js`; wrangler dry-run OK) |
+| SP-00b | One-file Worker bundle (`mint-edge/dist/mint-edge.js`, `lib.js` inlined) served to the panel for *Copy Worker code* | mint-edge + backend | S | done 2026-11-22; **replaced 2026-12-06 by SP-12** — the file is no longer served, the bundle is minified and only uploaded by Mint |
 | SP-00c | Branded API address for the snippet and Worker (`api.mintapp.shop` answers 404 today) | backend + DNS | S | todo (user: which domain) |
 | SP-00d | SC-09 spike on a real Cloudflare zone: the guide's by-hand steps end to end, timing, fail open | mint-edge | S | todo (needs a test zone) |
 | SP-00e | SC-04 page discovery (sitemap + shallow crawl + analytics paths) | backend | M | todo (= site-connect SC-04) |
@@ -36,7 +36,7 @@ update the guide (`docs/site-connect/guide` + mint-docs), the marketing website,
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
 | SP-10 | Self sign-up for SEO (creates org + `edition: 'seo'` project + owner login), welcome email, plan limits | backend + mint-seo | L | later (Q1, Q6) |
-| SP-12 | Connect Cloudflare with a scoped token: install/update/remove the Worker (= site-connect SC-11) | backend + mint-seo | L | later (Q3) |
+| SP-12 | Connect Cloudflare with a scoped token: install/update/remove the Worker (= site-connect SC-11) | backend + mint-seo | L | done 2026-12-06 (backend not deployed); replaces Copy Worker code |
 | SP-13 | SEO logins' own AI over MCP: `suggest_seo`, pages, health, link preview tools (allowlist like commerce-mcp) | backend | S | later (Q5) |
 | SP-14 | Weekly SEO email: visits, top pages, new issues, pages without SEO | backend | S | later |
 | SP-15 | Pattern rules for big sites (= site-connect SC-07) | backend + mint-seo | M | later |

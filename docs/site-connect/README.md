@@ -123,9 +123,13 @@ visitor ─▶ www.acme.com  (DNS on the customer's Cloudflare, proxied)
           5. anything else (images, JS, POST, websockets, 304, non-200) → passed through untouched
 ```
 
-- **Panel side:** the owner adds our TXT record (`_mint.acme.com = <project id>`) and pastes the API token. Mint
-  checks the zone is on Cloudflare and proxied, uploads the Worker, and adds the route. The owner can also use the
-  Deploy to Cloudflare button instead of a token (D7).
+- **Panel side (built, SC-11, 2026-12-06):** the owner makes a token from Cloudflare's page with the three permissions
+  ticked (a link Mint gives) and pastes it. Mint finds the zone, shows what it will do (account, routes, a route already
+  on another Worker), uploads the minified Worker with `MINT_KEY` + `BYPASS_SECRET` as secrets, adds the routes fail
+  open, checks the site through it, and hands the routes back if the site answers worse. The zone being visible to the
+  token, plus the Worker's `x-mint-edge` header on the site, is the ownership proof (D11's TXT stays as the other way).
+  **No Deploy to Cloudflare button and no public Worker file** (user, 2026-12-06: "our code can not go in public") —
+  `/public/edge/mint-edge.js` was removed; the code only travels from Mint to the owner's account over Cloudflare's API.
 - **Before going live** Mint fetches 3 pages with and without the Worker (a `?mint-bypass=<secret>` switch) and
   compares them (status, size, title). It doesn't add the route if they differ in anything but `<head>`.
 - **Not on Cloudflare yet?** The wizard walks the owner through adding the site to a free Cloudflare account and

@@ -28,7 +28,7 @@ SC-01 Plan & docs — done 2026-10-27 (revised the same day: code first, Cloudfl
 |---|---|---|---|---|
 | SC-09 | **Spike:** our test zone on a free Cloudflare account; upload a Worker + route with a scoped API token over the API; HTMLRewriter on a real WordPress page; time added per request; Deploy to Cloudflare button | mint-edge | S | after SC-02 |
 | SC-10 | `mint-edge` Worker: config by project key, `fetch(request)` to their server, HTMLRewriter head, `/_mint/*` tracker, robots/sitemap, redirects, fail open, Bypass, version check | mint-edge + backend (edge config endpoint) | L | done 2026-10-27, tested locally (`wrangler dev`); not on a real Cloudflare zone yet (SC-09). Version: `/site/edge` says the latest and the Worker sends its own (`x-mint-edge`); comparing them is SC-11's panel |
-| SC-11 | Panel: Cloudflare connect — TXT check, token (encrypted, D8), zone check, upload + route, before/after check, health alerts, push updates (D10), remove; "move your DNS to Cloudflare" walkthrough; Redirects + 404s | backend + mint-tenant + docs | L | after SC-10 (Q1) |
+| SC-11 | Panel: Cloudflare connect — TXT check, token (encrypted, D8), zone check, upload + route, before/after check, health alerts, push updates (D10), remove; "move your DNS to Cloudflare" walkthrough; Redirects + 404s | backend + mint-seo + docs | L | **connect / update / check / remove done 2026-12-06** in mint-seo (= seo-panel SP-12), backend not deployed; left: push updates to every account in waves (D10, a job), 404 list, the same flow in mint-tenant's Website setup |
 | SC-13 | Crawler log through the Worker (Googlebot, Bingbot, AI crawlers: which pages, when) | mint-edge + backend + mint-tenant | M | later |
 
 **Later — alternatives (README "Alternatives")**
@@ -44,6 +44,20 @@ SC-01 Plan & docs — done 2026-10-27 (revised the same day: code first, Cloudfl
 Order: SC-02 → 03 → 08 make the code ways work. SC-04 → 05 → 06 → 07 add the panel. Phase 2 can start after SC-02.
 
 ## Handoff
+
+- 2026-12-06: SC-11 Connect Cloudflare (user: "go with 3 because our code can not go in public"). The Worker file is no
+  longer served (`/public/edge/mint-edge.js` gone); Mint uploads it into the owner's account with their token.
+  - mint-edge 1.0.2 (`0e7f7a0`): `npm run bundle` = esbuild, minified, one ES module → `dist/mint-edge.js` and
+    `backend/library/edge/edgeWorker.code.ts` (code + version + `compatibility_date` from wrangler.toml).
+    `EDGE_MAIN=dist/mint-edge.js npm test` runs the Worker tests on the upload itself.
+  - Backend (`d164a1c9`): `library/functions/cloudflare.function.ts` (API client, `explain()` for plain errors,
+    preview / connect / update / check / remove, rollback via `giveBack` when the site answers ≥ 500 through the
+    Worker); routes `GET /seo-setup/cloudflare` (token page link) and `POST /seo-setup/cloudflare/{preview,connect,update,check,remove}`;
+    `WebsiteSettings.connection.cloudflare` (token + bypass secret sealed with `lib/crypto/secret.ts`, never returned;
+    `cloudflareOf()` in `siteConfig.function.ts`). Env: `CLOUDFLARE_API_BASE`, `CLOUDFLARE_CHECK_WAIT_MS` (tests), `EDGE_MINT_API` (optional `MINT_API` binding).
+  - Smoke `scripts/tenancy-smoke/site-connect-cloudflare.mjs` (a stand-in Cloudflare API + site; all passed).
+  - mint-seo: `src/app/_seo/CloudflareConnect.tsx` (setup step 3 and Connection); browser-checked against the stand-in.
+  - Not tried against real Cloudflare yet (no test zone) — the first real connect is the check. Not deployed.
 
 - 2026-10-27: SC-10 done (user: "build the cloudflare worker, we dont need our own proxy"). The Worker is in the new local
   repo `mint-edge/` (`src/index.js` + `src/lib.js`, no build step), pushed to the private repo `aiasifistiaque/mint-edge` (main).
@@ -126,6 +140,9 @@ redirects, rules, tags, version. Head answers fetched per path and cached. `?min
 before/after check. Tests with `wrangler dev` + Miniflare against a local origin.
 
 ## SC-11 — Cloudflare connect (L)
+
+Built 2026-12-06 (see Handoff): token → preview → install → check, update, remove. The by-hand paste and the Deploy
+button are gone (the code stays private).
 
 Cloudflare API client in backend (the owner's token, encrypted at rest, D8): verify token scope, find the zone,
 check it's proxied, upload the Worker with the project key as a binding, add the routes, before/after check, push
