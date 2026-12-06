@@ -17,8 +17,8 @@ space from the host (`<space>.mintapp.dev`, `<space>.localhost:<port>`), suffixe
 login page shows the project. mint-tenant's New project is now a page `/projects/new` (ProjectWizard.tsx: Kind → Name &
 address → Options → Review). Smoke `scripts/tenancy-smoke/spaces.mjs`. **Backend not deployed** — until it is, the
 wizard's address check fails on prod. SP-06 (same day): stores, Mint SEO and Mint Accounting
-projects are on `<space>.mintapp.dev` too — mint-panel's `proxy.ts` passes their address on to their own app. Open:
-SP-07 (change address).
+projects are on `<space>.mintapp.dev` too — mint-panel's `proxy.ts` passes their address on to their own app. SP-07 (2026-12-06):
+change the address in Project settings once every 30 days; old addresses stay the project's and lead to it.
 
 **2026-11-29 — Chatbot: run-ai over socket.io + Social bot.** run-ai chat goes over socket.io
 (`library/functions/chatbot/socket.ts`, websocket-only, attached in server.ts) because Heroku drops HTTP at 30 s; the
