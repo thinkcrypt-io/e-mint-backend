@@ -4,6 +4,7 @@ import Joi from 'joi';
 import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
+import { bySlug } from '../library/functions/spaces.function.js';
 import Organization from '../library/models/tenancy/organization.model.js';
 import ProjectCustomer, { CUSTOMER_TOKEN_KIND } from '../library/models/tenancy/projectCustomer.model.js';
 import ModelDefinition from '../library/models/builder/modelDefinition.model.js';
@@ -174,7 +175,7 @@ router.use(async (req: any, res: any, next: any) => {
 		} else if (isRenderer(req)) {
 			const [, first, ...rest] = req.url.split('/');
 			const slug = decodeURIComponent(first || '').toLowerCase();
-			project = /^[a-z0-9-]{1,120}$/.test(slug) ? await TenantProject.findOne({ publicSlug: slug }).lean() : null;
+			project = /^[a-z0-9-]{1,120}$/.test(slug) ? await TenantProject.findOne(bySlug(slug)).lean() : null;
 			req.url = `/${rest.join('/')}`;
 		} else return res.status(401).json({ message: 'The apiKey is missing — add ?apiKey=<your project key>. It’s on API → Keys in your project.', code: 'api_key_missing' });
 		if (!project || project.isActive === false) return res.status(404).json({ message: 'Not found' });

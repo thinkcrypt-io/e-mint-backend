@@ -8,6 +8,7 @@ import OrganizationRole from '../library/models/tenancy/organizationRole.model.j
 import peopleRouter from './people.router.js';
 import { runInScope } from '../library/functions/tenantScope.function.js';
 import { canOpenProject, publicProject, isId, projectPeople } from '../library/functions/tenancy.function.js';
+import { bySlug } from '../library/functions/spaces.function.js';
 import { ensureProjectKey } from '../library/functions/projectKey.function.js';
 import { makeBuilderRouter } from '../library/controllers/builder/_index.js';
 import { makeDashboardRouter } from '../library/controllers/dashboard/_index.js';
@@ -102,7 +103,7 @@ router.use(tenantProtect);
 router.use(async (req: any, res: any, next: any) => {
 	try {
 		const id = String(req.params.projectId || '');
-		const which = isId(id) ? { _id: id } : /^[a-z0-9][a-z0-9-]*$/.test(id) ? { publicSlug: id } : null;
+		const which = isId(id) ? { _id: id } : /^[a-z0-9][a-z0-9-]*$/.test(id) ? bySlug(id) : null; // an old address too (docs/spaces SP-07)
 		const project: any = which ? await TenantProject.findOne({ ...which, organization: req.organization._id }).lean() : null;
 		if (!project || !canOpenProject(req.member, req.permissions, project._id)) return res.status(404).json({ message: 'Project not found' });
 		if (project.isActive === false && req.method !== 'GET')

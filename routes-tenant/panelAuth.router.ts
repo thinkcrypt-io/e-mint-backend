@@ -4,6 +4,7 @@ import { isAccountingProject } from '../library/functions/accountingPanel.functi
 import Joi from 'joi';
 import PanelAdmin, { DEMO_TOKEN_SECONDS } from '../library/models/tenancy/panelAdmin.model.js';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
+import { bySlug } from '../library/functions/spaces.function.js';
 import Organization from '../library/models/tenancy/organization.model.js';
 import { tenantSessions } from '../library/functions/sessions.function.js';
 import { tenantProtectAccount } from '../middleware/tenant/protect.tenant.middleware.js';
@@ -56,7 +57,7 @@ const check = (schema: Joi.Schema, body: any) => {
 const signIn = async (admin: any, req: any, app: 'commerce' | 'panel' | 'seo' | 'accounting', method: string, space?: string) => {
 	const project: any = await TenantProject.findById(admin.project).lean();
 	// On a project's own address (docs/spaces SP-02) only that project's logins sign in.
-	if (space && project?.publicSlug !== space) throw new TenancyError(400, 'That username and password don’t match.', 'wrong_space');
+	if (space && project?.publicSlug !== space && !(project?.previousSlugs || []).includes(space)) throw new TenancyError(400, 'That username and password don’t match.', 'wrong_space');
 	const organization: any = project && (await Organization.findById(project.organization, { isActive: 1 }).lean());
 	if (!project || project.isActive === false || !organization || organization.isActive === false)
 		throw new TenancyError(400, 'This project isn’t open any more.');
@@ -102,11 +103,13 @@ router.get(
 	handle(async req => {
 		const space = String(req.params.space || '').toLowerCase();
 		if (!/^[a-z0-9-]{1,63}$/.test(space)) throw new TenancyError(404, 'No workspace at this address.', 'no_space');
-		const project: any = await TenantProject.findOne({ publicSlug: space, isActive: { $ne: false } }).lean();
+		const project: any = await TenantProject.findOne({ ...bySlug(space), isActive: { $ne: false } }).lean();
 		const organization: any = project && (await Organization.findById(project.organization, { isActive: 1, name: 1, logo: 1 }).lean());
 		if (!project || !organization || organization.isActive === false) throw new TenancyError(404, 'No workspace at this address.', 'no_space');
 		return {
 			space,
+			// An address it had before (SP-07): the panel app sends the visitor on to today's.
+			...(project.publicSlug !== space && { movedTo: project.publicSlug }),
 			name: project.name,
 			organization: organization.name,
 			logo: project.business?.logo || organization.logo || '',

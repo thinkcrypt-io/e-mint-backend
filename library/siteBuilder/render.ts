@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import SitePage from '../models/siteBuilder/sitePage.model.js';
 import SiteDesign from '../models/siteBuilder/siteDesign.model.js';
 import TenantProject from '../models/tenancy/tenantProject.model.js';
+import { bySlug } from '../functions/spaces.function.js';
 import Organization from '../models/tenancy/organization.model.js';
 import { codeOf, loadSite, siteOrigin, siteTags } from '../functions/siteConfig.function.js';
 import { EMPTY_SEO, withSiteDefaults } from './seo.js';
@@ -227,7 +228,7 @@ const resolved = new Map<string, { at: number; value: { slug: string; projectId:
 export const forgetResolved = () => resolved.clear();
 
 const websiteBySlug = (slug: string) =>
-	/^[a-z0-9][a-z0-9-]{0,119}$/.test(slug) ? TenantProject.findOne({ publicSlug: slug, type: 'website' }, { publicSlug: 1, organization: 1, isActive: 1 }).lean() : null;
+	/^[a-z0-9][a-z0-9-]{0,119}$/.test(slug) ? TenantProject.findOne({ ...bySlug(slug), type: 'website' }, { publicSlug: 1, organization: 1, isActive: 1 }).lean() : null;
 
 /**
  * Which site a request's host is (GET /public/sites/resolve?host=):

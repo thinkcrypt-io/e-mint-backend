@@ -45,8 +45,12 @@ const why = (address: string) => {
 	return '';
 };
 
+/** Finds a project by its address — today's, or one it had before (docs/spaces SP-07), so old links still find it. */
+export const bySlug = (slug: string) => ({ $or: [{ publicSlug: slug }, { previousSlugs: slug }] });
+
+// An address another project had stays theirs (SP-07): its old links must never open someone else's sign-in page.
 const taken = async (address: string, except?: any) =>
-	!!(await TenantProject.exists({ publicSlug: address, ...(except && { _id: { $ne: except } }) }));
+	!!(await TenantProject.exists({ ...bySlug(address), ...(except && { _id: { $ne: except } }) }));
 
 /** Whether `value` is free for a project (optionally the project `except` itself), with a free one to offer if not. */
 export const checkAddress = async (value: string, except?: any): Promise<AddressCheck> => {
@@ -68,3 +72,44 @@ export const checkAddress = async (value: string, except?: any): Promise<Address
 
 /** The project's own address, or null when its publicSlug can't be one (older, longer than a DNS label). */
 export const spaceUrl = (publicSlug: string) => (publicSlug && LABEL.test(publicSlug) && !publicSlug.includes('--') ? `https://${publicSlug}.${SPACE_DOMAIN}` : null);
+
+
+/** How often a project's address may change (docs/spaces SP-07): once in this many days. */
+export const ADDRESS_CHANGE_DAYS = 30;
+
+/** When the project's address may change next; null when it may now. Making the project doesn't count as a change. */
+export const nextAddressChange = (p: any): Date | null => {
+	if (!p?.addressChangedAt) return null;
+	const next = new Date(new Date(p.addressChangedAt).getTime() + ADDRESS_CHANGE_DAYS * 86_400_000);
+	return next > new Date() ? next : null;
+};
+
+export class AddressError extends Error {
+	constructor(public status: number, message: string, public code: string, public extra: Record<string, any> = {}) {
+		super(message);
+	}
+}
+
+/**
+ * Gives `project` (a document) a new address (SP-07): its tenant panel addresses (/<address>/…) and its own
+ * <address>.mintapp.dev both move. The old one is kept in previousSlugs, so old links still find it and no other
+ * project can take it. Once every ADDRESS_CHANGE_DAYS. Chatbot conversations, kept by address, move along.
+ */
+export const changeAddress = async (project: any, value: string) => {
+	const next = nextAddressChange(project);
+	if (next)
+		throw new AddressError(400, `The address changed less than ${ADDRESS_CHANGE_DAYS} days ago. You can change it again on ${next.toDateString().slice(4)}.`, 'address_change_too_soon', { nextChangeAt: next });
+	const checked = await checkAddress(value, project._id);
+	const from = project.publicSlug;
+	if (checked.address === from) throw new AddressError(400, 'That’s already its address.', 'address_same');
+	if (!checked.available) throw new AddressError(409, checked.reason || 'That address isn’t free.', 'address_taken', checked.suggestion ? { suggestion: checked.suggestion } : {});
+	project.previousSlugs = [...new Set([...(project.previousSlugs || []).filter((s: string) => s !== checked.address), from])];
+	project.publicSlug = checked.address;
+	project.addressChangedAt = new Date();
+	await project.save();
+	const { default: ChatbotConversation } = await import('../models/tenancy/chatbotConversation.model.js');
+	await ChatbotConversation.updateMany({ project: from }, { $set: { project: checked.address } });
+	const { forgetResolved } = await import('../siteBuilder/render.js');
+	forgetResolved();
+	return { from, to: checked.address };
+};

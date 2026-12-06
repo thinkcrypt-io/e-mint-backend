@@ -15,6 +15,7 @@ import { rateLimit } from '../library/functions/rateLimit.function.js';
 import { countryByCode, countryPicture, listCountries } from '../library/functions/countries.function.js';
 import { apiOrigin } from '../library/controllers/mcp/website.tools.js';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
+import { bySlug } from '../library/functions/spaces.function.js';
 import { bkashReturn, sslcommerzIpn, sslcommerzReturn, stripeWebhook } from '../library/functions/payments.function.js';
 import { courierWebhook } from '../library/functions/commerce/courierWebhooks.js';
 import { resolveHost } from '../library/siteBuilder/render.js';
@@ -158,7 +159,8 @@ router.get('/countries/:code', async (req, res) => {
 router.post('/payments/stripe/:project', async (req: any, res) => {
 	try {
 		const slug = String(req.params.project || '').toLowerCase();
-		const project: any = /^[a-z0-9-]{1,120}$/.test(slug) ? await TenantProject.findOne({ publicSlug: slug }).lean() : null;
+		// An address it had before (docs/spaces SP-07) too: the webhook at Stripe still names it.
+		const project: any = /^[a-z0-9-]{1,120}$/.test(slug) ? await TenantProject.findOne(bySlug(slug)).lean() : null;
 		if (!project || project.isActive === false) return res.status(404).json({ message: 'Not found' });
 		res.json(await stripeWebhook(req.app, project, req.rawBody, String(req.headers['stripe-signature'] || '')));
 	} catch (e: any) {
@@ -194,7 +196,7 @@ router.post('/couriers/:provider/:connection', async (req: any, res) => {
  */
 const projectBySlug = async (raw: any) => {
 	const slug = String(raw || '').toLowerCase();
-	const project: any = /^[a-z0-9-]{1,120}$/.test(slug) ? await TenantProject.findOne({ publicSlug: slug }).lean() : null;
+	const project: any = /^[a-z0-9-]{1,120}$/.test(slug) ? await TenantProject.findOne(bySlug(slug)).lean() : null;
 	return project && project.isActive !== false ? project : null;
 };
 const formBody = express.urlencoded({ extended: false, limit: '100kb' });

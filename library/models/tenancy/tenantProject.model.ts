@@ -29,6 +29,13 @@ const schema = new Schema<any>(
 		name: { type: String, required: true, trim: true, maxlength: 80 },
 		slug: { type: String, required: true, trim: true, lowercase: true },
 		publicSlug: { type: String, required: true, unique: true, trim: true, lowercase: true },
+		/**
+		 * Addresses it had before (docs/spaces SP-07): kept so old links — payment webhooks, panel and site addresses,
+		 * <old>.mintapp.dev — still find it, and so no other project can take them. `addressChangedAt`: the last change,
+		 * at most one every ADDRESS_CHANGE_DAYS.
+		 */
+		previousSlugs: { type: [String], default: undefined, index: true },
+		addressChangedAt: { type: Date },
 		/** Names the project on the public API (docs/api-builder D14): `mint_pk_…`, fine in a website's code. */
 		apiKey: { type: String, trim: true },
 		type: { type: String, enum: PROJECT_TYPES, default: 'app' },
