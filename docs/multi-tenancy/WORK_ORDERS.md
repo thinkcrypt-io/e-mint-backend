@@ -8,6 +8,15 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-06)
 
+**2026-12-06 — Connect Vercel (site-connect SC-18).** Sites on Vercel: the owner pastes a Vercel token in Mint SEO and
+Mint writes its routing rules first in their project (theirs kept exactly): mark header `x-mint-edge: vercel-1`,
+`/_mint/track.js` + `/_mint/api/*`, redirects, robots/sitemap when on, link previews for preview bots only
+(`/public/api/site/head?format=page`). The snippet is still needed for visits and Google (Vercel can't change HTML).
+`library/functions/vercel.function.ts`, `/tenant/api/p/:id/seo-setup/vercel/*`, token sealed in
+`WebsiteSettings.connection.vercel`; synced on redirect/switch saves, MCP saveSite and the daily watch. Smoke
+`site-connect-vercel.mjs`; tried end to end on a real Vercel project. **Backend not deployed** (previews answer JSON
+on prod until it is). Details: `../site-connect/WORK_ORDERS.md` Handoff.
+
 **2026-12-06 — Connect Cloudflare for the chat Worker too (docs/chatbot CB-13).** `/public/edge/mint-chat.js` is gone;
 Chatbot → Install → Or through Cloudflare takes the owner's token and Mint uploads mint-chat (1.0.1, minified) into their
 account — `library/functions/chatCloudflare.function.ts` (reuses `cf`/`findZone`/`giveBack` from cloudflare.function.ts),

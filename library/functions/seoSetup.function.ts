@@ -230,7 +230,7 @@ export const chooseWay = async (project: any, mode: unknown): Promise<{ error: s
 /**
  * Step 4 (SP-07): does the site really belong to this project — any one proof is enough:
  *   visit   a page view from one of the site's hostnames since the address was checked (the snippet runs there)
- *   worker  the site answers with Mint's `x-mint-edge` header (the Worker is in front of it)
+ *   worker  the site answers with Mint's `x-mint-edge` header (the Worker is in front of it, or Mint's Vercel rules are on)
  *   txt     a TXT record `_mint.<domain>` = `mint-verify=<project id>` (works for either way)
  */
 export const verifyOwnership = async (project: any) => {
@@ -242,7 +242,7 @@ export const verifyOwnership = async (project: any) => {
 	const since = c.detected?.checkedAt ? new Date(c.detected.checkedAt) : new Date(Date.now() - 30 * 24 * 3600 * 1000);
 	const [visit, worker, txtOk] = await Promise.all([
 		WebsiteEvent.exists({ type: 'pageview', host: { $in: c.hostnames.map((h: string) => h.toLowerCase()) }, createdAt: { $gte: since } }).then(x => !!x),
-		fetchPage(c.siteUrl).then(page => typeof page !== 'string' && !!String(page.headers['x-mint-edge'] || '').trim()),
+		fetchPage(c.siteUrl).then(page => (typeof page !== 'string' ? String(page.headers['x-mint-edge'] || '').trim() : '')),
 		(async () => {
 			for (const h of c.hostnames) {
 				const bare = h.split(':')[0].replace(/^www\./, '');
@@ -254,6 +254,7 @@ export const verifyOwnership = async (project: any) => {
 		})(),
 	]);
 	const how = visit ? 'visit' : worker ? 'worker' : txtOk ? 'txt' : null;
+	const onVercel = worker.startsWith('vercel');
 	if (c.txt !== txt) {
 		await WebsiteSettings.updateOne({}, { $set: { 'connection.txt': txt } });
 		forgetSite(project);
@@ -262,10 +263,16 @@ export const verifyOwnership = async (project: any) => {
 		owned: !!how,
 		how,
 		txt,
-		checks: { visit, worker, txt: txtOk },
+		checks: { visit, worker: !!worker, txt: txtOk },
 		message: how
-			? how === 'visit' ? 'A visit from your site reached Mint.' : how === 'worker' ? 'Mint’s Worker answers on your site.' : 'The TXT record is in place.'
-			: 'Not yet — open your site in a browser, or finish the Worker, or add the TXT record.',
+			? how === 'visit'
+				? 'A visit from your site reached Mint.'
+				: how === 'worker'
+					? onVercel
+						? 'Your site answers with Mint’s Vercel rules.'
+						: 'Mint’s Worker answers on your site.'
+					: 'The TXT record is in place.'
+			: 'Not yet — open your site in a browser, finish the Worker or Vercel rules, or add the TXT record.',
 	};
 };
 

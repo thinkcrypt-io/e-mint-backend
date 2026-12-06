@@ -5,7 +5,7 @@ import { ensureProjectKey } from './projectKey.function.js';
 import { fetchPage } from './siteCheck.function.js';
 import { connectionOf, edgeOf, forgetSite, loadSite, vercelOf, VERCEL_RULES_VERSION } from './siteConfig.function.js';
 import { pathCandidates } from './siteHead.function.js';
-import { compiledModel } from './dynamicModels.function.js';
+import { compiledModel, syncDynamicModels } from './dynamicModels.function.js';
 import ModelDefinition from '../models/builder/modelDefinition.model.js';
 
 /**
@@ -118,10 +118,12 @@ export type Rule = { id: string; name: string; route: Record<string, any> };
  * says what was left out.
  */
 export const buildRules = (o: { key: string; edge: { bypass: boolean; robots: boolean; sitemap: boolean }; redirects: any[]; pages: string[]; room: number }) => {
-	if (o.edge.bypass) return { rules: [] as Rule[], cut: { redirects: 0, pages: 0 }, previewPages: 0 };
+	const mark: Rule = { id: 'mint-mark', name: 'Mint: marks the site as connected', route: { src: '^/(.*)$', headers: { 'x-mint-edge': MARK }, continue: true } };
+	// Paused: only the header stays (it changes nothing a visitor sees), so the daily check still finds the site.
+	if (o.edge.bypass) return { rules: [mark], cut: { redirects: 0, pages: 0 }, previewPages: 0 };
 	const k = encodeURIComponent(o.key);
 	const rules: Rule[] = [
-		{ id: 'mint-mark', name: 'Mint: marks the site as connected', route: { src: '^/(.*)$', headers: { 'x-mint-edge': MARK }, continue: true } },
+		mark,
 		{ id: 'mint-trackjs', name: 'Mint: tracker script', route: { src: '^/_mint/track\\.js$', dest: TRACK_JS() } },
 		{
 			id: 'mint-api',
@@ -184,6 +186,8 @@ const hashOf = (rules: Rule[]) => crypto.createHash('sha256').update(JSON.string
 
 /** The pages added to Website → SEO and published (the ones that are Mint's, D4), as the Worker gets them. */
 const seoPages = async () => {
+	// Outside a request (the daily watch, a sync after a save elsewhere) the scope's models may not be built yet.
+	await syncDynamicModels();
 	const defs: any[] = await ModelDefinition.find({ route: { $in: ['pages', 'seo'] } }, { name: 1, route: 1 }).lean();
 	const pagesDef = defs.find(d => d.route === 'pages');
 	const seoDef = defs.find(d => d.route === 'seo');
@@ -373,12 +377,13 @@ export const syncVercelQuietly = (project: any) =>
 
 /** Are Mint's rules still in the project, and is the site answering with them. */
 export const checkVercel = async (project: any) => {
-	const { c, raw, v, token } = await stored(project);
+	const { doc, c, raw, v, token } = await stored(project);
 	const at = new Date();
 	const out: any = await vc(token, `/v1/projects/${v.projectId}/routes`, { teamId: v.teamId });
 	const ids = new Set((out.routes || []).filter((r: any) => !r.staged).map((r: any) => r.id));
 	let check: { ok: boolean; message: string; at: Date };
-	if (!ids.has('mint-mark') || !ids.has('mint-trackjs'))
+	const paused = !!doc?.edge?.bypass;
+	if (!ids.has('mint-mark') || (!paused && !ids.has('mint-trackjs')))
 		check = { ok: false, message: 'Mint’s routing rules aren’t in your Vercel project any more. Press Sync now to put them back.', at };
 	else {
 		const seen = c.siteUrl ? await throughRules(c.siteUrl, 2) : null;

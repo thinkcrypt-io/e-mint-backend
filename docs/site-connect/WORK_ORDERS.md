@@ -30,6 +30,7 @@ SC-01 Plan & docs — done 2026-10-27 (revised the same day: code first, Cloudfl
 | SC-10 | `mint-edge` Worker: config by project key, `fetch(request)` to their server, HTMLRewriter head, `/_mint/*` tracker, robots/sitemap, redirects, fail open, Bypass, version check | mint-edge + backend (edge config endpoint) | L | done 2026-10-27, tested locally (`wrangler dev`); not on a real Cloudflare zone yet (SC-09). Version: `/site/edge` says the latest and the Worker sends its own (`x-mint-edge`); comparing them is SC-11's panel |
 | SC-11 | Panel: Cloudflare connect — TXT check, token (encrypted, D8), zone check, upload + route, before/after check, health alerts, push updates (D10), remove; "move your DNS to Cloudflare" walkthrough; Redirects + 404s | backend + mint-seo + docs | L | **connect / update / check / remove done 2026-12-06** in mint-seo (= seo-panel SP-12), backend not deployed; left: push updates to every account in waves (D10, a job), 404 list, the same flow in mint-tenant's Website setup |
 | SC-13 | Crawler log through the Worker (Googlebot, Bingbot, AI crawlers: which pages, when) | mint-edge + backend + mint-tenant | M | later |
+| SC-18 | **Connect Vercel** — routing rules in the owner's own Vercel project with their token (README "4. Vercel"): tracker + API at `/_mint/*`, redirects, robots/sitemap from Mint, link previews for preview bots only; mark header `x-mint-edge: vercel-1`; sync on save / daily / Sync button; remove | backend + mint-seo + docs | M | **done 2026-12-06**: smoke + stand-in browser check + a real Vercel project end to end; backend not deployed (previews answer JSON until it is — `format=page`) |
 
 **Later — alternatives (README "Alternatives")**
 
@@ -44,6 +45,35 @@ SC-01 Plan & docs — done 2026-10-27 (revised the same day: code first, Cloudfl
 Order: SC-02 → 03 → 08 make the code ways work. SC-04 → 05 → 06 → 07 add the panel. Phase 2 can start after SC-02.
 
 ## Handoff
+
+- 2026-12-06: SC-18 Connect Vercel (user: "build vercel worker"). Vercel can't rewrite HTML, so it's routing rules +
+  the snippet from the site's own domain. Commits: backend `4b08118a` (the function) + this one (fixes below).
+  - Backend: `library/functions/vercel.function.ts` — `findProject` (teams + personal scope, projects paged with `until`,
+    domains from `targets.production.alias`), `buildRules` (mint-mark, mint-trackjs, mint-api, mint-robots/sitemap when
+    switched on, mint-redirect-N, mint-preview-N for preview bots only; Bypass → no rules), fitted to `maxRoutes − theirs`
+    (previews cut first, then redirects, reported as `cut`; 409 when even the core doesn't fit), `publish` = PUT
+    overwrite + promote; 409 while the owner has a staged version; rollback when the site answers ≥ 500.
+    `connect / sync / check / remove`; `syncVercelQuietly` after `/site-config` redirects/edge saves, MCP saveSite,
+    disconnect/start and the daily watch. Token sealed in `WebsiteSettings.connection.vercel`; `vercelOf()` in siteConfig.
+    Routes `GET /seo-setup/vercel` + `POST /seo-setup/vercel/{preview,connect,sync,check,remove}`.
+    `/public/api/site/head?format=page` (HTML for preview bots), `/track` takes the visitor IP from `x-vercel-forwarded-for`
+    when `x-mint-edge` starts with `vercel`. Detection: `detected.vercel` (server header / x-vercel-id) → recommend `vercel`.
+  - Fixed after the browser check: the watch's sync ran before the project's models were built (cold server) and
+    published **0 previews** — `seoPages()` now calls `syncDynamicModels()` first; ownership says "Your site answers
+    with Mint’s Vercel rules" instead of "Mint’s Worker".
+  - Pause Mint (`edge.bypass`) leaves only the header-only `mint-mark` rule, so the daily check doesn't flag a paused
+    site; Check accepts mark-only while paused. Smoke covers pause → resume.
+  - Smoke `scripts/tenancy-smoke/site-connect-vercel.mjs` (stand-in Vercel API :5094 + site :5095; env
+    `VERCEL_API_BASE`, `VERCEL_CHECK_WAIT_MS`). Cloudflare, edge, head and seo-panel smokes still pass.
+  - Real test 2026-12-06 on the scratch project `mint-vercel-connect-test` (team_xu6Gg9I2gmJFmJpE6AivrfAW): Vercel took
+    the rules; mark header, `/_mint/track.js`, `/old` 301, robots from Mint, Facebook UA → Mint head, Googlebot and
+    browsers → the real page, the owner's own rule kept and left on remove. Its rules are empty again.
+  - mint-seo: `src/app/_seo/VercelConnect.tsx` (`VercelConnect` token → paste → Add Mint's rules → snippet;
+    `VercelManage` Sync now / Check / Remove from Vercel), the Vercel card in `parts.tsx` WAYS, setup step 3 and
+    Connection (switches panel “Vercel rules”, For reference shows the `/_mint` snippet). Guide mint-docs
+    `/seo-connect#vercel-token`, `#vercel-install` (+ `#vercel-paste`, `#vercel-installed`), `#vercel-snippet`, `#vercel-manage`.
+  - Left: other hosts (Netlify has no rules API for this; would need an edge function in their repo — not ours to edit),
+    Connect Vercel in mint-tenant's Website setup.
 
 - 2026-12-06: SC-11 Connect Cloudflare (user: "go with 3 because our code can not go in public"). The Worker file is no
   longer served (`/public/edge/mint-edge.js` gone); Mint uploads it into the owner's account with their token.

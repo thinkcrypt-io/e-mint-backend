@@ -137,6 +137,35 @@ visitor ─▶ www.acme.com  (DNS on the customer's Cloudflare, proxied)
 - **Caching:** the Worker never caches pages, so the origin's own caching rules stand. Only Mint's site config and head
   answers are cached. Cookies, `Set-Cookie`, `Cache-Control` and status codes pass through as they are.
 
+### 4. Vercel (the customer's own project, SC-18)
+
+The user (2026-12-06): "like cloudflare can we have a vercel function like this" → "build vercel worker". Vercel has no
+Worker that can sit in front of another site, but a project's **routing rules** (Project → Settings → Routing, API
+`/v1/projects/{id}/routes`) take effect at once, with no redeploy, and Mint can write them with a token the owner makes.
+
+- **What Mint adds** (every rule's id starts `mint-`, all ahead of the owner's own rules):
+  - `mint-mark`: `x-mint-edge: vercel-1` on every answer (`continue`), so ownership, detection and the daily watch see
+    the connection as they see the Worker.
+  - `mint-trackjs`, `mint-api`: `/_mint/track.js` and `/_mint/api/{track,site/tags,site/head}` rewritten to Mint
+    (first party, past ad blockers). `/track` takes the visitor's address from `X-Vercel-Forwarded-For` when
+    `x-mint-edge` starts `vercel` (Vercel drops a spoofed `X-Forwarded-For`).
+  - `mint-robots`, `mint-sitemap`: only with the Site setup switches on (`edge.robots` / `edge.sitemap`); the sitemap
+    gets `origin=https://$host` from a `has: host` capture, and `?part=` passes through.
+  - `mint-redirect-N`: Site setup redirects (301/302).
+  - `mint-preview-N`: the pages added to Website → SEO, **for link-preview bots only** (`has` user-agent
+    facebookexternalhit, Twitterbot, LinkedInBot, WhatsApp, Slackbot, Discordbot, TelegramBot…): rewritten to
+    `/site/head?format=page`, a head-only page. Googlebot and people always get the site itself — no cloaking.
+- **Not possible on Vercel:** changing the HTML on the way through. So the page still needs the one-line snippet for
+  visits and Google-rendered SEO — on Vercel it's first party: `<script src="/_mint/track.js" data-key=… data-api="/_mint/api" data-seo defer>`.
+- **Safety:** Mint refuses to write when the owner has unpublished rule changes (a staging version), so it never
+  publishes their edits. It rebuilds the list as Mint's rules + theirs exactly as they were, publishes, and on Remove
+  takes only `mint-*` out. If the site answers 5xx after connecting (and didn't before), Mint takes its rules off again.
+  Vercel's limit (`limit.maxRoutes`, 100 on Pro) is respected: redirects and preview pages are cut to fit, with a note.
+- **Sync:** after Site setup saves redirects or the robots/sitemap switches, on the daily SEO watch, and with **Sync now**.
+  Only writes when Mint's part changed (a hash).
+- **Token:** a Vercel token opens everything in the scope it's made for — the panel says to make one just for Mint,
+  for that team, with an expiry, and that it can be deleted any time. Sealed like the Cloudflare token.
+
 ### Worker safety
 
 - Fail open (D9), Bypass switch, and a health check every 5 min that alerts the owner (notification + email) if the
@@ -192,4 +221,5 @@ small additions to the Website setup page.
 - Test connection: `backend/library/functions/siteConnection.function.ts` (`testConnection`), `POST /tenant/api/p/:id/site-config/connection` in `routes-tenant/site.router.ts`; panel `website-setup/_components/ConnectionTest.tsx`
 - Page discovery / crawl: …
 - `mint-edge` Worker: `e-mint/mint-edge` (`src/index.js` the Worker, `src/lib.js` helpers, `test/edge.test.mjs`, README with the by-hand setup); its settings `GET /public/api/site/edge` from `backend/library/functions/siteEdge.function.ts` (`EDGE_WORKER_VERSION`), switches `WebsiteSettings.edge` (`edgeOf` in `siteConfig.function.ts`); smoke `scripts/tenancy-smoke/site-connect-edge.mjs`
+- Connect Vercel (SC-18): `backend/library/functions/vercel.function.ts`, routes `/tenant/api/p/:id/seo-setup/vercel/*` in `routes-tenant/seoSetup.router.ts`, `vercelOf` in `siteConfig.function.ts`; preview page `GET /public/api/site/head?format=page`; smoke `scripts/tenancy-smoke/site-connect-vercel.mjs`; panel mint-seo `src/app/_seo/VercelConnect.tsx`
 - Panel Connect page: …

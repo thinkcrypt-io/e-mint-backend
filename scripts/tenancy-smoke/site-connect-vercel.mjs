@@ -192,6 +192,16 @@ ok('saving redirects syncs the rules (one redirect now)', vs.puts === putsBefore
 r = await call('POST', `${P}/vercel/sync`, null, t);
 ok('Sync now: 200', r.status === 200 && r.body?.vercel?.rules === 6, JSON.stringify(r.body?.vercel));
 
+// Pause Mint: only the header-only mark stays, so the daily check doesn't flag a paused site.
+r = await call('PUT', PP('/site-config'), { edge: { bypass: true } }, t);
+await new Promise(x => setTimeout(x, 600));
+ok('paused: only the mark and their rule left', ids().join() === 'mint-mark,own-1', ids().join());
+r = await call('POST', `${P}/vercel/check`, null, t);
+ok('paused: check still finds the site', r.status === 200 && r.body?.check?.ok === true, JSON.stringify(r.body?.check));
+r = await call('PUT', PP('/site-config'), { edge: { bypass: false } }, t);
+await new Promise(x => setTimeout(x, 600));
+ok('resumed: the rules are back', ids().length === 7 && !!rule('mint-trackjs') && ids().at(-1) === 'own-1', ids().join());
+
 // The rules taken out by hand in Vercel.
 vs.live = [OWN];
 r = await call('POST', `${P}/vercel/check`, null, t);

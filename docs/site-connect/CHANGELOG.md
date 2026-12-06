@@ -1,5 +1,22 @@
 # Site connect — changelog
 
+## 2026-12-06 — SC-18: Connect Vercel
+
+- **Connect Vercel** in Mint SEO (a new way on the setup page; suggested when the site answers from Vercel):
+  - The owner makes a Vercel token and pastes it; Mint finds the project serving the domain and shows the team,
+    project, domains, the rules it will add and how many of their own there are — nothing changes yet.
+  - *Add Mint's rules* puts Mint's rules first and the owner's after them, exactly as they were, as one published
+    version. If the site answers worse, the old rules go back.
+  - The rules: a mark header (`x-mint-edge: vercel-1`), `/_mint/track.js` + `/_mint/api/*` on the site's own domain,
+    redirects, robots.txt / sitemap.xml when switched on, and link previews — preview bots (Facebook, WhatsApp,
+    LinkedIn, X, Slack, Discord, Telegram…) get `/site/head?format=page`; Google and people get the real page.
+  - The snippet is still needed (Vercel can't change HTML): `<script src="/_mint/track.js" data-key=… data-api="/_mint/api" data-seo defer>`.
+  - Connection: team, project, domains, rules, previews, last sync; **Sync now**, **Check**, **Remove from Vercel**
+    (Mint's rules out, theirs kept, token forgotten). Pause Mint takes the rules out until it's switched back.
+  - Mint keeps the rules in step on redirect / switch changes and once a day; it never publishes the owner's own staged changes.
+- Ownership and the daily check recognise the Vercel mark.
+- Guide: docs.mintapp.shop/seo-connect `#vercel-token`, `#vercel-install`, `#vercel-snippet`, `#vercel-manage`.
+
 ## 2026-12-06 — SC-11: Connect Cloudflare
 
 - The Worker's code is no longer public: `GET /public/edge/mint-edge.js` is gone. Owners don't paste code any more.
