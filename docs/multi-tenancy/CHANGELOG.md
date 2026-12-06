@@ -2093,3 +2093,18 @@ Decisions D14–D17 (README).
 - mint-tenant Panel users: every project's sign-in address is its own `<space>.mintapp.dev`.
 - Verified locally: shop-space.localhost:3797 served the commerce app (title, `/_next` files, redirect
   `/dashboard` → `http://shop-space.localhost:3797/`); beta-space.localhost served the panel app.
+
+## 2026-12-06 — WO-60 Spaces SP-07: show the panel address, change the address once a month
+- Backend: `TenantProject.previousSlugs` + `addressChangedAt`; `spaces.function.ts` `bySlug`, `changeAddress`,
+  `nextAddressChange`, `ADDRESS_CHANGE_DAYS = 30`; `PUT /tenant/api/projects/:id/address` (400 `address_same` /
+  `address_change_too_soon` + `nextChangeAt`, 409 `address_taken` + `suggestion`); `GET /projects/address?project=<id>`;
+  old addresses still found by the Stripe/SSLCommerz webhooks, site hosts, `/tenant/api/p/<old>/`, panel login `space`;
+  `/panel/auth/space/<old>` → `movedTo`; `publicProject` has `previousSlugs`, `addressChangedAt`, `nextAddressChangeAt`;
+  chatbot conversations (kept by address) move along.
+- mint-tenant: Project settings → Addresses (panel `<address>.mintapp.dev` with copy + Open, tenant panel address, old
+  ones, Change address dialog reusing the wizard's AddressField); PanelGuard sends `/<old>/…` to `/<new>/…`.
+- mint-panel `proxy.ts`: an old space host redirects 308 to the new one, path kept.
+- mint-docs: projects guide (#project-address, #project-settings).
+- Verified: `spaces-address.mjs` (21 checks) + `spaces.mjs` passed on a private backend (:5083); browser pane on mint-tenant
+  :3085 (change, lock until next month, old link forwarded, taken-address refusal); mint-panel :3783 curl with Host
+  headers (old → 308 to new, new and unknown unchanged). Backend not deployed.

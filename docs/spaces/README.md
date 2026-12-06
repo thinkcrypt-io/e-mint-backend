@@ -37,6 +37,10 @@ free. The tenant panel's Create project becomes a multi-page wizard (Odoo-style)
 | SP-04 | mint-tenant: New project is a page `/projects/new`, a stepped wizard: Kind → Name & address (live check) → Options → Review | done 2026-12-01 (mint-tenant 23d5368) |
 | SP-05 | Vercel: `*.mintapp.dev` on `mint-panel`; mint-tenant shows the project's own address (Panel users) | done 2026-12-01 (mint-tenant 23d5368; Vercel domain added) |
 | SP-06 | Stores, Mint SEO, Mint Accounting at `<space>.mintapp.dev` too: mint-panel passes their address on to their app; space sign-in + keys in mint-commerce, mint-seo, mint-accounting; Panel users shows every project's address | done 2026-12-01 |
-| SP-07 | Change a project's address later (Project settings), with a warning that old links stop working | open |
+| SP-07 | Change a project's address later (Project settings → Addresses), once every 30 days. Old addresses go to `previousSlugs`: reserved for the project, and they still lead to it (payment webhooks, site hosts, `/p/<old>/`, panel sign-in; `/panel/auth/space/<old>` answers `movedTo`, mint-panel redirects 308, the tenant panel opens the same page at the new address). Chatbot conversations move along. Project settings also shows the panel address | done 2026-12-06 (backend d20a06c6 + d643c587, mint-tenant e465018, mint-panel 4d80315) |
 
-Smoke test: `scripts/tenancy-smoke/spaces.mjs`.
+Smoke tests: `scripts/tenancy-smoke/spaces.mjs`, `scripts/tenancy-smoke/spaces-address.mjs` (SP-07).
+
+- **D6. Changing the address (SP-07, the user asked 2026-12-06: "at max it can be changed once a month").** One name makes both the
+  panel address and the tenant panel addresses, so both move. 30 days between changes; creating the project doesn't count. Old
+  addresses are kept forever (`previousSlugs`), so a link someone saved never opens another project's sign-in page.
