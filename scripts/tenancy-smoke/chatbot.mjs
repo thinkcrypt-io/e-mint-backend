@@ -134,6 +134,8 @@ ok('…as a messenger conversation named Mia', r.body?.channel === 'messenger' &
 r = await pub('/chat', { method: 'POST', headers: { 'x-api-key': 'mint_sk_wrong' }, body: JSON.stringify({ visitorId: 'psid-998877', message: 'hi', channel: 'messenger' }) });
 ok('a wrong server key is refused', r.status === 401 && r.body?.code === 'key_invalid', `${r.status} ${r.body?.code}`);
 
+// A reply within 15 s of the visitor's is the Page's own automation and doesn't pause the bot: wait like a person.
+await new Promise(res => setTimeout(res, 15_500));
 r = await pub('/staff', { method: 'POST', headers: { 'x-api-key': sk }, body: JSON.stringify({ visitorId: 'psid-998877', channel: 'messenger', message: 'Hi Mia, this is Sam from the team.' }) });
 ok('the team’s message saved', r.status === 200 && r.body.saved === true, JSON.stringify(r.body));
 r = await pub('/staff', { method: 'POST', headers: { 'x-api-key': sk }, body: JSON.stringify({ visitorId: 'psid-998877', channel: 'messenger', message: 'Thanks for your message! Our team will get back to you soon.' }) });

@@ -249,6 +249,7 @@ export const CHAT_JS = String.raw`(function () {
 		};
 
 		var thread = function (out) {
+			if (loaded) return;
 			if (out.conversation) store.set('mintChatThread', '1');
 			var msgs = out.messages || [];
 			if (!msgs.length && about.greeting) add({ role: 'assistant', text: about.greeting });
@@ -270,16 +271,24 @@ export const CHAT_JS = String.raw`(function () {
 			if (!sock && !viaHttp) sock = Sock(onEvent, onState);
 		};
 
+		// One hello at a time: a returning visitor's page asks at load, and opening the chat before the answer
+		// comes would otherwise ask again and draw the thread twice.
+		var asking = false;
 		var hello = function () {
+			if (loaded || asking) return;
+			asking = true;
 			if (viaHttp) {
 				return http('GET', 'chatbot/thread?visitorId=' + encodeURIComponent(visitor)).then(function (out) {
+					asking = false;
 					if (out.ok) thread(out);
 					else add(out.message || 'The chat isn’t available.', true);
 				});
 			}
 			connect();
 			sock.emit('chat:hello', {}, function (out) {
-				if (out && out.retry) return;
+				asking = false;
+				// The WebSocket never opened: ask again over HTTP if the chat is open.
+				if (out && out.retry) { if (isOpen) hello(); return; }
 				if (out && out.ok) thread(out);
 				else if (!viaHttp) add((out && out.message) || 'The chat isn’t available.', true);
 			});
