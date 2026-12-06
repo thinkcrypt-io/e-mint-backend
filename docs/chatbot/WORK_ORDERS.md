@@ -13,6 +13,6 @@
 | CB-09 | The bubble's look on the Chatbot page (Behaviour → Website bubble): colour, left/right, the button's words, open by itself after N seconds | done 2026-12-06 (backend 515dbe99, mint-tenant 50f3c95) — backend not deployed |
 | CB-10 | Team replies to website chats from the conversation page: a reply box (website chats only) saves a team message — the bot goes quiet there (D7) and the visitor sees it at once | done 2026-12-06 (pushed via recordHistory → `chat:message`; backend 515dbe99, mint-tenant 50f3c95) — backend not deployed |
 | CB-11 | `mint-chat` — a Cloudflare Worker of its own (repo `e-mint/mint-chat`) in the customer's Cloudflare account: puts `chat.js` into every page and carries the chat (script, socket, API) through the site's own domain; one-file bundle for the dashboard | done 2026-12-06 (github.com/aiasifistiaque/mint-chat main, private; `npm test` 25 checks with `wrangler dev`, WebSocket through the Worker, 5 ms a page; the bundle served at `/public/edge/mint-chat.js`) — not deployed to any site |
-| CB-12 | Install tab: Script / Cloudflare / your own code / server channels; mint-docs guide; website mention | planned |
+| CB-12 | Install tab: Script / Cloudflare / your own code / server channels; mint-docs guide; website mention | Install tab + guide links done 2026-12-06 (mint-tenant 50f3c95, 631cc59); guide sections chatbot-bubble/script/cloudflare/website (mint-docs 02014a9); website mention not yet (as CB-04: Mint turns the chatbot on per project) |
 
 Deploy: backend (Heroku, manual) before the website's switch is turned on.
