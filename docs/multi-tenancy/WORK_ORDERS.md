@@ -6,7 +6,18 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-01)
+## Handoff — read this first (kept current; last updated 2026-12-06)
+
+**2026-12-06 — Chatbot on any website: chat.js over socket.io + the mint-chat Worker (docs/chatbot CB-07…11).**
+`<script src=".../public/chat.js" data-key="mint_pk_…" defer>` draws the project's chat button (`routes-public/chat.ts`,
+a String.raw string: no backticks or `${` in it). The chat runs on socket.io namespace `/chat` (`socket.ts`
+`attachWebsiteChat`): `chat:hello` / `chat:send` call the public HTTP routes over loopback, so the key, the domain check
+and the 20-in-10-minutes limit stay theirs; a team reply saved on the conversation page is pushed live as
+`chat:message` (recordHistory → `pushStaffReply`). New `GET /public/api/chatbot/thread`; `GET /chatbot` returns `look`
+(ChatbotSettings `bubble`). The Worker is its own repo `mint-chat` (aiasifistiaque/mint-chat, private): it injects chat.js
+and proxies `/_mint-chat/{chat.js,api/*,socket.io/}`; requests with `x-mint-chat` + `x-mint-visitor-ip` are rate-limited per
+visitor. `npm run bundle` there rewrites `library/edge/chatWorker.code.ts` (served at `/public/edge/mint-chat.js`). Smoke
+`scripts/tenancy-smoke/chatbot-socket.mjs`; `mint-chat` `npm test`. **Backend not deployed.**
 
 **2026-12-01 — Spaces: every project at its own subdomain (docs/spaces SP-01…05).** The project's `publicSlug` is its
 address: `<publicSlug>.mintapp.dev` runs mint-panel (Vercel wildcard `*.mintapp.dev` on the mint-panel project). Backend
