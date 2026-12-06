@@ -35,6 +35,17 @@ work on them like on any other records.
 - **D9 — The demo chat** on the page uses the saved settings plus any unsaved changes, saves nothing and never
   emails anyone (save_lead is answered without writing).
 
+- **D10 — A website's chat runs over socket.io** (namespace `/chat`, websocket only). Heroku drops an HTTP request at
+  30 s and a cold Mint AI takes longer; a socket also lets the team's replies reach the visitor at once. The socket
+  checks nothing itself: each event goes to the public HTTP route over loopback (`/public/api/chatbot…`) with the
+  browser's Origin and address, so the project key, the domain check (D8) and the rate limit are the same everywhere.
+- **D11 — `chat.js` is the bubble** (`<script src="https://<api>/public/chat.js" data-key="mint_pk_…" defer>`). It speaks
+  socket.io's wire format over a plain WebSocket (no 50 KB client), lives in a Shadow DOM so the site's CSS can't reach
+  it, and keeps its visitor id in localStorage. When a WebSocket can't open it uses `POST /chatbot/chat`.
+- **D12 — `mint-chat` is a Cloudflare Worker of its own,** separate from mint-edge: a site that wants only the chat
+  adds it in its own Cloudflare account with one variable (MINT_KEY). It puts `chat.js` before `</body>` of every
+  HTML page and carries `/_mint-chat/*` (the script, the socket, the API) to Mint from the site's own domain.
+
 ## Pieces
 
 | Piece | Where |
@@ -44,5 +55,8 @@ work on them like on any other records.
 | Tenant API `/tenant/api/p/:projectId/chatbot` | `routes-tenant/chatbot.router.ts` |
 | Public API `/public/api/chatbot/*` | `routes-public/public.router.ts` |
 | Tenant page | `mint-tenant/src/app/chatbot` |
+| Website chat socket (`/chat`) | `library/functions/chatbot/socket.ts` |
+| The bubble, `chat.js` | `routes-public/chat.ts` |
+| Cloudflare Worker | `e-mint/mint-chat` (repo aiasifistiaque/mint-chat) |
 
 Work orders: [WORK_ORDERS.md](WORK_ORDERS.md).

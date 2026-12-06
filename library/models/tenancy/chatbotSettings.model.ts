@@ -55,6 +55,17 @@ const schema = new Schema<any>(
 		sources: { type: [source], default: [] },
 		/** Websites the bot reads, every page in their sitemaps (CB-06): "https://www.example.com". */
 		websites: { type: [String], default: [] },
+		/** The chat bubble chat.js draws on a website (CB-09). */
+		bubble: {
+			/** Off: chat.js draws nothing (the site's own chat box may still call the API). */
+			show: { type: Boolean, default: true },
+			color: { type: String, trim: true, match: /^#[0-9a-fA-F]{6}$/, default: '#111111' },
+			position: { type: String, enum: ['right', 'left'], default: 'right' },
+			/** Words beside the round button ("Chat with us"); empty: the button alone. */
+			label: { type: String, trim: true, maxlength: 40, default: '' },
+			/** Seconds after a page opens before the chat opens by itself, the first time only; 0: never. */
+			openAfter: { type: Number, min: 0, max: 600, default: 0 },
+		},
 
 		/*
 		 * The social bot (docs/chatbot, Social bot tab): the bot answering on the project's Facebook Page (Messenger)

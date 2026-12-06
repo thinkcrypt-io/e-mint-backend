@@ -183,6 +183,16 @@ type RecordArgs = {
 	did?: string;
 };
 
+/** Only for the chat messages model; loaded lazily — a team reply is rare and the socket module is heavy. */
+const pushStaffReply = (model: string, doc: any) => {
+	Promise.all([import('./dynamicModels.function.js'), import('./chatbot/socket.js')])
+		.then(([dm, sock]) => {
+			if (dm.routeOfModel({ modelName: model }) !== 'chat-messages') return;
+			sock.pushChatMessage(doc.conversation, { role: 'staff', text: doc.text, at: doc.createdAt });
+		})
+		.catch((e: any) => console.error('chat push:', e?.message));
+};
+
 /**
  * Write one history entry.
  *
@@ -205,6 +215,8 @@ export const recordHistory = ({ req, action, model, doc, changes = [], modelPath
 			fireWebhooks({ model, event: action, doc, source: 'panel' });
 			// …and its automations on that page (docs/automations).
 			fireAutomations({ model, event: action, doc, changes, actor: req?.user });
+			// A team reply in a website chat reaches the visitor's open chat at once (docs/chatbot CB-10).
+			if (action === 'create' && doc?.role === 'staff' && doc?.conversation) pushStaffReply(model, doc);
 		}
 
 		const userName = req?.user?.name || req?.user?.username || 'Someone';

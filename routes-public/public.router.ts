@@ -67,6 +67,7 @@ import { storeSearch, storeSuggest } from '../library/functions/commerce/search/
 import { logSearch, popularQueries, recordEvents } from '../library/functions/commerce/search/events.js';
 import { listSearchUsesEngine, publicAnswer, searchIsOn, searchRequestOf } from '../library/functions/commerce/search/http.js';
 import { createWebsite, myWebsiteOrder, myWebsiteOrders, publicOrder, trackWebsite } from '../library/functions/commerce/orders.js';
+import { chatModels } from '../library/functions/chatbot/kit.js';
 import { reply as chatbotReply, settingsOf as chatbotSettingsOf, staffMessage as chatbotStaff } from '../library/functions/chatbot/reply.js';
 import {
 	fieldKeys,
@@ -150,6 +151,14 @@ const check = (schema: Joi.Schema, body: any) => {
 
 /* -------------------------------------------------------- the project */
 
+// The chat through the mint-chat Worker (docs/chatbot CB-11): the Worker's address is what reaches us, so it sends the
+// visitor's. Counted per visitor, as when the browser calls Mint itself — no more trusted than X-Forwarded-For.
+router.use((req: any, _res: any, next: any) => {
+	const ip = String(req.headers['x-mint-visitor-ip'] || '').trim();
+	if (ip && req.headers['x-mint-chat'] && String(req.path || '').startsWith('/chatbot') && /^[0-9a-f.:]{3,45}$/i.test(ip))
+		Object.defineProperty(req, 'clientIp', { value: ip, configurable: true });
+	next();
+});
 router.use(apiLimit);
 
 /** Where a call gets the project key: `?apiKey=` or the `X-Api-Key` header. */
@@ -979,6 +988,18 @@ const chatLimit = rateLimit({ name: 'public-chatbot', windowMs: 10 * 60 * 1000, 
 const CHAT_VISITOR = /^[A-Za-z0-9_:-]{6,120}$/;
 const CHAT_CHANNELS = ['website', 'messenger', 'instagram', 'whatsapp', 'other'];
 
+/** How chat.js draws the bubble (CB-09), with the defaults filled in. */
+const chatLook = (s: any) => {
+	const b = s?.bubble || {};
+	return {
+		color: /^#[0-9a-fA-F]{6}$/.test(b.color || '') ? b.color : '#111111',
+		position: b.position === 'left' ? 'left' : 'right',
+		label: String(b.label || '').slice(0, 40),
+		openAfter: Number.isFinite(b.openAfter) && b.openAfter > 0 ? Math.min(b.openAfter, 600) : 0,
+		show: b.show !== false,
+	};
+};
+
 /** A browser on another site may not use the project's chatbot (it would spend the project's AI credit). */
 const chatOriginOk = (req: any) => {
 	const origin = String(req.headers.origin || '');
@@ -1001,7 +1022,24 @@ router.get(
 	'/chatbot',
 	handle(async (req: any) => {
 		const s: any = await chatbotSettingsOf();
-		return { on: !!(req.project.chatbotEnabled && s?.live), name: s?.name || 'Assistant', greeting: s?.greeting || '' };
+		return { on: !!(req.project.chatbotEnabled && s?.live), name: s?.name || 'Assistant', greeting: s?.greeting || '', look: chatLook(s) };
+	})
+);
+
+// One visitor's website chat so far (CB-07): chat.js shows it again on the next page. The visitor id is the secret —
+// it lives only in that browser's localStorage.
+router.get(
+	'/chatbot/thread',
+	handle(async (req: any) => {
+		if (!chatOriginOk(req)) throw new TenancyError(403, 'This site isn’t one of the project’s domains.', 'origin_not_allowed');
+		const visitor = String(req.query?.visitorId || '');
+		if (!CHAT_VISITOR.test(visitor)) throw new TenancyError(400, 'visitorId: 6–120 letters, digits, - _ or :');
+		const m = await chatModels();
+		if (!m) return { conversation: null, messages: [] };
+		const convo: any = await m.conversations.findOne({ externalId: `website:${visitor}` }, { _id: 1 }).lean();
+		if (!convo) return { conversation: null, messages: [] };
+		const rows: any[] = (await m.messages.find({ conversation: convo._id }, { role: 1, text: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(60).lean()).reverse();
+		return { conversation: String(convo._id), messages: rows.map(r => ({ role: r.role, text: r.text, at: r.createdAt })) };
 	})
 );
 

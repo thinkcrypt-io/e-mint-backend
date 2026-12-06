@@ -77,6 +77,13 @@ const SETTINGS = Joi.object({
 	dailyLimit: Joi.number().integer().min(1).max(100000),
 	sources: Joi.array().items(SOURCE).max(20),
 	websites: Joi.array().items(Joi.string().trim().max(300)).max(10),
+	bubble: Joi.object({
+		show: Joi.boolean(),
+		color: Joi.string().trim().pattern(/^#[0-9a-fA-F]{6}$/).message('The colour is a hex like #1a73e8'),
+		position: Joi.string().valid('right', 'left'),
+		label: Joi.string().trim().max(40).allow(''),
+		openAfter: Joi.number().integer().min(0).max(600),
+	}),
 });
 const check = (schema: Joi.Schema, body: any) => {
 	const { error, value } = schema.validate(body || {}, { abortEarly: true, stripUnknown: true });
@@ -174,8 +181,10 @@ router.put(
 		const body = check(SETTINGS, req.body);
 		if (body.sources) await checkSources(body.sources);
 		if (body.websites) body.websites = checkWebsites(body.websites);
-		const { apiKey, clearKey, ...rest } = body;
+		const { apiKey, clearKey, bubble, ...rest } = body;
 		const set: any = { ...rest, updatedBy: req.user?._id };
+		// Field by field, so a partial bubble keeps the rest
+		for (const [k, v] of Object.entries(bubble || {})) set[`bubble.${k}`] = v;
 		if (apiKey) Object.assign(set, { apiKey: seal(apiKey), apiKeyLast4: last4(apiKey) });
 		else if (clearKey) Object.assign(set, { apiKey: '', apiKeyLast4: '' });
 		// A provider changed without its model: that provider's first choice
