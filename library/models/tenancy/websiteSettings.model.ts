@@ -179,6 +179,12 @@ const schema = new Schema<any>(
 					/** The Worker's health ping (SP-09): when it last asked Mint for its settings, and its version. */
 					edgeSeenAt: Date,
 					edgeVersion: { type: String, trim: true },
+					/**
+					 * The Worker Mint installed in the owner's Cloudflare account (docs/site-connect SC-11): account, zone,
+					 * script, routes, version, the token and bypass secret sealed (lib/crypto/secret.ts). connectionOf hands
+					 * the panel only cloudflareOf's safe part.
+					 */
+					cloudflare: { type: Schema.Types.Mixed, default: undefined },
 				},
 				{ _id: false }
 			),

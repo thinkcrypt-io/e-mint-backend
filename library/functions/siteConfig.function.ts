@@ -449,6 +449,24 @@ const seoOf = (doc: any) => {
 
 /** How an existing site is connected (docs/seo-panel D4): a fresh project is at step 1 of setup. */
 export const CONNECTION_STATUSES = ['setup', 'live', 'attention', 'removed'] as const;
+/** The connection's Cloudflare part as the panel may see it — never the token or the bypass secret. */
+export const cloudflareOf = (cfDoc: any) =>
+	cfDoc?.script
+		? {
+				account: cfDoc.accountName || '',
+				zone: cfDoc.zone || '',
+				script: cfDoc.script,
+				routes: (cfDoc.routes || []).map((r: any) => r.pattern),
+				version: cfDoc.version || '',
+				latest: EDGE_WORKER_VERSION,
+				updateAvailable: !!cfDoc.version && cfDoc.version !== EDGE_WORKER_VERSION,
+				tokenEnds: cfDoc.tokenLast4 || '',
+				installedAt: cfDoc.installedAt || null,
+				updatedAt: cfDoc.updatedAt || null,
+				lastCheck: cfDoc.lastCheck || null,
+		  }
+		: null;
+
 export const connectionOf = (doc: any) => {
 	const c = doc?.connection || {};
 	return {
@@ -467,6 +485,7 @@ export const connectionOf = (doc: any) => {
 		edgeSeenAt: c.edgeSeenAt || null,
 		edgeVersion: c.edgeVersion || '',
 		edgeLatest: EDGE_WORKER_VERSION,
+		cloudflare: cloudflareOf(c.cloudflare),
 	};
 };
 /** The SEO panel's screens open once a site has passed setup — and stay open while it needs attention (D7). */

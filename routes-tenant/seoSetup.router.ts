@@ -7,6 +7,15 @@ import { loadSite } from '../library/functions/siteConfig.function.js';
 import { testConnection } from '../library/functions/siteConnection.function.js';
 import { chooseWay, detectSite, disconnect, startUsing, verifyOwnership } from '../library/functions/seoSetup.function.js';
 import { recheckSeoSite } from '../library/functions/seoWatch.function.js';
+import {
+	CloudflareError,
+	TOKEN_TEMPLATE_URL,
+	checkCloudflare,
+	connectCloudflare,
+	previewCloudflare,
+	removeCloudflare,
+	updateCloudflare,
+} from '../library/functions/cloudflare.function.js';
 
 /**
  * /tenant/api/p/:projectId/seo-setup — Mint SEO's setup wizard (docs/seo-panel SP-05…07). Open before the site is
@@ -18,6 +27,14 @@ import { recheckSeoSite } from '../library/functions/seoWatch.function.js';
  *   POST /verify           is the site this project's: a visit from it, the Worker, or the TXT record
  *   POST /start            Start using: owned + connection test without a missing item → status live
  *   POST /disconnect       Disconnect (SP-08): status removed, the Worker passes everything through, setup starts over
+ *
+ * Connect Cloudflare (docs/site-connect SC-11 = seo-panel SP-12), with a token the owner makes for Mint:
+ *   GET  /cloudflare              the token page link with the permissions ticked
+ *   POST /cloudflare/preview { token }            the zone and account it opens, the routes, any route on another Worker
+ *   POST /cloudflare/connect { token, replace? }  upload the Worker, add the routes, check the site through it
+ *   POST /cloudflare/update       push the Worker Mint ships now (same key)
+ *   POST /cloudflare/check        routes still Mint's, and the site answering through the Worker
+ *   POST /cloudflare/remove       routes and Worker deleted from their account, token forgotten
  */
 const router = express.Router({ mergeParams: true });
 
@@ -91,5 +108,24 @@ router.post(
 		return out;
 	})
 );
+
+/** Cloudflare's own errors carry their status and a plain message (cloudflare.function.ts). */
+const cfHandle = (fn: (req: any) => Promise<any>) =>
+	handle(async req => {
+		mayConnect(req);
+		try {
+			return await fn(req);
+		} catch (e: any) {
+			if (e instanceof CloudflareError) throw new TenancyError(e.status, e.message);
+			throw e;
+		}
+	});
+
+router.get('/cloudflare', cfHandle(async () => ({ tokenUrl: TOKEN_TEMPLATE_URL })));
+router.post('/cloudflare/preview', cfHandle(req => previewCloudflare(req.project, req.body?.token)));
+router.post('/cloudflare/connect', cfHandle(req => connectCloudflare(req.project, req.body || {})));
+router.post('/cloudflare/update', cfHandle(req => updateCloudflare(req.project)));
+router.post('/cloudflare/check', cfHandle(req => checkCloudflare(req.project)));
+router.post('/cloudflare/remove', cfHandle(req => removeCloudflare(req.project)));
 
 export default router;
