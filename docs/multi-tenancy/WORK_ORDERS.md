@@ -6,7 +6,17 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-06)
+## Handoff — read this first (kept current; last updated 2026-12-09)
+
+**2026-12-09 — WhatsApp on the Social bot (docs/social-connect/WHATSAPP.md WA-01…07).** mint-tenant AI → Social bot now
+has two tabs: **Facebook & Instagram** and **WhatsApp** (`?tab=whatsapp`). WhatsApp connects through Mint's own app with
+Embedded Signup (FB JS SDK popup → `POST /chatbot/whatsapp/signup` → pick a number + 6-digit PIN → register, subscribe
+the WABA) or through the tenant's own app (`PUT /chatbot/whatsapp`, webhook `/public/whatsapp/<project id>`). Mint's app
+webhook stays `/public/meta` (object `whatsapp_business_account`, routed by phone_number_id). `WhatsAppConnection`
+(unique phone number id, sealed token, `token_invalid` → notify once). Guide: mint-docs `/chatbot#social-bot-whatsapp`.
+Smoke `scripts/smoke/social-whatsapp.mjs` (42 checks). **Backend not deployed**; Heroku needs `META_WA_CONFIG_ID`
+(an Embedded Signup login configuration) plus the META_* vars; WA-00 Meta-side steps are the user's; WA-08 real
+end-to-end after that.
 
 **2026-12-06 — Connect Vercel (site-connect SC-18).** Sites on Vercel: the owner pastes a Vercel token in Mint SEO and
 Mint writes its routing rules first in their project (theirs kept exactly): mark header `x-mint-edge: vercel-1`,

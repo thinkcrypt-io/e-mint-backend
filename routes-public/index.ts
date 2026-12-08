@@ -22,6 +22,7 @@ import { resolveHost } from '../library/siteBuilder/render.js';
 import { projectByKey } from '../library/functions/projectKey.function.js';
 import { resetPage } from './resetPage.js';
 import metaRouter from './meta.js';
+import whatsappRouter from './whatsapp.js';
 
 /**
  * /public — what a tenant project's own site or app talks to
@@ -266,6 +267,7 @@ router.get('/sites/resolve', async (req, res) => {
 // A project's public API (docs/api-builder D14): /public/api/<route>?apiKey=<project key>.
 // A project's Meta webhook: its Facebook Page's and Instagram's messages for the chatbot (docs/chatbot).
 router.use('/meta', metaRouter);
+router.use('/whatsapp', whatsappRouter);
 
 router.use('/api', publicApiRouter);
 

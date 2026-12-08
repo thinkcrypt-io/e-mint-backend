@@ -14,6 +14,7 @@ Plan: [README.md](README.md). Each work order is committed on its own (backend v
 | MB-07 | Smoke test `smoke/social-connect.mjs`: signed fake webhook calls for page and instagram objects, routing to the right project, wrong signature 401, unknown Page ignored, echo ignored, staff echo, Page moved between projects, deauthorize. Then a real end-to-end on a test Page with a tester account | planned |
 | MB-08 | **App Review (the user):** screencast of MB-06 → message → answer; reviewer instructions and a test login; Data Use Checkup; submit the D3 permissions for Advanced Access; Go Live | planned |
 | MB-09 | Later: `HUMAN_AGENT` tag for staff replies after 24 h; ice breakers or persistent menu set from the panel; replies to Page and Instagram comments (`feed` / `comments` webhook, `pages_manage_engagement`) | later |
+| WA-* | **WhatsApp** on the Social bot (own tab): Mint's app through Embedded Signup + own-app mode. Plan and work orders in [WHATSAPP.md](WHATSAPP.md); WA-01…07 done 2026-12-09, not deployed | see WHATSAPP.md |
 | MB-10 | Guide in mint-docs (Social bot: Connect Facebook), website feature mention on mint-website and the Commerce OS site | planned |
 
 ## Order

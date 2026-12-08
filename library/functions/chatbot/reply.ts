@@ -98,13 +98,13 @@ const startOfDay = () => {
 };
 
 /** onAnswering: called once the bot is going to answer (not paused, not closed) — e.g. Messenger's typing dots */
-export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; page?: string; onAnswering?: () => unknown; /** 'voice' when the visitor spoke it (docs/voice D7) */ via?: 'voice' };
+export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; /** saved on a new conversation (WhatsApp knows it) */ phone?: string; page?: string; onAnswering?: () => unknown; /** 'voice' when the visitor spoke it (docs/voice D7) */ via?: 'voice' };
 
 /**
  * One message in → the reply ('' = stay quiet: the bot is off in that chat, the team wrote lately, or it's closed).
  * Without the super admin's switch, the bot turned off, a key or the models: the fallback, nothing saved.
  */
-export const reply = async ({ project, channel, externalId, text, name, page, onAnswering, via }: ReplyInput): Promise<{ reply: string; conversation?: string; messageId?: string }> => {
+export const reply = async ({ project, channel, externalId, text, name, phone, page, onAnswering, via }: ReplyInput): Promise<{ reply: string; conversation?: string; messageId?: string }> => {
 	const s = await settingsOf({ withKey: true });
 	const fallback = s?.fallback || 'Thanks for your message! Our team will get back to you soon.';
 	const message = String(text || '').trim().slice(0, 2000);
@@ -117,7 +117,7 @@ export const reply = async ({ project, channel, externalId, text, name, page, on
 	let convo: any = await m.conversations.findOne({ externalId: chatId }).lean();
 	if (!convo) {
 		try {
-			const made = await m.conversations.create({ channel, externalId: chatId, ...(name && { name }), page: page || channel, status: 'open', lastMessageAt: new Date() });
+			const made = await m.conversations.create({ channel, externalId: chatId, ...(name && { name }), ...(phone && { phone }), page: page || channel, status: 'open', lastMessageAt: new Date() });
 			convo = made.toObject();
 			fireAutomations({ route: CHAT_ROUTES.conversations, event: 'create', doc: convo });
 		} catch {

@@ -337,15 +337,19 @@ export const deauthorize = async (fbUserId: string) => {
 	const list: any[] = await SocialConnection.find({ fbUserId, status: 'active' }).lean();
 	for (const c of list) await markDead(c, 'The person who connected it removed Mint Social from their Facebook account.');
 	await SocialConnectPending.deleteMany({ fbUserId });
-	return list.length;
+	// WhatsApp numbers they connected too (docs/social-connect/WHATSAPP.md W10)
+	const { deauthorizeWa } = await import('./whatsappConnect.js');
+	return list.length + (await deauthorizeWa(fbUserId));
 };
 
 /** The person asked Facebook to delete what Mint holds for them: their connections and pending choices go. */
 export const deleteUserData = async (fbUserId: string) => {
 	const pages = await SocialConnection.deleteMany({ fbUserId });
 	await SocialConnectPending.deleteMany({ fbUserId });
+	const { deleteWaUserData } = await import('./whatsappConnect.js');
+	const numbers = await deleteWaUserData(fbUserId);
 	const code = crypto.randomBytes(9).toString('base64url');
-	await SocialDataDeletion.create({ code, pages: pages.deletedCount || 0 });
+	await SocialDataDeletion.create({ code, pages: (pages.deletedCount || 0) + numbers });
 	return { code, url: `${apiBase()}/public/meta/deletion/${code}` };
 };
 
@@ -382,6 +386,8 @@ export const scheduleSocialSweep = () => {
 		sweeping = true;
 		try {
 			await sweepTokens();
+			const { sweepWaTokens } = await import('./whatsappConnect.js');
+			await sweepWaTokens();
 		} catch (e: any) {
 			console.error('social sweep:', e?.message);
 		} finally {

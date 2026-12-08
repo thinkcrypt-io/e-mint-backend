@@ -28,6 +28,9 @@ import {
 	updateChatCloudflare,
 } from '../library/functions/chatCloudflare.function.js';
 import { ADAPTERS, VOICE_CAN, VoiceError, forgetVoices, isProvider, keyOf, keysView, ready, readyRoles, settingsWithKeys, speak as voiceSpeak, hear as voiceHear, testKey, voicesOf } from '../library/functions/chatbot/voice/index.js';
+import { newWaVerifyToken, phoneOf, subscribeWaba, waSettings, waWebhookUrl } from '../library/functions/chatbot/whatsapp.js';
+import { connectInfo, connectNumber, disconnectWa, finishSignup, listWa, mintWaReady, updateWa, waPendingView } from '../library/functions/chatbot/whatsappConnect.js';
+import { WhatsAppConnection } from '../library/models/tenancy/whatsappConnection.model.js';
 import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaReady, pendingView, updateConnection } from '../library/functions/chatbot/socialConnect.js';
 
 /**
@@ -62,6 +65,18 @@ import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaRead
  *                                   when one is in another project and move isn't set)
  *   PATCH  /meta/pages/:pageId      { messenger?, instagram? }
  *   DELETE /meta/pages/:pageId      unsubscribe the Page and forget it
+ *
+ * WhatsApp (docs/social-connect/WHATSAPP.md):
+ *   PUT    /whatsapp                 own app: { appId?, appSecret?, token?, phoneNumberId?, wabaId?, on?, clear? } —
+ *                                    each checked with Meta; the WABA subscribed to the app
+ *   POST   /whatsapp/verify-token    a new verify token for the own app's webhook
+ *   GET    /whatsapp/connect         Mint's app: what the Embedded Signup pop-up needs (ready, appId, configId)
+ *   POST   /whatsapp/signup          { code, wabaId?, phoneNumberId? } → the numbers to pick (pending, 15 minutes)
+ *   GET    /whatsapp/pending/:id     those numbers again (where each is connected now)
+ *   GET    /whatsapp/numbers         the project's connected numbers
+ *   POST   /whatsapp/numbers         { pending, phoneNumberId, pin, move? } — subscribe, register, save (409 wa_taken)
+ *   PATCH  /whatsapp/numbers/:id     { on }
+ *   DELETE /whatsapp/numbers/:id     forget the number
  *
  * Connect Cloudflare for the chat (CB-13, chatCloudflare.function.ts): Mint installs its mint-chat Worker into the
  * owner's own Cloudflare account with their token — the Worker's code is never served publicly.
@@ -155,6 +170,35 @@ const socialView = (req: any, s: any) => ({
 	lastErrorAt: s?.metaLastErrorAt || null,
 });
 
+/** The own-app WhatsApp state for the WhatsApp tab. Never the secrets. */
+const waOwnView = (req: any, s: any) => ({
+	webhookUrl: waWebhookUrl(String(req.project._id)),
+	verifyToken: s?.waVerifyToken || '',
+	appId: s?.waAppId || '',
+	hasAppSecret: !!s?.waAppSecretLast4,
+	appSecretLast4: s?.waAppSecretLast4 || '',
+	hasToken: !!s?.waTokenLast4,
+	tokenLast4: s?.waTokenLast4 || '',
+	phoneNumberId: s?.waPhoneNumberId || '',
+	wabaId: s?.waWabaId || '',
+	number: s?.waNumber || '',
+	name: s?.waName || '',
+	on: s?.waOn !== false,
+	lastEventAt: s?.waLastEventAt || null,
+	lastError: s?.waLastError || '',
+	lastErrorAt: s?.waLastErrorAt || null,
+});
+
+const WA_OWN = Joi.object({
+	appId: Joi.string().trim().max(40).pattern(/^\d*$/).message('The App ID is digits only').allow(''),
+	appSecret: Joi.string().trim().max(200).allow(''),
+	token: Joi.string().trim().max(1000).allow(''),
+	phoneNumberId: Joi.string().trim().max(40).pattern(/^\d*$/).message('The Phone number ID is digits only').allow(''),
+	wabaId: Joi.string().trim().max(40).pattern(/^\d*$/).message('The WhatsApp Business account ID is digits only').allow(''),
+	on: Joi.boolean(),
+	clear: Joi.boolean(),
+});
+
 const META = Joi.object({
 	appId: Joi.string().trim().max(40).pattern(/^\d*$/).message('The App ID is digits only').allow(''),
 	/** A new secret / token; '' or missing keeps the saved one. */
@@ -195,6 +239,8 @@ router.get(
 		// The verify token Meta's webhook check needs, made once
 		if (s && !s.metaVerifyToken && req.project.chatbotEnabled)
 			s = await ChatbotSettings.findOneAndUpdate({ _id: s._id, metaVerifyToken: { $in: ['', null] } }, { $set: { metaVerifyToken: newVerifyToken() } }, { new: true }).lean() || (await ChatbotSettings.findOne({}).lean());
+		if (s && !s.waVerifyToken && req.project.chatbotEnabled)
+			s = (await ChatbotSettings.findOneAndUpdate({ _id: s._id, waVerifyToken: { $in: ['', null] } }, { $set: { waVerifyToken: newWaVerifyToken() } }, { new: true }).lean()) || (await ChatbotSettings.findOne({}).lean());
 		const m = models.conversations ? await chatModels() : null;
 		const counts = m
 			? {
@@ -207,6 +253,7 @@ router.get(
 			locked: !req.project.chatbotEnabled,
 			settings: s ? view(s) : null,
 			social: s ? socialView(req, s) : null,
+			whatsapp: s ? waOwnView(req, s) : null,
 			voice: voiceView(s ? await settingsWithKeys() : null),
 			models,
 			counts,
@@ -620,6 +667,147 @@ router.delete(
 		const out = await disconnectPage(String(req.project._id), pageIdOf(req));
 		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: 'disconnected a Facebook Page from the social bot' });
 		return { ...out, pages: await listConnections(String(req.project._id)) };
+	})
+);
+
+/* ------------------------------------------------------------ WhatsApp (docs/social-connect/WHATSAPP.md) */
+
+router.put(
+	'/whatsapp',
+	handle(async (req: any) => {
+		unlocked(req);
+		const body = check(WA_OWN, req.body);
+		const stored: any = await waSettings();
+		if (!stored) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.');
+		const set: any = { updatedBy: req.user?._id };
+		if (body.clear) Object.assign(set, { waToken: '', waTokenLast4: '', waPhoneNumberId: '', waWabaId: '', waNumber: '', waName: '' });
+		if (body.on !== undefined) set.waOn = body.on;
+		if (body.appId !== undefined) set.waAppId = body.appId;
+		if (body.appSecret) {
+			const appId = body.appId ?? stored.waAppId;
+			if (!appId) throw new TenancyError(400, 'Add the App ID with the App secret.');
+			const fits = await appSecretFits(appId, body.appSecret);
+			if (!fits.ok) throw new TenancyError(400, `Meta didn’t accept that App ID and App secret together: ${fits.error}`, 'wa_secret');
+			Object.assign(set, { waAppSecret: seal(body.appSecret), waAppSecretLast4: last4(body.appSecret) });
+		}
+		let subscribed: { ok: boolean; error?: string } | null = null;
+		const phoneNumberId = body.phoneNumberId ?? stored.waPhoneNumberId;
+		const wabaId = body.wabaId ?? stored.waWabaId;
+		if (body.wabaId !== undefined && !body.clear) set.waWabaId = body.wabaId;
+		if (!body.clear && (body.token || body.phoneNumberId || body.wabaId)) {
+			const token = body.token || stored.token;
+			if (!token) throw new TenancyError(400, 'Add the access token with the Phone number ID.');
+			if (!phoneNumberId) throw new TenancyError(400, 'Add the Phone number ID with the access token.');
+			if (await WhatsAppConnection.exists({ phoneNumberId }))
+				throw new TenancyError(409, 'That number is connected through Connect WhatsApp. Disconnect it there first — a number uses one way, not both.', 'wa_both');
+			const phone = await phoneOf(phoneNumberId, token);
+			if (!phone.ok) throw new TenancyError(400, `Meta refused that token for that Phone number ID: ${phone.error}`, 'wa_token');
+			Object.assign(set, { waPhoneNumberId: phoneNumberId, waNumber: phone.number, waName: phone.name, waLastError: '' });
+			if (body.token) Object.assign(set, { waToken: seal(body.token), waTokenLast4: last4(body.token) });
+			// The step people most often miss: the app subscribed to the WhatsApp Business account
+			if (wabaId) subscribed = await subscribeWaba(wabaId, token);
+		}
+		const s: any = await ChatbotSettings.findOneAndUpdate({}, { $set: set }, { new: true }).lean();
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: s._id, name: 'Chatbot', text: 'changed the social bot’s WhatsApp settings' });
+		return { whatsapp: waOwnView(req, s), subscribed };
+	})
+);
+
+router.post(
+	'/whatsapp/verify-token',
+	handle(async (req: any) => {
+		unlocked(req);
+		const s: any = await ChatbotSettings.findOneAndUpdate({}, { $set: { waVerifyToken: newWaVerifyToken() } }, { new: true }).lean();
+		if (!s) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.');
+		return { whatsapp: waOwnView(req, s) };
+	})
+);
+
+const waReady = async (req: any) => {
+	unlocked(req);
+	if (!mintWaReady()) throw new TenancyError(503, 'Connect WhatsApp isn’t set up on this server yet.', 'wa_not_ready');
+	if (!(await ChatbotSettings.exists({}))) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.', 'chatbot_unset');
+};
+const SIGNUP = Joi.object({
+	code: Joi.string().trim().max(2000).required(),
+	wabaId: Joi.string().trim().pattern(/^\d{1,40}$/).allow(''),
+	phoneNumberId: Joi.string().trim().pattern(/^\d{1,40}$/).allow(''),
+});
+const PICK_NUMBER = Joi.object({
+	pending: Joi.string().hex().length(24).required(),
+	phoneNumberId: Joi.string().pattern(/^\d{1,40}$/).required(),
+	pin: Joi.string().pattern(/^\d{6}$/).message('The PIN is 6 digits').required(),
+	move: Joi.boolean(),
+});
+const numberIdOf = (req: any) => {
+	const id = String(req.params.id || '');
+	if (!/^\d{1,40}$/.test(id)) throw new TenancyError(404, 'That number isn’t connected to this project.');
+	return id;
+};
+
+router.get(
+	'/whatsapp/connect',
+	handle(async (req: any) => {
+		may(req);
+		return connectInfo();
+	})
+);
+
+router.post(
+	'/whatsapp/signup',
+	handle(async (req: any) => {
+		await waReady(req);
+		const body = check(SIGNUP, req.body);
+		const w = who(req);
+		const id = await finishSignup({ ...w, code: body.code, wabaId: body.wabaId || '', phoneNumberId: body.phoneNumberId || '' });
+		return waPendingView(id, w.project, w.user, projectName);
+	})
+);
+
+router.get(
+	'/whatsapp/pending/:id',
+	handle(async (req: any) => {
+		unlocked(req);
+		const w = who(req);
+		return waPendingView(String(req.params.id), w.project, w.user, projectName);
+	})
+);
+
+router.get(
+	'/whatsapp/numbers',
+	handle(async (req: any) => {
+		may(req);
+		return { numbers: await listWa(String(req.project._id)), ready: mintWaReady() };
+	})
+);
+
+router.post(
+	'/whatsapp/numbers',
+	handle(async (req: any) => {
+		await waReady(req);
+		const body = check(PICK_NUMBER, req.body);
+		const out = await connectNumber({ ...who(req), ...body });
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: `connected WhatsApp ${out.connected.number || out.connected.phoneNumberId} to the social bot` });
+		return { ...out, numbers: await listWa(String(req.project._id)) };
+	})
+);
+
+router.patch(
+	'/whatsapp/numbers/:id',
+	handle(async (req: any) => {
+		unlocked(req);
+		const body = check(Joi.object({ on: Joi.boolean().required() }), req.body);
+		return { number: await updateWa(String(req.project._id), numberIdOf(req), body) };
+	})
+);
+
+router.delete(
+	'/whatsapp/numbers/:id',
+	handle(async (req: any) => {
+		may(req);
+		const out = await disconnectWa(String(req.project._id), numberIdOf(req));
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: 'disconnected a WhatsApp number from the social bot' });
+		return { ...out, numbers: await listWa(String(req.project._id)) };
 	})
 );
 

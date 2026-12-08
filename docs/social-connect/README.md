@@ -124,4 +124,12 @@ build and record the screencast.
 - `routes-tenant/chatbot.router.ts`: `/tenant/api/p/:projectId/chatbot/meta/{connect-url,pending/:id,pages,pages/:pageId}`.
 - `routes-public/meta.ts`: `GET/POST /public/meta` (Mint's app) and `/public/meta/:project` (own app).
 
-Work orders: [WORK_ORDERS.md](WORK_ORDERS.md).
+### WhatsApp (WA-01…07, plan [WHATSAPP.md](WHATSAPP.md))
+
+- `library/models/tenancy/whatsappConnection.model.ts`: `WhatsAppConnection` and `WhatsAppPending`.
+- `library/functions/chatbot/whatsapp.ts`: webhook events, message text, read + typing, send, echoes and statuses.
+- `library/functions/chatbot/whatsappConnect.ts`: Embedded Signup (code → token → WABA + numbers), register with PIN, subscribe, disconnect.
+- `routes-tenant/chatbot.router.ts`: `/tenant/api/p/:projectId/chatbot/whatsapp/{connect,signup,pending/:id,numbers,numbers/:id,verify-token}` and `PUT /chatbot/whatsapp` (own app).
+- `routes-public/meta.ts` routes `whatsapp_business_account` entries (Mint's app); `routes-public/whatsapp.ts` is `GET/POST /public/whatsapp/:project` (own app).
+
+Work orders: [WORK_ORDERS.md](WORK_ORDERS.md), WhatsApp: [WHATSAPP.md](WHATSAPP.md).

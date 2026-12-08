@@ -51,7 +51,7 @@ app.use(
 		limit: '50mb',
 		// Payment providers, couriers and Meta sign the exact bytes they send (docs/widgets W-06, docs/couriers CR-06, docs/chatbot).
 		verify: (req: any, _res, buf) => {
-			if (/^\/public\/((payments|couriers)\/|meta(\/|\?|$))/.test(String(req.url || ''))) req.rawBody = Buffer.from(buf);
+			if (/^\/public\/((payments|couriers|whatsapp)\/|meta(\/|\?|$))/.test(String(req.url || ''))) req.rawBody = Buffer.from(buf);
 		},
 	})
 );

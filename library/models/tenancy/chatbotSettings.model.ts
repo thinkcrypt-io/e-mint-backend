@@ -104,6 +104,25 @@ const schema = new Schema<any>(
 		metaLastError: { type: String, default: '' },
 		metaLastErrorAt: { type: Date },
 		/*
+		 * WhatsApp through the project's own Meta app (docs/social-connect/WHATSAPP.md W11): Meta calls
+		 * /public/whatsapp/<project id>, signed with the app's secret; the bot answers with a permanent System User token
+		 * for the phone number. Secret and token sealed, never read back.
+		 */
+		waAppId: { type: String, trim: true, maxlength: 40, default: '' },
+		waAppSecret: { type: String, select: false, default: '' },
+		waAppSecretLast4: { type: String, default: '' },
+		waToken: { type: String, select: false, default: '' },
+		waTokenLast4: { type: String, default: '' },
+		waPhoneNumberId: { type: String, default: '' },
+		waWabaId: { type: String, default: '' },
+		waNumber: { type: String, default: '' },
+		waName: { type: String, default: '' },
+		waVerifyToken: { type: String, default: '' },
+		waOn: { type: Boolean, default: true },
+		waLastEventAt: { type: Date },
+		waLastError: { type: String, default: '' },
+		waLastErrorAt: { type: Date },
+		/*
 		 * The voice agent (docs/voice): visitors talk to the bot with the project's own speech keys. `on` is the owner's
 		 * switch; it only takes effect while both roles have a provider that is `browser` or has a key that passed its test
 		 * (voice/index.ts `ready`). Providers are '' (none), 'browser' (free) or one of VOICE_PROVIDERS.

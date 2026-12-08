@@ -5,6 +5,8 @@ import { runInScope, runUnscoped } from '../library/functions/tenantScope.functi
 import { eventsOf, handleEvent, handleMetaCall, metaSettings, signedByMeta } from '../library/functions/chatbot/meta.js';
 import { SocialDataDeletion } from '../library/models/tenancy/socialConnection.model.js';
 import { GraphError, TOKEN_DEAD } from '../library/functions/chatbot/graph.js';
+import { connectionForNumber, markWaDead, noteWa } from '../library/functions/chatbot/whatsappConnect.js';
+import { handleWaChange, waChangesOf } from '../library/functions/chatbot/whatsapp.js';
 import { connectionFor, deauthorize, deleteUserData, markDead, mintMetaApp, noteConnection, readSignedRequest } from '../library/functions/chatbot/socialConnect.js';
 
 /**
@@ -63,10 +65,33 @@ const routeEntry = async (channel: 'messenger' | 'instagram', entry: any) => {
 	}
 };
 
+/** One WhatsApp change of Mint's app's webhook (docs/social-connect/WHATSAPP.md WA-02): find its number's project and answer there. */
+const routeWaChange = async (ch: { phoneNumberId: string; field: string; value: any }) => {
+	const c: any = await connectionForNumber(ch.phoneNumberId);
+	if (!c) return; // a number no project has (any more)
+	if (!c.token) return noteWa(c._id, { lastError: 'The number’s token can’t be read — connect WhatsApp again.', lastErrorAt: new Date() });
+	const project: any = await runUnscoped(() => TenantProject.findById(c.project).lean());
+	if (!project || project.isActive === false) return;
+	await noteWa(c._id, { lastEventAt: new Date() });
+	if (c.on === false && ch.field !== 'smb_message_echoes') return;
+	try {
+		const r = await runInScope({ organization: project.organization, project: project._id }, () => handleWaChange(project, { phoneNumberId: c.phoneNumberId, token: c.token }, ch.field, ch.value));
+		if (r.failed) await noteWa(c._id, { lastError: r.failed, lastErrorAt: new Date() });
+	} catch (e: any) {
+		console.error('meta webhook (WhatsApp):', e?.message);
+		if (e instanceof GraphError && e.code !== undefined && TOKEN_DEAD.has(e.code)) return markWaDead(c, 'Meta no longer accepts this number’s token — connect WhatsApp again.');
+		await noteWa(c._id, { lastError: String(e?.message || 'Something went wrong answering a message.').slice(0, 300), lastErrorAt: new Date() });
+	}
+};
+
 router.post('/', (req: any, res) => {
 	const app = mintMetaApp();
 	if (!app.secret || !signedByMeta(req.rawBody, String(req.headers['x-hub-signature-256'] || ''), app.secret)) return res.status(401).send('Bad signature');
 	res.status(200).send('EVENT_RECEIVED');
+	if (req.body?.object === 'whatsapp_business_account') {
+		Promise.all(waChangesOf(req.body).map((ch) => routeWaChange(ch).catch((e: any) => console.error('meta webhook (WhatsApp):', e?.message)))).catch(() => null);
+		return;
+	}
 	const { channel, entries } = eventsOf(req.body);
 	if (!channel) return;
 	Promise.all(entries.map((entry) => routeEntry(channel, entry).catch((e: any) => console.error('meta webhook (Mint app):', e?.message)))).catch(() => null);
@@ -109,7 +134,7 @@ router.get('/deletion/:code', async (req: any, res) => {
 	const code = String(req.params.code || '').slice(0, 40);
 	const d: any = /^[A-Za-z0-9_-]+$/.test(code) ? await SocialDataDeletion.findOne({ code }).lean() : null;
 	const body = d
-		? `<h1>Your data is deleted</h1><p>Confirmation code <code>${esc(code)}</code>, ${new Date(d.createdAt).toUTCString()}.</p><p>Mint removed ${d.pages} connected Facebook Page${d.pages === 1 ? '' : 's'} and their access tokens. Conversations a business had with its customers stay with that business.</p>`
+		? `<h1>Your data is deleted</h1><p>Confirmation code <code>${esc(code)}</code>, ${new Date(d.createdAt).toUTCString()}.</p><p>Mint removed ${d.pages} connected Facebook Page${d.pages === 1 ? '' : 's'} and WhatsApp number${d.pages === 1 ? '' : 's'}, and their access tokens. Conversations a business had with its customers stay with that business.</p>`
 		: `<h1>Not found</h1><p>There’s no deletion request with that code. Codes are kept for 90 days.</p>`;
 	res.status(d ? 200 : 404).type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mint Social: data deletion</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:64px auto;padding:0 20px;color:#111">${body}<p style="color:#666">Mint Social, by Thinkcrypt — <a href="https://mintapp.shop/privacy">Privacy policy</a></p></body>`);
 });
