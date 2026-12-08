@@ -256,7 +256,7 @@ const attachWebsiteChat = (io: Server, port: number | string) => {
 					socket.to(roomOf(conversation)).emit('chat:message', { role: 'user', text, at });
 					if (out?.reply) socket.to(roomOf(conversation)).emit('chat:message', { role: 'assistant', text: out.reply, at });
 				}
-				ack({ ok: true, reply: String(out?.reply || ''), conversation });
+				ack({ ok: true, reply: String(out?.reply || ''), replyId: out?.messageId ? String(out.messageId) : '', conversation });
 			} catch (e: any) {
 				const timedOut = e?.name === 'TimeoutError' || e?.name === 'AbortError';
 				fail(ack, timedOut ? 504 : 502, timedOut ? 'The answer took too long. Try again.' : 'No answer — try again.');

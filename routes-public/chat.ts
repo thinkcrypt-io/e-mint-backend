@@ -226,6 +226,7 @@ export const CHAT_JS = String.raw`(function () {
 			'.talk .bars i:nth-child(2){animation-delay:.15s}.talk .bars i:nth-child(3){animation-delay:.3s}.talk .bars i:nth-child(4){animation-delay:.45s}',
 			'.talk.listen{background:' + acc + ';border-color:' + acc + ';color:' + accInk + ';animation:ring 1.3s infinite}',
 			'.talk.listen .bars{display:flex}.talk.listen .mi{display:none}',
+			'.talk.lv .bars i{animation:none;transform:scaleY(max(.2,calc(var(--lv,.2)*.8)))}.talk.lv .bars i:nth-child(2){transform:scaleY(max(.2,var(--lv,.2)))}.talk.lv .bars i:nth-child(3){transform:scaleY(max(.2,calc(var(--lv,.2)*.9)))}.talk.lv .bars i:nth-child(4){transform:scaleY(max(.2,calc(var(--lv,.2)*.7)))}',
 			'.talk.speak{background:#fff;color:var(--ink)}',
 			'.talk:focus-visible,.kb:focus-visible{outline:3px solid ' + acc + ';outline-offset:3px}',
 			'form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--ink);background:var(--card);flex:none}',
@@ -417,23 +418,33 @@ export const CHAT_JS = String.raw`(function () {
 				send.disabled = !input.value.trim();
 				if (!out || !out.ok) { if (byVoice && typeof setVc === 'function') setVc('idle'); return add((out && out.message) || 'No answer — try again.', true); }
 				store.set('mintChatThread', '1');
-				if (out.reply) { add({ role: 'assistant', text: out.reply }); if (byVoice && isOpen) return speak(out.reply); }
+				if (out.reply) { add({ role: 'assistant', text: out.reply }); if (byVoice && isOpen) return speakReply(out.replyId, out.reply); }
 				if (byVoice && typeof setVc === 'function') setVc('idle');
 			});
 		};
 		$('form').addEventListener('submit', submit);
 
 		/*
-		 * Talk instead of typing. The browser's own speech recognition (Chrome, Edge, Safari) turns the voice into text:
-		 * nothing is recorded or uploaded by Mint. Two ways to use it, and the visitor can switch at any time:
-		 *   text   the usual box, with a mic beside it that opens voice mode and starts listening;
-		 *   voice  a big "Tap to talk" button and the words as they are heard; Hades answers out loud (muteable).
-		 * The words are sent when the visitor stops speaking. Browsers without recognition (Firefox) stay in text mode.
+		 * Talk instead of typing (docs/voice). The project's own speech provider decides how:
+		 *   hear 'server'   the visitor's voice is recorded here (16 kHz mono WAV, stops after a pause or 60 s), sent to
+		 *                   /chatbot/talk, and Mint's provider turns it into text; the words appear as the visitor's message;
+		 *   hear 'browser'  the browser's own speech recognition (Chrome, Edge, Safari); nothing is uploaded;
+		 *   speak 'server'  the reply is played from /chatbot/speak/<message id> (only the bot's own messages);
+		 *   speak 'browser' the browser reads it aloud.
+		 * No voice setup (the hello has no voice.on) means no mic at all. Two layouts, switchable any time:
+		 *   text   the usual box with a mic beside it that opens voice mode and starts listening;
+		 *   voice  a big "Tap to talk" button and the words as they are heard; the bot answers out loud (muteable).
 		 */
 		var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 		var synth = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
-		var rec = null, heard = '', micFailed = false, voiceReply = false;
-		var mode = SR && store.get('mintChatMode') === 'voice' ? 'voice' : 'text';
+		var V = about.voice && about.voice.on ? about.voice : null;
+		var AC = window.AudioContext || window.webkitAudioContext;
+		var serverHear = !!V && V.hear === 'server' && !!AC && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && !!window.fetch;
+		var canMic = serverHear || (!!V && V.hear === 'browser' && !!SR);
+		var serverSpeak = !!V && V.speak === 'server' && !!window.Audio;
+		var browserSpeak = !!V && V.speak === 'browser' && !!synth;
+		var rec = null, recorder = null, heard = '', micFailed = false, voiceReply = false, player = null;
+		var mode = canMic && store.get('mintChatMode') === 'voice' ? 'voice' : 'text';
 		var speakOn = store.get('mintChatSpeak') !== '0';
 		var lang = function () { return document.documentElement.lang || navigator.language || 'en-US'; };
 		var grow = function () {
@@ -444,6 +455,7 @@ export const CHAT_JS = String.raw`(function () {
 		var setVc = function (st) {
 			talk.classList.toggle('listen', st === 'listen');
 			talk.classList.toggle('speak', st === 'speak');
+			if (st !== 'listen') talk.classList.remove('lv');
 			talk.disabled = st === 'wait';
 			tl.textContent = { idle: 'Tap to talk', listen: 'Listening… tap to send', wait: name + ' is thinking…', speak: 'Speaking… tap to stop' }[st];
 			mic.classList.toggle('on', st === 'listen');
@@ -451,7 +463,10 @@ export const CHAT_JS = String.raw`(function () {
 			input.placeholder = st === 'listen' ? 'Listening…' : 'Write a message…';
 			if (st === 'idle' || st === 'wait') cap.dataset.st = st;
 		};
-		var stopTalking = function () { if (synth) synth.cancel(); };
+		var stopTalking = function () {
+			if (synth) synth.cancel();
+			if (player) { try { player.pause(); } catch (e) {} player.onended = player.onerror = null; player = null; }
+		};
 		var setMode = function (m) {
 			mode = m;
 			store.set('mintChatMode', m);
@@ -464,10 +479,10 @@ export const CHAT_JS = String.raw`(function () {
 			say.setAttribute('aria-pressed', speakOn ? 'true' : 'false');
 			say.setAttribute('aria-label', 'Hades speaks its replies when you talk: ' + (speakOn ? 'on' : 'off'));
 		};
-		/** Reads a reply aloud (links left out), in the language the visitor spoke. */
+		/** Reads a reply aloud with the browser's voice (links left out), in the language the visitor spoke. */
 		var speak = function (text) {
 			var t = String(text).replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
-			if (!synth || !speakOn || !t) return setVc('idle');
+			if (!browserSpeak || !speakOn || !t) return setVc('idle');
 			stopTalking();
 			var u = new SpeechSynthesisUtterance(t);
 			u.lang = lang();
@@ -475,11 +490,179 @@ export const CHAT_JS = String.raw`(function () {
 			setVc('speak');
 			synth.speak(u);
 		};
+		// A silent clip played on the visitor's tap lets the reply play later without the browser's autoplay block.
+		var SILENCE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+		var primePlayer = function () {
+			if (!serverSpeak || !speakOn || player) return;
+			try { player = new Audio(SILENCE); var pr = player.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e) { player = null; }
+		};
+		/** Plays one of the bot's own messages from Mint (the provider's voice). */
+		var speakServer = function (id) {
+			if (!id || !speakOn) return setVc('idle');
+			var a = player || new Audio();
+			player = a;
+			a.onended = function () { if (player === a) { player = null; setVc('idle'); } };
+			a.onerror = function () { if (player === a) { player = null; setVc('idle'); } };
+			a.src = API + '/chatbot/speak/' + encodeURIComponent(id) + '?visitor=' + encodeURIComponent(visitor) + '&apiKey=' + encodeURIComponent(KEY);
+			setVc('speak');
+			var pr = a.play();
+			if (pr && pr.catch) pr.catch(function () { if (player === a) { player = null; setVc('idle'); } });
+		};
+		var speakReply = function (id, text) {
+			if (serverSpeak && id) return speakServer(id);
+			if (browserSpeak) return speak(text);
+			setVc('idle');
+		};
+		/** Voice has been switched off (or the day's limit is reached) while the chat is open: back to typing. */
+		var voiceOff = function (message) {
+			canMic = false; serverHear = false;
+			mic.hidden = true; say.hidden = true;
+			setMode('text');
+			if (message) add(message, true);
+		};
+
+		/* ---- server hearing: record 16 kHz mono 16-bit WAV, stop after a pause ---- */
+		var WORKLET = 'class P extends AudioWorkletProcessor{process(i){var c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor("mint-rec",P)';
+		var toWav = function (chunks, inRate) {
+			var n = 0; chunks.forEach(function (c) { n += c.length; });
+			var all = new Float32Array(n), o = 0;
+			chunks.forEach(function (c) { all.set(c, o); o += c.length; });
+			var ratio = inRate / 16000, len = Math.floor(all.length / ratio), buf = new ArrayBuffer(44 + len * 2), v = new DataView(buf);
+			var str = function (at, t) { for (var i = 0; i < t.length; i++) v.setUint8(at + i, t.charCodeAt(i)); };
+			str(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+			v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, len * 2, true);
+			for (var i = 0; i < len; i++) {
+				// Average the source samples this output sample covers (a cheap low-pass), then clamp to 16 bits.
+				var a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio)), sum = 0;
+				for (var j = a; j < b && j < all.length; j++) sum += all[j];
+				var x = Math.max(-1, Math.min(1, sum / (b - a)));
+				v.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true);
+			}
+			return new Blob([buf], { type: 'audio/wav' });
+		};
+		var stopRec = function (discard) {
+			var r = recorder;
+			if (!r || r.ended) return;
+			r.ended = true;
+			r.discard = !!discard;
+			try { if (r.node) { r.node.disconnect(); if (r.node.port) r.node.port.onmessage = null; r.node.onaudioprocess = null; } } catch (e) {}
+			try { r.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+			try { r.ctx.close(); } catch (e) {}
+			clearTimeout(r.cap);
+			recorder = null;
+			talk.classList.remove('lv');
+			cap.textContent = '';
+			if (discard || !r.spoke || !r.chunks.length) {
+				setVc('idle');
+				if (!discard) add('Didn’t hear anything. Tap the mic and try again.', true);
+				return;
+			}
+			sendRecording(toWav(r.chunks, r.ctx.sampleRate));
+		};
+		var startRec = function () {
+			if (busy || recorder) return;
+			stopTalking();
+			primePlayer();
+			var r = recorder = { ended: false, spoke: false, chunks: [], quiet: 0, floor: null, t0: Date.now(), loud: 0 };
+			navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
+				if (recorder !== r) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+				r.stream = stream;
+				r.ctx = new AC();
+				if (r.ctx.state === 'suspended') r.ctx.resume();
+				var src = r.ctx.createMediaStreamSource(stream);
+				// Each block of samples: keep it, measure its loudness, and decide when the visitor has finished.
+				var onBlock = function (c) {
+					if (r.ended) return;
+					r.chunks.push(c);
+					var sum = 0; for (var i = 0; i < c.length; i++) sum += c[i] * c[i];
+					var rms = Math.sqrt(sum / c.length), dur = c.length / r.ctx.sampleRate;
+					// The quietest level heard so far is the room's noise; speech is well above it (capped, in case the visitor starts talking at once).
+					r.floor = r.floor === null ? rms : (rms < r.floor ? rms : r.floor * 1.002);
+					var thr = Math.max(0.012, Math.min(r.floor * 3, 0.05));
+					talk.style.setProperty('--lv', String(Math.min(1, rms * 9)));
+					if (rms > thr) { r.loud += dur; r.quiet = 0; if (r.loud > 0.12) r.spoke = true; } else { r.quiet += dur; if (!r.spoke) r.loud = 0; }
+					if (r.spoke && r.quiet > 1.2) stopRec(false);
+					else if (!r.spoke && Date.now() - r.t0 > 9000) stopRec(false);
+				};
+				var viaScript = function () {
+					var node = r.ctx.createScriptProcessor(4096, 1, 1);
+					node.onaudioprocess = function (e) { onBlock(new Float32Array(e.inputBuffer.getChannelData(0))); };
+					src.connect(node); node.connect(r.ctx.destination);
+					r.node = node;
+				};
+				var go = function () {
+					talk.classList.add('lv');
+					setVc('listen'); talk.classList.add('lv');
+					cap.textContent = '';
+					r.cap = setTimeout(function () { stopRec(false); }, 60000);
+				};
+				var wl = null;
+				try {
+					if (r.ctx.audioWorklet && window.Blob && URL.createObjectURL) wl = r.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'application/javascript' })));
+				} catch (e) { wl = null; }
+				if (!wl) { viaScript(); return go(); }
+				wl.then(function () {
+					if (r.ended) return;
+					var node = new AudioWorkletNode(r.ctx, 'mint-rec');
+					var buf = [], len = 0;
+					node.port.onmessage = function (e) {
+						buf.push(e.data); len += e.data.length;
+						if (len >= 2048) { var all = new Float32Array(len), o = 0; buf.forEach(function (b) { all.set(b, o); o += b.length; }); buf = []; len = 0; onBlock(all); }
+					};
+					src.connect(node);
+					r.node = node;
+					go();
+				}, function () { if (!r.ended) { viaScript(); go(); } });
+			}, function (err) {
+				if (recorder === r) recorder = null;
+				setVc('idle');
+				add(err && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError') ? 'No microphone found.' : 'The microphone is blocked. Allow it in your browser to talk to ' + name + '.', true);
+			});
+			setVc('listen');
+		};
+		/** Sends the recording; shows what was heard as the visitor's message, then the reply. */
+		var sendRecording = function (wav) {
+			busy = true;
+			send.disabled = true;
+			mic.disabled = true;
+			setVc('wait');
+			showTyping(true);
+			var done = function () { busy = false; mic.disabled = false; showTyping(false); send.disabled = !input.value.trim(); };
+			fetch(API + '/chatbot/talk?apiKey=' + encodeURIComponent(KEY), {
+				method: 'POST',
+				headers: { 'Content-Type': 'audio/wav', 'x-visitor': visitor },
+				body: wav,
+			}).then(function (res) {
+				return res.json().catch(function () { return {}; }).then(function (out) { return { res: res, out: out }; });
+			}, function () { return { res: { ok: false, status: 0 }, out: { message: 'You seem to be offline.' } }; }).then(function (a) {
+				done();
+				var res = a.res, out = a.out || {};
+				if (!res.ok) {
+					if (res.status === 409 && out.code === 'voice_off') return voiceOff('Voice isn’t available right now — you can keep typing.');
+					setVc('idle');
+					return add(out.message || 'Voice didn’t work — try again or type.', true);
+				}
+				if (!out.heard) { setVc('idle'); return add('Didn’t catch that. Tap the mic and try again.', true); }
+				store.set('mintChatThread', '1');
+				add({ role: 'user', text: out.heard });
+				// The first message may have started the conversation: join its room so the team's replies arrive live.
+				if (sock) sock.emit('chat:hello', {}, function () {});
+				if (out.reply && out.reply.text) {
+					add({ role: 'assistant', text: out.reply.text });
+					if (isOpen && out.speak) return speakReply(out.reply.id, out.reply.text);
+				}
+				setVc('idle');
+			});
+		};
+
+		/* ---- browser hearing: the browser's own speech recognition ---- */
 		var stopMic = function (discard) {
+			if (recorder) return stopRec(discard);
 			if (discard) heard = '';
 			if (rec) { try { rec.stop(); } catch (e) {} }
 		};
 		var startMic = function () {
+			if (serverHear) return startRec();
 			if (busy || rec) return;
 			stopTalking();
 			rec = new SR();
@@ -528,17 +711,18 @@ export const CHAT_JS = String.raw`(function () {
 			};
 			try { rec.start(); } catch (e) { rec = null; setVc('idle'); }
 		};
-		if (SR) {
+		var listening = function () { return !!(rec || recorder); };
+		if (canMic) {
 			mic.hidden = false;
-			if (synth) {
+			if (serverSpeak || browserSpeak) {
 				say.hidden = false;
 				sayUi();
 				say.addEventListener('click', function () { speakOn = !speakOn; store.set('mintChatSpeak', speakOn ? '1' : '0'); if (!speakOn) { stopTalking(); } sayUi(); });
 			}
 			// In the text box the mic starts voice mode and listens at once; the keyboard button goes back to typing.
-			mic.addEventListener('click', function () { if (rec) return stopMic(false); setMode('voice'); startMic(); });
+			mic.addEventListener('click', function () { if (listening()) return stopMic(false); setMode('voice'); startMic(); });
 			talk.addEventListener('click', function () {
-				if (rec) stopMic(false);
+				if (listening()) stopMic(false);
 				else if (talk.classList.contains('speak')) { stopTalking(); setVc('idle'); }
 				else startMic();
 			});
