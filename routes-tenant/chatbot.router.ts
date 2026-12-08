@@ -7,7 +7,8 @@ import { TenancyError, handle } from '../library/functions/tenancy.function.js';
 import { grants } from '../library/functions/tenantPermissions.function.js';
 import { seal, last4 } from '../lib/crypto/secret.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
-import { CHAT_ROUTES, chatModels, chatModelsStatus, ensureChatModels } from '../library/functions/chatbot/kit.js';
+import { botName } from '../library/functions/chatbot/persona.js';
+import { CHAT_ROUTES, chatModels, ensureViaField, chatModelsStatus, ensureChatModels } from '../library/functions/chatbot/kit.js';
 import { buildKnowledge, forgetKnowledge, readableFields, recordLabel } from '../library/functions/chatbot/knowledge.js';
 import { siteBase } from '../library/functions/chatbot/websites.js';
 import { compiledModel, syncDynamicModels } from '../library/functions/dynamicModels.function.js';
@@ -26,7 +27,7 @@ import {
 	removeChatCloudflare,
 	updateChatCloudflare,
 } from '../library/functions/chatCloudflare.function.js';
-import { ADAPTERS, VOICE_CAN, VoiceError, forgetVoices, isProvider, keyOf, keysView, ready, readyRoles, settingsWithKeys, testKey, voicesOf } from '../library/functions/chatbot/voice/index.js';
+import { ADAPTERS, VOICE_CAN, VoiceError, forgetVoices, isProvider, keyOf, keysView, ready, readyRoles, settingsWithKeys, speak as voiceSpeak, hear as voiceHear, testKey, voicesOf } from '../library/functions/chatbot/voice/index.js';
 import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaReady, pendingView, updateConnection } from '../library/functions/chatbot/socialConnect.js';
 
 /**
@@ -50,6 +51,8 @@ import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaRead
  *                                   and the first one picks itself for what it can do and turns voice on
  *   DELETE /voice/keys/:provider    forget a key (roles using it go back to none)
  *   GET    /voice/voices/:provider  the provider's voices (cached 10 minutes)
+ *   POST   /voice/preview           { text? } → audio: a sample in the picked voice (also the demo chat speaking)
+ *   POST   /voice/hear              raw WAV (16 kHz mono) → { text } for the demo chat's microphone
  *
  * Mint's own Meta app, "Mint Social" (docs/social-connect MB-02/03):
  *   GET    /meta/connect-url        the Facebook sign-in address (signed state: this project and person, 15 minutes)
@@ -370,6 +373,7 @@ router.put(
 		// Changing a provider away so it's not ready any more switches voice off rather than leaving a dead mic
 		else if (cur.voice?.on && !ready(next)) set['voice.on'] = false;
 		await ChatbotSettings.updateOne({}, { $set: set });
+		if (set['voice.on']) await ensureViaField(req);
 		forgetVoices(String(req.project._id));
 		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: cur._id, name: 'Chatbot', text: body.on === undefined ? 'changed the voice agent’s settings' : body.on ? 'turned the voice agent on' : 'turned the voice agent off' });
 		return { voice: await voiceSaved(req) };
@@ -401,6 +405,7 @@ router.post(
 		}
 		if (picked && ready({ ...after, voice: { ...after.voice, on: true } })) set['voice.on'] = true;
 		await ChatbotSettings.updateOne({}, { $set: set });
+		if (set['voice.on']) await ensureViaField(req);
 		forgetVoices(String(req.project._id));
 		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: cur._id, name: 'Chatbot', text: `added ${wording(provider)} key to the voice agent` });
 		return { voice: await voiceSaved(req) };
@@ -430,6 +435,42 @@ router.delete(
 		forgetVoices(String(req.project._id));
 		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: cur._id, name: 'Chatbot', text: `removed the ${wording(provider)} key from the voice agent` });
 		return { voice: await voiceSaved(req) };
+	})
+);
+
+const voiceFailure = (e: any) => (e instanceof VoiceError ? new TenancyError(e.status === 429 ? 429 : e.status === 409 ? 409 : 502, e.message) : e);
+
+// A sample in the picked voice ({ text? }), or the demo chat speaking a reply — the owner's own key, panel login only
+router.post(
+	'/voice/preview',
+	handle(async (req: any, res: any) => {
+		unlocked(req);
+		const s = await needSettings();
+		const text = String(req.body?.text || '').trim().slice(0, 600) || `Hello, my name is ${botName(s)}. This is how I will sound to the visitors on your website.`;
+		try {
+			const out = await voiceSpeak(s, text, { cacheKey: String(req.project._id) });
+			res.set({ 'Content-Type': out.mime || 'audio/mpeg', 'Cache-Control': 'no-store' });
+			res.send(out.audio);
+		} catch (e: any) {
+			throw voiceFailure(e);
+		}
+	})
+);
+
+// The demo chat's microphone: a WAV (16 kHz mono) → what was heard
+router.post(
+	'/voice/hear',
+	express.raw({ type: ['audio/wav', 'audio/x-wav', 'audio/wave', 'application/octet-stream'], limit: '2mb' }),
+	handle(async (req: any) => {
+		unlocked(req);
+		const s = await needSettings();
+		const wav: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+		if (wav.length < 1000 || wav.toString('ascii', 0, 4) !== 'RIFF') throw new TenancyError(400, 'That recording isn’t a WAV file.');
+		try {
+			return { text: await voiceHear(s, wav) };
+		} catch (e: any) {
+			throw voiceFailure(e);
+		}
 	})
 );
 

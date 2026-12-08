@@ -97,13 +97,13 @@ const startOfDay = () => {
 };
 
 /** onAnswering: called once the bot is going to answer (not paused, not closed) — e.g. Messenger's typing dots */
-export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; page?: string; onAnswering?: () => unknown };
+export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; page?: string; onAnswering?: () => unknown; /** 'voice' when the visitor spoke it (docs/voice D7) */ via?: 'voice' };
 
 /**
  * One message in → the reply ('' = stay quiet: the bot is off in that chat, the team wrote lately, or it's closed).
  * Without the super admin's switch, the bot turned off, a key or the models: the fallback, nothing saved.
  */
-export const reply = async ({ project, channel, externalId, text, name, page, onAnswering }: ReplyInput): Promise<{ reply: string; conversation?: string }> => {
+export const reply = async ({ project, channel, externalId, text, name, page, onAnswering, via }: ReplyInput): Promise<{ reply: string; conversation?: string; messageId?: string }> => {
 	const s = await settingsOf({ withKey: true });
 	const fallback = s?.fallback || 'Thanks for your message! Our team will get back to you soon.';
 	const message = String(text || '').trim().slice(0, 2000);
@@ -125,7 +125,9 @@ export const reply = async ({ project, channel, externalId, text, name, page, on
 			if (!convo) return { reply: fallback };
 		}
 	}
-	await m.messages.create({ conversation: convo._id, role: 'user', text: message });
+	// `via` only where the project's Chat messages model has the field (ensureViaField adds it when voice is turned on)
+	const hasVia = via && (m.defs[CHAT_ROUTES.messages]?.fields || []).some((f: any) => f.key === 'via');
+	await m.messages.create({ conversation: convo._id, role: 'user', text: message, ...(hasVia && { via }) });
 
 	const touch = async (fields: any) => {
 		const doc = await m.conversations.findOneAndUpdate({ _id: convo._id }, { $set: fields }, { new: true }).lean();
@@ -178,9 +180,9 @@ export const reply = async ({ project, channel, externalId, text, name, page, on
 		}
 	}
 	if (!answer) answer = fallback;
-	await m.messages.create({ conversation: convo._id, role: 'assistant', text: answer.slice(0, 8000) });
+	const saved: any = await m.messages.create({ conversation: convo._id, role: 'assistant', text: answer.slice(0, 8000) });
 	await touch({ lastMessage: answer.slice(0, 200), lastMessageAt: new Date() });
-	return { reply: answer, conversation: String(convo._id) };
+	return { reply: answer, conversation: String(convo._id), messageId: String(saved?._id || '') };
 };
 
 const AUTOMATED_WITHIN_MS = 15_000;

@@ -125,8 +125,9 @@ const STEPS = () => [
 				]),
 			},
 			{ key: 'text', label: 'Message', kind: 'textarea', required: true },
+			{ key: 'via', label: 'Sent by', kind: 'select', default: 'typed', options: opts([['typed', 'Typed'], ['voice', 'Voice']]), helper: 'Voice: the person spoke it (docs/voice).' },
 		],
-		form: [{ sectionTitle: 'Message', fields: [['conversation', 'role'], 'text'] }],
+		form: [{ sectionTitle: 'Message', fields: [['conversation', 'role'], 'text', 'via'] }],
 		table: ['conversation', 'role', 'text', 'createdAt'],
 		filters: ['role'],
 	},
@@ -170,4 +171,20 @@ export const ensureChatModels = async (req: any) => {
 	);
 	await syncDynamicModels({ app: req?.app, force: true });
 	return { built: missing.map(s => s.route) };
+};
+
+/**
+ * Voice messages are saved with `via: 'voice'` (docs/voice D7). Projects whose Chat messages model was built before the
+ * voice agent get the field added here — once, when voice is first turned on. Never throws.
+ */
+export const ensureViaField = async (req: any) => {
+	try {
+		const def: any = await ModelDefinition.findOne({ route: CHAT_ROUTES.messages, active: { $ne: false } }, { fields: 1 }).lean();
+		if (!def || (def.fields || []).some((f: any) => f.key === 'via')) return;
+		const via = STEPS().find(s => s.route === CHAT_ROUTES.messages)!.fields.find((f: any) => f.key === 'via');
+		await ModelDefinition.updateOne({ _id: def._id }, { $push: { fields: via } });
+		await syncDynamicModels({ app: req?.app, force: true });
+	} catch (e: any) {
+		console.error('chat messages via field:', e?.message);
+	}
 };

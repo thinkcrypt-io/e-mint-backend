@@ -69,6 +69,8 @@ import { listSearchUsesEngine, publicAnswer, searchIsOn, searchRequestOf } from 
 import { createWebsite, myWebsiteOrder, myWebsiteOrders, publicOrder, trackWebsite } from '../library/functions/commerce/orders.js';
 import { chatModels } from '../library/functions/chatbot/kit.js';
 import { botGreeting, botName } from '../library/functions/chatbot/persona.js';
+import { VoiceError, hear as voiceHear, publicVoice, ready as voiceReady, settingsWithKeys, speak as voiceSpeak } from '../library/functions/chatbot/voice/index.js';
+import { addUsage, overLimit, spokenSeconds } from '../library/functions/chatbot/voice/usage.js';
 import { reply as chatbotReply, settingsOf as chatbotSettingsOf, staffMessage as chatbotStaff } from '../library/functions/chatbot/reply.js';
 import {
 	fieldKeys,
@@ -1031,8 +1033,12 @@ const chatOriginOk = (req: any) => {
 router.get(
 	'/chatbot',
 	handle(async (req: any) => {
-		const s: any = await chatbotSettingsOf();
-		return { on: !!(req.project.chatbotEnabled && s?.live), name: botName(s), greeting: botGreeting(s), look: chatLook(s) };
+		const s: any = await settingsWithKeys();
+		const on = !!(req.project.chatbotEnabled && s?.live);
+		// Voice follows the chat: off when the chat is off, or past today's voice limit (chat.js hides the mic, text goes on)
+		const voice = on ? publicVoice(s) : { on: false };
+		if (voice.on && (await overLimit(s?.voice?.dailyMinutes))) Object.assign(voice, { on: false, limit: true });
+		return { on, name: botName(s), greeting: botGreeting(s), look: chatLook(s), voice };
 	})
 );
 
@@ -1072,6 +1078,86 @@ router.post(
 		const name = key ? String(req.body?.name || '').slice(0, 120) : '';
 		const page = String(req.body?.page || '').slice(0, 200);
 		return chatbotReply({ project: req.project, channel, externalId: visitor, text, name, page: page || channel });
+	})
+);
+
+/* ---- voice (docs/voice D4, D5, D8): the visitor's recording in, the bot's own message out */
+
+const speakLimit = rateLimit({ name: 'public-chatbot-speak', windowMs: 10 * 60 * 1000, max: 40 });
+const VOICE_OFF = (m = 'Voice isn’t available right now — you can keep typing.') => new TenancyError(409, m, 'voice_off');
+
+/** A visitor's recording: 16 kHz mono 16-bit WAV, up to 60 s. Returns its length in seconds. */
+const wavSeconds = (b: Buffer): number => {
+	if (b.length < 1000 || b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') throw new TenancyError(400, 'That recording isn’t a WAV file.');
+	const rate = b.readUInt32LE(24);
+	const channels = b.readUInt16LE(22);
+	const bits = b.readUInt16LE(34);
+	if (b.readUInt16LE(20) !== 1 || channels !== 1 || bits !== 16 || rate !== 16000) throw new TenancyError(400, 'The recording must be 16 kHz mono 16-bit WAV.');
+	return (b.length - 44) / (rate * 2);
+};
+
+// One spoken turn: WAV in → what was heard → the bot's reply (saved like a typed one, via: 'voice')
+router.post(
+	'/chatbot/talk',
+	chatLimit,
+	express.raw({ type: ['audio/wav', 'audio/x-wav', 'audio/wave', 'application/octet-stream'], limit: '2mb' }),
+	handle(async (req: any) => {
+		if (!chatOriginOk(req)) throw new TenancyError(403, 'This site isn’t one of the project’s domains.', 'origin_not_allowed');
+		const visitor = String(req.headers['x-visitor'] || '');
+		if (!CHAT_VISITOR.test(visitor)) throw new TenancyError(400, 'x-visitor: 6–120 letters, digits, - _ or :');
+		const wav: Buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+		const seconds = wavSeconds(wav);
+		if (seconds > 62) throw new TenancyError(400, 'That recording is too long.');
+		const s: any = await settingsWithKeys();
+		if (!req.project.chatbotEnabled || !s?.live || !voiceReady(s) || s.voice.hear.provider === 'browser') throw VOICE_OFF();
+		if (await overLimit(s.voice.dailyMinutes)) throw VOICE_OFF('Voice is resting until tomorrow — you can keep typing.');
+		let heard = '';
+		try {
+			heard = await voiceHear(s, wav);
+		} catch (e: any) {
+			if (e instanceof VoiceError) {
+				console.error('voice hear:', e.message);
+				throw new TenancyError(502, 'I couldn’t make that out right now — please try again or type it.', 'voice_failed');
+			}
+			throw e;
+		}
+		await addUsage(seconds);
+		if (!heard) return { heard: '', reply: null, speak: false };
+		const out: any = await chatbotReply({ project: req.project, channel: 'website', externalId: visitor, text: heard, page: String(req.query?.page || 'website').slice(0, 200), via: 'voice' });
+		const reply = out.reply ? { id: out.messageId || '', text: out.reply } : null;
+		return { heard: heard.slice(0, 1000), reply, conversation: out.conversation || null, speak: !!(reply?.id && s.voice.speak.provider !== 'browser') };
+	})
+);
+
+// The bot's own message, spoken — only a message the bot wrote in the caller's own chat (D5), never free text
+router.get(
+	'/chatbot/speak/:messageId',
+	speakLimit,
+	handle(async (req: any, res: any) => {
+		if (!chatOriginOk(req)) throw new TenancyError(403, 'This site isn’t one of the project’s domains.', 'origin_not_allowed');
+		const visitor = String(req.query?.visitor || '');
+		const id = String(req.params.messageId || '');
+		if (!CHAT_VISITOR.test(visitor) || !mongoose.isValidObjectId(id)) throw new TenancyError(404, 'Nothing to say.');
+		const s: any = await settingsWithKeys();
+		if (!req.project.chatbotEnabled || !s?.live || !voiceReady(s) || s.voice.speak.provider === 'browser') throw VOICE_OFF();
+		if (await overLimit(s.voice.dailyMinutes)) throw VOICE_OFF('Voice is resting until tomorrow — you can keep reading.');
+		const m = await chatModels();
+		const convo: any = m ? await m.conversations.findOne({ externalId: `website:${visitor}` }, { _id: 1 }).lean() : null;
+		const msg: any = convo ? await m!.messages.findOne({ _id: id, conversation: convo._id, role: 'assistant' }, { text: 1 }).lean() : null;
+		if (!msg) throw new TenancyError(404, 'Nothing to say.');
+		let spoken;
+		try {
+			spoken = await voiceSpeak(s, msg.text, { cacheKey: String(req.project._id) });
+		} catch (e: any) {
+			if (e instanceof VoiceError) {
+				console.error('voice speak:', e.message);
+				throw new TenancyError(502, 'I couldn’t speak that right now.', 'voice_failed');
+			}
+			throw e;
+		}
+		await addUsage(spokenSeconds(String(msg.text).length));
+		res.set({ 'Content-Type': spoken.mime || 'audio/mpeg', 'Cache-Control': 'private, max-age=3600', 'Content-Length': String(spoken.audio.length) });
+		res.send(spoken.audio);
 	})
 );
 
