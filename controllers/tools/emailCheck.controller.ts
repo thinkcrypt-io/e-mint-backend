@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { promises as dns } from 'dns';
 import { domainToASCII } from 'url';
+import { probeMailboxCached } from './smtpProbe.js';
 
 /**
  * POST /admin/api/tools/email-check { email } — the super admin's Email
@@ -14,14 +15,19 @@ import { domainToASCII } from 'url';
  *     where its mail goes. A "null MX" (RFC 7505) means it accepts no mail;
  *     no MX but an A/AAAA means senders fall back to that address.
  *
- * None of these can tell whether the mailbox itself exists — only that mail
- * to the domain has somewhere to go.
+ *  4. Mailbox (SMTP) — only with `deep: true` (the Check button): asks the
+ *     domain's mail server whether it would take mail for this address,
+ *     without sending anything (smtpProbe.ts). Catch-all servers accept any
+ *     address, so for them the answer is "can't tell".
+ *
+ * The verdict comes from the first three plus a definite mailbox answer; a
+ * mailbox check that couldn't get an answer doesn't change it.
  */
 
 type Status = 'pass' | 'warn' | 'fail' | 'skip' | 'error';
 
 type Check = {
-	key: 'format' | 'domain' | 'mx';
+	key: 'format' | 'domain' | 'mx' | 'mailbox';
 	label: string;
 	status: Status;
 	detail: string;
@@ -89,6 +95,8 @@ const timed = async <T>(fn: () => Promise<T>): Promise<[T, number]> => {
 
 const emailCheck = async (req: Request, res: Response): Promise<Response> => {
 	const email = String(req.body?.email ?? '').trim();
+	const deep = req.body?.deep === true;
+	const MAILBOX = 'Mailbox (SMTP)';
 	if (email.length > 320) return res.status(400).json({ message: 'That is too long to be an email address.' });
 
 	const checks: Check[] = [];
@@ -103,6 +111,7 @@ const emailCheck = async (req: Request, res: Response): Promise<Response> => {
 	if (problem) {
 		checks.push({ key: 'domain', label: 'Domain resolution', status: 'skip', detail: 'Fix the format first.' });
 		checks.push({ key: 'mx', label: 'Mail server configuration', status: 'skip', detail: 'Fix the format first.' });
+		checks.push({ key: 'mailbox', label: MAILBOX, status: 'skip', detail: 'Fix the format first.' });
 		return res.status(200).json({ email, domain: null, verdict: 'invalid', summary: problem, checks, checkedAt: new Date().toISOString() });
 	}
 
@@ -171,11 +180,42 @@ const emailCheck = async (req: Request, res: Response): Promise<Response> => {
 	mxCheck.records = nullMx ? [] : mxRecords;
 	checks.push(mxCheck);
 
-	const statuses = checks.map(c => c.status);
+	// 4. Mailbox (SMTP) — the mail servers to ask: the MX hosts, or the domain itself when it has none.
+	const hosts = mxCheck.status === 'pass' ? mxRecords.map(m => m.exchange) : mxCheck.status === 'warn' ? [ascii] : [];
+	let mailboxCheck: Check;
+	if (!hosts.length) mailboxCheck = { key: 'mailbox', label: MAILBOX, status: 'skip', detail: 'The domain has no mail server to ask.' };
+	else if (!deep)
+		mailboxCheck = { key: 'mailbox', label: MAILBOX, status: 'skip', detail: 'Press Check to ask the mail server — it takes a few seconds.' };
+	else {
+		const [probe, probeMs] = await timed(() => probeMailboxCached(email.slice(0, email.lastIndexOf('@') + 1) + ascii, ascii, hosts));
+		const status: Status = probe.kind === 'exists' ? 'pass' : probe.kind === 'missing' ? 'fail' : probe.kind === 'catch-all' ? 'warn' : 'error';
+		const detail =
+			probe.kind === 'exists'
+				? 'The mail server says this mailbox exists.'
+				: probe.kind === 'missing'
+					? 'The mail server says this mailbox doesn’t exist or is disabled.'
+					: probe.kind === 'catch-all'
+						? 'The server accepts any address at this domain (catch-all), so it can’t say whether this one is real.'
+						: `No answer about the mailbox. ${probe.reply}`;
+		mailboxCheck = {
+			key: 'mailbox',
+			label: MAILBOX,
+			status,
+			detail,
+			ms: probe.cached ? undefined : probeMs,
+			records: { host: probe.host, reply: probe.kind === 'unknown' ? undefined : probe.reply, cached: !!probe.cached },
+		};
+	}
+	checks.push(mailboxCheck);
+
+	// A mailbox check with no answer (port 25 blocked, greylisting) doesn't make the address risky.
+	const statuses = checks.filter(c => !(c.key === 'mailbox' && c.status === 'error')).map(c => c.status);
 	const verdict = statuses.includes('fail') ? 'invalid' : statuses.includes('warn') || statuses.includes('error') ? 'risky' : 'valid';
 	const summary =
 		verdict === 'valid'
-			? 'The address is well formed and its domain accepts mail.'
+			? mailboxCheck.status === 'pass'
+				? 'The address is well formed and its mail server says the mailbox exists.'
+				: 'The address is well formed and its domain accepts mail.'
 			: verdict === 'invalid'
 				? checks.find(c => c.status === 'fail')!.detail
 				: checks.find(c => c.status === 'error' || c.status === 'warn')!.detail;
