@@ -136,7 +136,7 @@ export const CHAT_JS = String.raw`(function () {
 
 	/* ------------------------------------------------------------------ drawing */
 
-	var ICON_CHAT = '<svg viewBox="0 0 100 100" width="40" height="40" aria-hidden="true"><g class="orbit"><circle cx="50" cy="50" r="43" fill="none" stroke="#f4f3ee" stroke-opacity=".38" stroke-width="2" stroke-dasharray="3 7"/><circle cx="50" cy="7" r="5.5" class="acc"/></g><rect x="31" y="31" width="9" height="38" fill="#f4f3ee"/><rect x="60" y="31" width="9" height="38" fill="#f4f3ee"/><circle class="core acc" cx="50" cy="50" r="7"/><path class="spark acc" d="M83 11l2.2 6.3 6.3 2.2-6.3 2.2L83 28l-2.2-6.3-6.3-2.2 6.3-2.2z"/></svg>';
+	var ICON_CHAT = '<svg viewBox="0 0 100 100" width="40" height="40" aria-hidden="true"><path d="M14 18H86V66H46L28 84V66H14Z" fill="none" stroke="#f4f3ee" stroke-width="5" stroke-linejoin="miter"/><rect x="34" y="31" width="8" height="22" fill="#f4f3ee"/><rect x="58" y="31" width="8" height="22" fill="#f4f3ee"/><circle class="core acc" cx="50" cy="42" r="5.5"/><path class="spark acc" d="M86 4l2.4 6.6L95 13l-6.6 2.4L86 22l-2.4-6.6L77 13l6.6-2.4z"/></svg>';
 	var ICON_MARK = '<svg viewBox="0 0 100 100" aria-hidden="true" style="display:block;width:100%;height:100%"><rect width="100" height="100" fill="#0d0d0c"/><rect x="22" y="19" width="14" height="62" fill="#f4f3ee"/><rect x="65" y="19" width="12" height="62" fill="#f4f3ee"/><circle cx="50" cy="49" r="10.5" fill="#ff4a1c"/></svg>';
 	var ICON_X = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 	var ICON_SEND = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
@@ -161,8 +161,8 @@ export const CHAT_JS = String.raw`(function () {
 			'.wrap{--acc:' + acc + ';--ink:#0d0d0c;--paper:#f4f3ee;--card:#fcfcf8;--line:rgba(13,13,12,.14);--mute:rgba(13,13,12,.6);--sans:"Inter Tight",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;position:fixed;bottom:20px;' + side + ':20px;z-index:2147483000;display:flex;flex-direction:column;align-items:' + (side === 'left' ? 'flex-start' : 'flex-end') + ';gap:14px}',
 			'.acc{fill:var(--acc)}',
 			'.orbit{transform-origin:50px 50px;animation:spin 6s linear infinite}',
-			'.core{transform-origin:50px 50px;animation:breathe 2.4s ease-in-out infinite}',
-			'.spark{transform-origin:83px 20px;animation:twinkle 3.2s ease-in-out infinite}',
+			'.core{transform-origin:50px 42px;animation:breathe 2.4s ease-in-out infinite}',
+			'.spark{transform-origin:86px 13px;animation:twinkle 3.2s ease-in-out infinite}',
 			'@keyframes spin{to{transform:rotate(360deg)}}',
 			'@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.55)}}',
 			'@keyframes twinkle{0%,100%{transform:scale(.4) rotate(0);opacity:.25}50%{transform:scale(1.1) rotate(45deg);opacity:1}}',
@@ -266,7 +266,7 @@ export const CHAT_JS = String.raw`(function () {
 		if (!about.on || look.show === false) return;
 		// The colour is the accent. Left at the default black it becomes Hades' ember, so the chat isn't black on black.
 		look.color = /^#[0-9a-fA-F]{6}$/.test(look.color || '') && look.color.toLowerCase() !== '#111111' ? look.color : '#ff4a1c';
-		var name = about.name || 'Assistant';
+		var name = about.name || 'Hades';
 
 		var host = document.createElement('div');
 		host.setAttribute('data-mint-chat', '');

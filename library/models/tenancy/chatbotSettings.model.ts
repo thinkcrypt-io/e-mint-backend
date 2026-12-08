@@ -39,8 +39,8 @@ const schema = new Schema<any>(
 		apiKey: { type: String, select: false, default: '' },
 		apiKeyLast4: { type: String, default: '' },
 		/** The bot's name and its first message in a website chat. */
-		name: { type: String, trim: true, maxlength: 80, default: 'Assistant' },
-		greeting: { type: String, trim: true, maxlength: 500, default: 'Hi! How can I help you today?' },
+		name: { type: String, trim: true, maxlength: 80, default: 'Hades' },
+		greeting: { type: String, trim: true, maxlength: 500, default: '' },
 		/** What the bot is for and how it talks — added to Mint's own rules. */
 		instructions: { type: String, trim: true, maxlength: 20000, default: '' },
 		/** What people get when the bot can't answer (no key, the AI failing, turned off). */

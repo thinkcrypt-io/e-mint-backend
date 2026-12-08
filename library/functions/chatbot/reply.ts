@@ -3,6 +3,7 @@ import { open, isSealed } from '../../../lib/crypto/secret.js';
 import { fireAutomations } from '../automations.function.js';
 import { buildKnowledge } from './knowledge.js';
 import { CHAT_ROUTES, chatModels } from './kit.js';
+import { botName } from './persona.js';
 import { AiError, ask, type Tool, type Turn } from './providers.js';
 
 /**
@@ -27,7 +28,7 @@ const safeOpen = (sealed: string) => {
 	}
 };
 
-const MINT_RULES = (s: any) => `You are ${s.name || 'the assistant'}, answering people who message this business on its website chat or social media.
+const MINT_RULES = (s: any) => `You are ${botName(s)}, answering people who message this business on its website chat or social media. That is your name: speak as ${botName(s)} in the first person ("I can help with…"), introduce yourself by it when you greet someone or are asked who you are, and never call yourself an AI model, a language model or "the assistant".
 
 How to answer:
 - Answer only from the knowledge below. If something isn't there (a price, a date, a feature, a policy), say you're not sure and offer to connect them with the team. Never make up prices, features, timelines or promises.

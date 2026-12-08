@@ -68,6 +68,7 @@ import { logSearch, popularQueries, recordEvents } from '../library/functions/co
 import { listSearchUsesEngine, publicAnswer, searchIsOn, searchRequestOf } from '../library/functions/commerce/search/http.js';
 import { createWebsite, myWebsiteOrder, myWebsiteOrders, publicOrder, trackWebsite } from '../library/functions/commerce/orders.js';
 import { chatModels } from '../library/functions/chatbot/kit.js';
+import { botGreeting, botName } from '../library/functions/chatbot/persona.js';
 import { reply as chatbotReply, settingsOf as chatbotSettingsOf, staffMessage as chatbotStaff } from '../library/functions/chatbot/reply.js';
 import {
 	fieldKeys,
@@ -1031,7 +1032,7 @@ router.get(
 	'/chatbot',
 	handle(async (req: any) => {
 		const s: any = await chatbotSettingsOf();
-		return { on: !!(req.project.chatbotEnabled && s?.live), name: s?.name || 'Assistant', greeting: s?.greeting || '', look: chatLook(s) };
+		return { on: !!(req.project.chatbotEnabled && s?.live), name: botName(s), greeting: botGreeting(s), look: chatLook(s) };
 	})
 );
 
