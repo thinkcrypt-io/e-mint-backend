@@ -1,4 +1,5 @@
 import systemStatus from '../controllers/status/systemStatus.controller.js';
+import emailCheck from '../controllers/tools/emailCheck.controller.js';
 import { reportIssue, myReportedIssues } from '../controllers/issues/reportIssue.controller.js';
 import {
 	openTicket,
@@ -325,6 +326,8 @@ router.get('/sidebar/:platform/:type', adminProtect, getAdminSidebar());
 router.get('/search', adminProtect, adminNavSearch);
 // The admin's System Status page — public, just up/down and timings.
 router.get('/status', systemStatus);
+// Email checker (super admin): format, A/AAAA and MX lookups for one address.
+router.post('/tools/email-check', adminProtect, emailCheck);
 router.get('/permissionlist', getAdminPermissionList());
 
 router.use('/leads', defineRoutes({ Model: Lead, settings: leadSettings, permission: 'lead' }));
