@@ -46,8 +46,8 @@ server sends it to the provider.
 
 ## Providers
 
-URLs and models are from memory on 2026-12-08: **VA-00 checks each against the provider's current docs before any
-code** and corrects this table.
+The first draft of this table was from memory; **VA-00 (2026-12-08) checked it against the providers' docs** — the
+corrections are in *Provider facts (VA-00)* below and win over any cell here that disagrees.
 
 | Provider | Hears | Speaks | Key page | Steps to show the owner | Test call | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -63,6 +63,48 @@ code** and corrects this table.
 
 The panel's card text (steps, links) lives in **one list** in mint-tenant (`src/app/chatbot/_components/voiceProviders.ts`)
 and the backend's adapters in one folder; the mint-docs guide copies the same steps.
+
+### Provider facts (VA-00, checked 2026-12-08 against the official docs)
+
+Anything marked *unverified* was not on a page we could read; adapters keep every model id in one table and the
+smoke test never relies on them.
+
+- **OpenAI** — STT `POST /v1/audio/transcriptions` (multipart, WAV ok, 25 MB). Current model `gpt-transcribe`
+  (takes `languages[]`, not `language`); `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1` are deprecated, shut
+  down 2027-02-26 (those still take `language`). TTS `POST /v1/audio/speech`, `gpt-4o-mini-tts` (also `tts-1`), both
+  deprecated 2027-01-06 in favour of Realtime (not usable here); 4096 chars max; voices now also `marin`, `cedar`
+  (recommended); `response_format` mp3. Key page `https://platform.openai.com/api-keys` ✓.
+- **ElevenLabs** — STT `POST /v1/speech-to-text`, model **`scribe_v2`** (not `scribe_v1`), `language_code` optional.
+  TTS `POST /v1/text-to-speech/{voice}?output_format=mp3_44100_128`, default model `eleven_multilingual_v2`
+  (`eleven_flash_v2_5` *unverified* — we default to the documented one). Voices **`GET /v2/voices`** (paged,
+  `page_size` ≤ 100, `has_more`). Key test `GET /v1/models`. Header `xi-api-key`. Key page
+  `https://elevenlabs.io/app/settings/api-keys` and per-key permissions *unverified* (kept from memory).
+- **Deepgram** — `POST /v1/listen?model=nova-3&smart_format=true`, `Content-Type: audio/wav`, `Authorization: Token`.
+  Language auto = `detect_language=true` (*unverified*). TTS `POST /v1/speak?model=aura-2-thalia-en`, 2000 chars max,
+  mp3 default. **No voices endpoint** — the voice list is a static list in the adapter (English Aura-2). Key test
+  `GET /v1/projects` ✓. Key page **`https://console.deepgram.com/signup?jump=keys`** (corrected); $200 free credit.
+- **Groq** — `POST /openai/v1/audio/transcriptions`, `whisper-large-v3-turbo` / `whisper-large-v3`, WAV ok, 25 MB,
+  `language` ISO-639-1 ✓. Key page `https://console.groq.com/keys` ✓.
+- **Google Cloud** — endpoints unchanged (`speech.googleapis.com/v1/speech:recognize`,
+  `texttospeech.googleapis.com/v1/text:synthesize`, `/v1/voices?languageCode=`). Keys still work; Google prefers the
+  **`x-goog-api-key` header** over `?key=` (URLs leak) — adapters use the header. The console *requires* an API
+  restriction when creating a key. Docs moved to `docs.cloud.google.com`. Bangla codes `bn-BD` / `bn-IN` and the
+  60 s sync limit *unverified*.
+- **Azure AI Speech** — TTS `POST https://{region}.tts.speech.microsoft.com/cognitiveservices/v1` SSML ✓ (key header
+  accepted). Short-audio STT: docs now show the resource host `…cognitiveservices.azure.com/stt/speech/recognition/…`;
+  the regional `{region}.stt.speech.microsoft.com/speech/recognition/…` form is the long-standing one and is kept
+  (*not re-verified*); `language` is **required** (no auto — we send `en-US` / the chosen one), ≤ 60 s, WAV PCM 16 kHz.
+  Voices list `GET {region}.tts.speech.microsoft.com/cognitiveservices/voices/list`. Bangla voice names *unverified*.
+- **Cartesia** — hearing **is** available: `POST https://api.cartesia.ai/stt` multipart `file`, `model=ink-whisper`,
+  `language` (default `en`; omit and non-English may be translated to English, so we always send one). WAV ok. Auth is
+  **`Authorization: Bearer`** (not `X-API-Key`), header `Cartesia-Version: 2026-08-14`. TTS model now **`sonic-3.6`**
+  (`sonic-2` *unverified*). Voices `GET /voices`; key test `GET /voices?limit=1`. Key page `https://play.cartesia.ai/keys` ✓.
+- **AssemblyAI** — upload is a **raw octet-stream** body (not multipart) → `{upload_url}`; `POST /v2/transcript`
+  `{audio_url, language_code | language_detection}`; the default `speech_models` is fine, we omit it (`speech_model`
+  is deprecated); poll `GET /v2/transcript/{id}`; header `authorization: <key>` with no `Bearer`. Key test
+  `GET /v2/transcript?limit=1` and key page `https://www.assemblyai.com/dashboard` (*unverified*).
+
+Dropped: nothing. Cartesia hearing stays (verified). Deepgram voices become a static list; Azure has no auto language.
 
 ## Shape
 
