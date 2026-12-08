@@ -1009,6 +1009,9 @@ const chatLook = (s: any) => {
 		label: String(b.label || '').slice(0, 40),
 		openAfter: Number.isFinite(b.openAfter) && b.openAfter > 0 ? Math.min(b.openAfter, 600) : 0,
 		show: b.show !== false,
+		icon: ['bubble', 'round', 'dots', 'sparkle', 'headset', 'smile', 'help'].includes(b.icon) ? b.icon : '',
+		font: ['system', 'serif', 'rounded', 'mono'].includes(b.font) ? b.font : '',
+		radius: ['slight', 'rounded', 'pill'].includes(b.radius) ? b.radius : 'square',
 	};
 };
 

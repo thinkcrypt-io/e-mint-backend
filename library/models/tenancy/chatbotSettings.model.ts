@@ -70,6 +70,12 @@ const schema = new Schema<any>(
 			label: { type: String, trim: true, maxlength: 40, default: '' },
 			/** Seconds after a page opens before the chat opens by itself, the first time only; 0: never. */
 			openAfter: { type: Number, min: 0, max: 600, default: 0 },
+			/** The launcher's picture: '' / 'hades' is Hades' own mark. */
+			icon: { type: String, enum: ['', 'hades', 'bubble', 'round', 'dots', 'sparkle', 'headset', 'smile', 'help'], default: '' },
+			/** The chat's typeface: '' keeps Inter Tight with mono labels. */
+			font: { type: String, enum: ['', 'system', 'serif', 'rounded', 'mono'], default: '' },
+			/** How round the chat box, button, messages and fields are. */
+			radius: { type: String, enum: ['square', 'slight', 'rounded', 'pill'], default: 'square' },
 		},
 
 		/*

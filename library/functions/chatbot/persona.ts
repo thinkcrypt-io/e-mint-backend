@@ -16,5 +16,5 @@ export const botGreeting = (s: any): string => {
 	const g = String(s?.greeting || '').trim();
 	const name = botName(s);
 	if (g && g !== OLD_GREETING) return g.replace(/\{name\}/gi, name);
-	return `Hello, my name is ${name}. I can answer your questions, help you find what you need and bring in the team when you'd like a person. How can I help?`;
+	return `Hi there, welcome! I'm ${name} 😊 I'd love to help you find exactly what you need. What are you looking for today?`;
 };

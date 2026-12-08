@@ -112,6 +112,9 @@ const SETTINGS = Joi.object({
 		position: Joi.string().valid('right', 'left'),
 		label: Joi.string().trim().max(40).allow(''),
 		openAfter: Joi.number().integer().min(0).max(600),
+		icon: Joi.string().valid('', 'hades', 'bubble', 'round', 'dots', 'sparkle', 'headset', 'smile', 'help'),
+		font: Joi.string().valid('', 'system', 'serif', 'rounded', 'mono'),
+		radius: Joi.string().valid('square', 'slight', 'rounded', 'pill'),
 	}),
 });
 const check = (schema: Joi.Schema, body: any) => {
