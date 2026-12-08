@@ -14,6 +14,9 @@
  *   data-socket   socket.io's path, default <script's origin>/socket.io/ (mint-chat: /_mint-chat/socket.io/)
  *   data-open     open the chat at once (a "Chat" page)
  *
+ * Look: Hades' staff card (paper, ink, ember accent, mono caps, square corners). The bubble colour is the accent; left
+ * at the default black it is ember. Voice: a mic button where the browser has speech recognition (see "Talk instead").
+ *
  * The page can drive it: window.MintChat.open() / .close() / .toggle().
  * The visitor's id is kept in localStorage (mintChatId); it is what the server knows the thread by.
  *
@@ -133,53 +136,69 @@ export const CHAT_JS = String.raw`(function () {
 
 	/* ------------------------------------------------------------------ drawing */
 
-	var ICON_CHAT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
-	var ICON_X = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
-	var ICON_SEND = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+	var ICON_CHAT = '<svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true"><rect x="22" y="19" width="14" height="62" fill="#f4f3ee"/><rect x="65" y="19" width="12" height="62" fill="#f4f3ee"/><circle cx="50" cy="49" r="10.5" fill="#ff4a1c"/></svg>';
+	var ICON_MARK = '<svg viewBox="0 0 100 100" aria-hidden="true" style="display:block;width:100%;height:100%"><rect width="100" height="100" fill="#0d0d0c"/><rect x="22" y="19" width="14" height="62" fill="#f4f3ee"/><rect x="65" y="19" width="12" height="62" fill="#f4f3ee"/><circle cx="50" cy="49" r="10.5" fill="#ff4a1c"/></svg>';
+	var ICON_X = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+	var ICON_SEND = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+	var ICON_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>';
 
-	/** Black or white, whichever reads on the colour. */
+	/** Dark or light ink, whichever reads on the colour (the accent is ember by default, which takes dark ink). */
 	var inkOn = function (hex) {
 		var c = parseInt(hex.slice(1), 16), r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-		return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? '#111111' : '#ffffff';
+		return 0.299 * r + 0.587 * g + 0.114 * b > 110 ? '#0d0d0c' : '#f4f3ee';
 	};
 
 	var CSS = function (look) {
 		var side = look.position === 'left' ? 'left' : 'right';
-		var ink = inkOn(look.color);
+		var acc = look.color;
+		var accInk = inkOn(acc);
 		return [
 			':host{all:initial}',
-			'*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}',
-			'.wrap{position:fixed;bottom:20px;' + side + ':20px;z-index:2147483000;display:flex;flex-direction:column;align-items:' + (side === 'left' ? 'flex-start' : 'flex-end') + ';gap:12px}',
-			'.launch{display:flex;align-items:center;gap:10px;border:0;cursor:pointer;background:' + look.color + ';color:' + ink + ';height:56px;min-width:56px;padding:0 15px;border-radius:28px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:15px;font-weight:600;position:relative}',
-			'.launch:focus-visible,.send:focus-visible,.close:focus-visible{outline:3px solid ' + look.color + ';outline-offset:3px}',
-			'.dot{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:#e5484d;border:2px solid #fff;display:none}',
+			'*{box-sizing:border-box;font-family:var(--sans)}',
+			'.wrap{--ink:#0d0d0c;--paper:#f4f3ee;--card:#fcfcf8;--line:rgba(13,13,12,.14);--mute:rgba(13,13,12,.6);--sans:"Inter Tight",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;position:fixed;bottom:20px;' + side + ':20px;z-index:2147483000;display:flex;flex-direction:column;align-items:' + (side === 'left' ? 'flex-start' : 'flex-end') + ';gap:14px}',
+			'.launch{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--ink);cursor:pointer;background:var(--ink);color:var(--paper);height:56px;min-width:56px;padding:0 13px;border-radius:0;box-shadow:5px 5px 0 ' + acc + ';font:600 12px var(--mono);letter-spacing:.1em;text-transform:uppercase;position:relative}',
+			'.launch:focus-visible,.send:focus-visible,.close:focus-visible,.mic:focus-visible{outline:3px solid ' + acc + ';outline-offset:3px}',
+			'.dot{position:absolute;top:-6px;right:-6px;width:14px;height:14px;border-radius:50%;background:' + acc + ';border:2px solid var(--paper);display:none}',
 			'.dot.on{display:block}',
-			'.panel{width:370px;max-width:calc(100vw - 24px);height:560px;max-height:calc(100vh - 110px);background:#fff;color:#111;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.22);display:none;flex-direction:column;overflow:hidden}',
+			'.panel{width:380px;max-width:calc(100vw - 24px);height:600px;max-height:calc(100vh - 110px);background:var(--card);color:var(--ink);border:1px solid var(--ink);border-radius:0;box-shadow:8px 8px 0 var(--ink);display:none;flex-direction:column;overflow:hidden}',
 			'.panel.on{display:flex}',
-			'.head{display:flex;align-items:center;gap:10px;padding:14px 14px 14px 18px;background:' + look.color + ';color:' + ink + '}',
-			'.head b{flex:1;font-size:16px}',
-			'.state{font-size:12px;opacity:.8;font-weight:400}',
-			'.close{border:0;background:transparent;color:inherit;cursor:pointer;padding:4px;border-radius:8px;display:flex}',
-			'.list{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:8px;background:#f7f7f8}',
-			'.msg{max-width:84%;padding:9px 12px;border-radius:14px;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}',
+			'.top{display:flex;align-items:center;justify-content:space-between;height:42px;padding:0 6px 0 18px;background:var(--ink);color:var(--paper);font:500 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;flex:none}',
+			'.close{border:0;background:transparent;color:inherit;cursor:pointer;padding:8px;display:flex;border-radius:0}',
+			'.id{display:flex;align-items:center;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line);flex:none}',
+			'.mk{width:56px;height:56px;flex:none;border:1px solid var(--line);padding:4px;background:var(--card)}',
+			'.who-b{min-width:0}',
+			'.who-b b{display:block;font-size:30px;line-height:1;letter-spacing:-.04em;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+			'.sub{margin-top:7px;font:500 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}',
+			'.state{margin-top:6px;display:flex;align-items:center;gap:7px;font:500 12px var(--mono);letter-spacing:.14em;text-transform:uppercase}',
+			'.led{width:9px;height:9px;border-radius:50%;background:' + acc + ';flex:none}',
+			'.list{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:10px;background:var(--paper)}',
+			'.msg{max-width:86%;padding:10px 12px;border-radius:0;font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}',
 			'.msg a{color:inherit;text-decoration:underline}',
-			'.user{align-self:flex-end;background:' + look.color + ';color:' + ink + ';border-bottom-right-radius:4px}',
-			'.assistant,.staff{align-self:flex-start;background:#fff;border:1px solid #e6e6e9;border-bottom-left-radius:4px}',
-			'.who{display:block;font-size:11px;font-weight:600;opacity:.65;margin-bottom:2px}',
-			'.note{align-self:center;font-size:12px;color:#6b6b73;text-align:center;padding:2px 8px}',
-			'.typing{align-self:flex-start;display:none;gap:4px;padding:12px 14px;background:#fff;border:1px solid #e6e6e9;border-radius:14px}',
+			'.user{align-self:flex-end;background:var(--ink);color:var(--paper)}',
+			'.assistant,.staff{align-self:flex-start;background:#fff;border:1px solid rgba(13,13,12,.22);border-left:3px solid ' + acc + '}',
+			'.who{display:block;font:500 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}',
+			'.note{align-self:center;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);text-align:center;padding:2px 8px}',
+			'.typing{align-self:flex-start;display:none;gap:5px;padding:13px 14px;background:#fff;border:1px solid rgba(13,13,12,.22);border-left:3px solid ' + acc + '}',
 			'.typing.on{display:flex}',
-			'.typing i{width:6px;height:6px;border-radius:50%;background:#9a9aa3;animation:b 1.2s infinite}',
+			'.typing i{width:6px;height:6px;background:var(--ink);animation:b 1.2s infinite}',
 			'.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}',
-			'@keyframes b{0%,60%,100%{opacity:.3}30%{opacity:1}}',
-			'@media (prefers-reduced-motion:reduce){.typing i{animation:none}}',
-			'form{display:flex;gap:8px;padding:10px;border-top:1px solid #ececef;background:#fff}',
-			'textarea{flex:1;resize:none;border:1px solid #dcdce0;border-radius:12px;padding:9px 12px;font-size:14px;line-height:1.4;max-height:120px;color:#111;background:#fff}',
-			'textarea:focus{outline:none;border-color:' + look.color + '}',
-			'.send{border:0;border-radius:12px;width:42px;background:' + look.color + ';color:' + ink + ';cursor:pointer;display:flex;align-items:center;justify-content:center}',
-			'.send:disabled{opacity:.45;cursor:default}',
-			'.by{font-size:11px;color:#9a9aa3;text-align:center;padding:0 0 8px;background:#fff}',
-			'@media (max-width:480px){.wrap.open{inset:0;gap:0}.wrap.open .launch{display:none}.wrap.open .panel{width:100vw;max-width:none;height:100%;max-height:none;border-radius:0}}',
+			'@keyframes b{0%,60%,100%{opacity:.25}30%{opacity:1}}',
+			'@keyframes ring{0%{box-shadow:0 0 0 0 ' + acc + '}100%{box-shadow:0 0 0 10px transparent}}',
+			'@media (prefers-reduced-motion:reduce){.typing i,.mic.on{animation:none}}',
+			'form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--ink);background:var(--card);flex:none}',
+			'textarea{flex:1;min-width:0;resize:none;border:1px solid var(--ink);border-radius:0;padding:10px 12px;font-size:14px;line-height:1.4;max-height:120px;color:var(--ink);background:#fff}',
+			'textarea::placeholder{color:rgba(13,13,12,.45)}',
+			'textarea:focus{outline:none;box-shadow:0 0 0 1px ' + acc + ';border-color:' + acc + '}',
+			'.send,.mic{border:1px solid var(--ink);border-radius:0;width:44px;flex:none;cursor:pointer;display:flex;align-items:center;justify-content:center}',
+			'.send{background:var(--ink);color:var(--paper)}',
+			'.send:not(:disabled):hover{background:' + acc + ';border-color:' + acc + ';color:' + accInk + '}',
+			'.send:disabled{opacity:.35;cursor:default}',
+			'.mic{background:#fff;color:var(--ink)}',
+			'.mic:hover{background:var(--paper)}',
+			'.mic.on{background:' + acc + ';border-color:' + acc + ';color:' + accInk + ';animation:ring 1.3s infinite}',
+			'.mic:disabled{opacity:.35;cursor:default}',
+			'.mic[hidden]{display:none}',
+			'@media (max-width:480px){.wrap.open{inset:0;gap:0}.wrap.open .launch{display:none}.wrap.open .panel{width:100vw;max-width:none;height:100%;max-height:none;border:0;box-shadow:none}}',
 		].join('');
 	};
 
@@ -202,7 +221,8 @@ export const CHAT_JS = String.raw`(function () {
 	var start = function (about) {
 		var look = about.look || {};
 		if (!about.on || look.show === false) return;
-		look.color = /^#[0-9a-fA-F]{6}$/.test(look.color || '') ? look.color : '#111111';
+		// The colour is the accent. Left at the default black it becomes Hades' ember, so the chat isn't black on black.
+		look.color = /^#[0-9a-fA-F]{6}$/.test(look.color || '') && look.color.toLowerCase() !== '#111111' ? look.color : '#ff4a1c';
 		var name = about.name || 'Assistant';
 
 		var host = document.createElement('div');
@@ -211,16 +231,17 @@ export const CHAT_JS = String.raw`(function () {
 		root.innerHTML =
 			'<style>' + CSS(look) + '</style>' +
 			'<div class="wrap">' +
-			'<section class="panel" role="dialog" aria-label="Chat"><div class="head"><b></b><span class="state"></span><button class="close" type="button" aria-label="Close the chat">' + ICON_X + '</button></div>' +
+			'<section class="panel" role="dialog" aria-label="Chat"><div class="top"><span>Staff card</span><button class="close" type="button" aria-label="Close the chat">' + ICON_X + '</button></div>' +
+			'<div class="id"><div class="mk">' + ICON_MARK + '</div><div class="who-b"><b></b><div class="sub">AI employee</div><div class="state"><i class="led"></i><span class="st">On shift</span></div></div></div>' +
 			'<div class="list" role="log" aria-live="polite"><div class="typing" aria-label="Typing"><i></i><i></i><i></i></div></div>' +
-			'<form><textarea rows="1" maxlength="1000" aria-label="Your message" placeholder="Write a message…"></textarea><button class="send" type="submit" aria-label="Send" disabled>' + ICON_SEND + '</button></form></section>' +
+			'<form><textarea rows="1" maxlength="1000" aria-label="Your message" placeholder="Write a message…"></textarea><button class="mic" type="button" aria-label="Talk instead of typing" aria-pressed="false" hidden>' + ICON_MIC + '</button><button class="send" type="submit" aria-label="Send" disabled>' + ICON_SEND + '</button></form></section>' +
 			'<button class="launch" type="button" aria-label="Open the chat" aria-expanded="false">' + ICON_CHAT + '<span class="lbl"></span><span class="dot"></span></button>' +
 			'</div>';
 		document.body.appendChild(host);
 
 		var $ = function (s) { return root.querySelector(s); };
-		var wrap = $('.wrap'), panel = $('.panel'), list = $('.list'), typing = $('.typing'), input = $('textarea'), send = $('.send'), launch = $('.launch'), dot = $('.dot'), state = $('.state');
-		$('.head b').textContent = name;
+		var wrap = $('.wrap'), panel = $('.panel'), list = $('.list'), typing = $('.typing'), input = $('textarea'), send = $('.send'), launch = $('.launch'), dot = $('.dot'), state = $('.st'), mic = $('.mic');
+		$('.who-b b').textContent = name;
 		if (look.label) $('.lbl').textContent = look.label;
 		else $('.lbl').remove();
 
@@ -263,7 +284,7 @@ export const CHAT_JS = String.raw`(function () {
 			if (!isOpen) dot.classList.add('on');
 		};
 		var onState = function (s, why) {
-			state.textContent = s === 'closed' ? 'Reconnecting…' : '';
+			state.textContent = s === 'closed' ? 'Reconnecting…' : 'On shift';
 			if (s === 'failed') { viaHttp = true; sock = null; if (isOpen && !loaded) hello(); }
 			if (s === 'refused') { viaHttp = true; sock = null; if (why) console.warn('Mint chat:', why); }
 		};
@@ -306,6 +327,7 @@ export const CHAT_JS = String.raw`(function () {
 
 		var setOpen = function (on) {
 			isOpen = on;
+			if (!on && typeof stopMic === 'function') stopMic(true);
 			panel.classList.toggle('on', on);
 			wrap.classList.toggle('open', on);
 			launch.setAttribute('aria-expanded', on ? 'true' : 'false');
@@ -340,12 +362,14 @@ export const CHAT_JS = String.raw`(function () {
 			if (!text || busy) return;
 			busy = true;
 			send.disabled = true;
+			mic.disabled = true;
 			input.value = '';
 			input.style.height = 'auto';
 			add({ role: 'user', text: text });
 			showTyping(true);
 			ask(text, function (out) {
 				busy = false;
+				mic.disabled = false;
 				showTyping(false);
 				send.disabled = !input.value.trim();
 				if (!out || !out.ok) return add((out && out.message) || 'No answer — try again.', true);
@@ -354,6 +378,76 @@ export const CHAT_JS = String.raw`(function () {
 			});
 		};
 		$('form').addEventListener('submit', submit);
+
+		/*
+		 * Talk instead of typing. The browser's own speech recognition (Chrome, Edge, Safari) turns the voice into text:
+		 * nothing is recorded or uploaded by Mint. The words fill the box while the visitor speaks, and the message is
+		 * sent when they stop. Browsers without it (Firefox) never see the mic button.
+		 */
+		var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+		var rec = null, heard = '', micFailed = false;
+		var grow = function () {
+			input.style.height = 'auto';
+			input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+		};
+		var micUi = function (on) {
+			mic.classList.toggle('on', on);
+			mic.setAttribute('aria-pressed', on ? 'true' : 'false');
+			mic.setAttribute('aria-label', on ? 'Stop listening' : 'Talk instead of typing');
+			input.placeholder = on ? 'Listening…' : 'Write a message…';
+		};
+		var stopMic = function (discard) {
+			if (discard) heard = '';
+			if (rec) { try { rec.stop(); } catch (e) {} }
+		};
+		var startMic = function () {
+			if (busy || rec) return;
+			rec = new SR();
+			rec.lang = document.documentElement.lang || navigator.language || 'en-US';
+			rec.interimResults = true;
+			rec.continuous = false;
+			rec.maxAlternatives = 1;
+			heard = '';
+			micFailed = false;
+			rec.onstart = function () { input.value = ''; grow(); send.disabled = true; micUi(true); };
+			rec.onresult = function (e) {
+				var t = '';
+				for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+				heard = t;
+				input.value = t;
+				grow();
+			};
+			rec.onerror = function (e) {
+				var why = {
+					'not-allowed': 'The microphone is blocked. Allow it in your browser to talk to ' + name + '.',
+					'service-not-allowed': 'The microphone is blocked. Allow it in your browser to talk to ' + name + '.',
+					'audio-capture': 'No microphone found.',
+					'no-speech': 'Didn’t hear anything. Tap the mic and try again.',
+					'network': 'Voice needs an internet connection.',
+				}[e.error];
+				if (why) { micFailed = true; add(why, true); }
+			};
+			rec.onend = function () {
+				var text = heard.trim();
+				rec = null;
+				heard = '';
+				micUi(false);
+				if (text && !micFailed) {
+					input.value = text;
+					grow();
+					if ($('form').requestSubmit) $('form').requestSubmit();
+					else submit({ preventDefault: function () {} });
+				} else {
+					input.value = micFailed ? '' : input.value;
+					send.disabled = busy || !input.value.trim();
+				}
+			};
+			try { rec.start(); } catch (e) { rec = null; micUi(false); }
+		};
+		if (SR) {
+			mic.hidden = false;
+			mic.addEventListener('click', function () { if (rec) stopMic(false); else startMic(); });
+		}
 
 		window.MintChat = {
 			open: function () { setOpen(true); },
