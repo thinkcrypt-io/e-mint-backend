@@ -140,6 +140,8 @@ export const CHAT_JS = String.raw`(function () {
 	var ICON_MARK = '<svg viewBox="0 0 100 100" aria-hidden="true" style="display:block;width:100%;height:100%"><rect width="100" height="100" fill="#0d0d0c"/><rect x="22" y="19" width="14" height="62" fill="#f4f3ee"/><rect x="65" y="19" width="12" height="62" fill="#f4f3ee"/><circle cx="50" cy="49" r="10.5" fill="#ff4a1c"/></svg>';
 	var ICON_X = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 	var ICON_SEND = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>';
+	var ICON_VOL = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+	var ICON_MUTE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="m22 9-6 6M16 9l6 6"/></svg>';
 	var ICON_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>';
 
 	/** Dark or light ink, whichever reads on the colour (the accent is ember by default, which takes dark ink). */
@@ -163,6 +165,9 @@ export const CHAT_JS = String.raw`(function () {
 			'.panel{width:380px;max-width:calc(100vw - 24px);height:600px;max-height:calc(100vh - 110px);background:var(--card);color:var(--ink);border:1px solid var(--ink);border-radius:0;box-shadow:8px 8px 0 var(--ink);display:none;flex-direction:column;overflow:hidden}',
 			'.panel.on{display:flex}',
 			'.top{display:flex;align-items:center;justify-content:space-between;height:42px;padding:0 6px 0 18px;background:var(--ink);color:var(--paper);font:500 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;flex:none}',
+			'.say{border:0;background:transparent;color:inherit;cursor:pointer;padding:8px;display:flex;border-radius:0;margin-left:auto}',
+			'.say[hidden]{display:none}',
+			'.say:focus-visible{outline:3px solid ' + acc + ';outline-offset:-3px}',
 			'.close{border:0;background:transparent;color:inherit;cursor:pointer;padding:8px;display:flex;border-radius:0}',
 			'.id{display:flex;align-items:center;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line);flex:none}',
 			'.mk{width:56px;height:56px;flex:none;border:1px solid var(--line);padding:4px;background:var(--card)}',
@@ -231,7 +236,7 @@ export const CHAT_JS = String.raw`(function () {
 		root.innerHTML =
 			'<style>' + CSS(look) + '</style>' +
 			'<div class="wrap">' +
-			'<section class="panel" role="dialog" aria-label="Chat"><div class="top"><span>Staff card</span><button class="close" type="button" aria-label="Close the chat">' + ICON_X + '</button></div>' +
+			'<section class="panel" role="dialog" aria-label="Chat"><div class="top"><span>Staff card</span><button class="say" type="button" aria-label="Hades speaks its replies when you talk: on" aria-pressed="true" hidden>' + ICON_VOL + '</button><button class="close" type="button" aria-label="Close the chat">' + ICON_X + '</button></div>' +
 			'<div class="id"><div class="mk">' + ICON_MARK + '</div><div class="who-b"><b></b><div class="sub">AI employee</div><div class="state"><i class="led"></i><span class="st">On shift</span></div></div></div>' +
 			'<div class="list" role="log" aria-live="polite"><div class="typing" aria-label="Typing"><i></i><i></i><i></i></div></div>' +
 			'<form><textarea rows="1" maxlength="1000" aria-label="Your message" placeholder="Write a message…"></textarea><button class="mic" type="button" aria-label="Talk instead of typing" aria-pressed="false" hidden>' + ICON_MIC + '</button><button class="send" type="submit" aria-label="Send" disabled>' + ICON_SEND + '</button></form></section>' +
@@ -240,7 +245,7 @@ export const CHAT_JS = String.raw`(function () {
 		document.body.appendChild(host);
 
 		var $ = function (s) { return root.querySelector(s); };
-		var wrap = $('.wrap'), panel = $('.panel'), list = $('.list'), typing = $('.typing'), input = $('textarea'), send = $('.send'), launch = $('.launch'), dot = $('.dot'), state = $('.st'), mic = $('.mic');
+		var wrap = $('.wrap'), panel = $('.panel'), list = $('.list'), typing = $('.typing'), input = $('textarea'), send = $('.send'), launch = $('.launch'), dot = $('.dot'), state = $('.st'), mic = $('.mic'), say = $('.say');
 		$('.who-b b').textContent = name;
 		if (look.label) $('.lbl').textContent = look.label;
 		else $('.lbl').remove();
@@ -327,7 +332,7 @@ export const CHAT_JS = String.raw`(function () {
 
 		var setOpen = function (on) {
 			isOpen = on;
-			if (!on && typeof stopMic === 'function') stopMic(true);
+			if (!on && typeof stopMic === 'function') { stopMic(true); stopTalking(); }
 			panel.classList.toggle('on', on);
 			wrap.classList.toggle('open', on);
 			launch.setAttribute('aria-expanded', on ? 'true' : 'false');
@@ -360,6 +365,9 @@ export const CHAT_JS = String.raw`(function () {
 			e.preventDefault();
 			var text = input.value.trim();
 			if (!text || busy) return;
+			var byVoice = voiceReply;
+			voiceReply = false;
+			stopTalking();
 			busy = true;
 			send.disabled = true;
 			mic.disabled = true;
@@ -374,7 +382,7 @@ export const CHAT_JS = String.raw`(function () {
 				send.disabled = !input.value.trim();
 				if (!out || !out.ok) return add((out && out.message) || 'No answer — try again.', true);
 				store.set('mintChatThread', '1');
-				if (out.reply) add({ role: 'assistant', text: out.reply });
+				if (out.reply) { add({ role: 'assistant', text: out.reply }); if (byVoice && isOpen) speak(out.reply); }
 			});
 		};
 		$('form').addEventListener('submit', submit);
@@ -385,7 +393,23 @@ export const CHAT_JS = String.raw`(function () {
 		 * sent when they stop. Browsers without it (Firefox) never see the mic button.
 		 */
 		var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-		var rec = null, heard = '', micFailed = false;
+		var rec = null, heard = '', micFailed = false, voiceReply = false, speaking = window.speechSynthesis && window.SpeechSynthesisUtterance ? window.speechSynthesis : null;
+		var speakOn = store.get('mintChatSpeak') !== '0';
+		var stopTalking = function () { if (speaking) speaking.cancel(); };
+		var sayUi = function () {
+			say.innerHTML = speakOn ? ICON_VOL : ICON_MUTE;
+			say.setAttribute('aria-pressed', speakOn ? 'true' : 'false');
+			say.setAttribute('aria-label', 'Hades speaks its replies when you talk: ' + (speakOn ? 'on' : 'off'));
+		};
+		/** Reads a reply aloud (links left out), in the language the visitor spoke. */
+		var speak = function (text) {
+			var t = String(text).replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim();
+			if (!speaking || !speakOn || !t) return;
+			stopTalking();
+			var u = new SpeechSynthesisUtterance(t);
+			u.lang = document.documentElement.lang || navigator.language || 'en-US';
+			speaking.speak(u);
+		};
 		var grow = function () {
 			input.style.height = 'auto';
 			input.style.height = Math.min(input.scrollHeight, 120) + 'px';
@@ -402,6 +426,7 @@ export const CHAT_JS = String.raw`(function () {
 		};
 		var startMic = function () {
 			if (busy || rec) return;
+			stopTalking();
 			rec = new SR();
 			rec.lang = document.documentElement.lang || navigator.language || 'en-US';
 			rec.interimResults = true;
@@ -435,6 +460,7 @@ export const CHAT_JS = String.raw`(function () {
 				if (text && !micFailed) {
 					input.value = text;
 					grow();
+					voiceReply = true;
 					if ($('form').requestSubmit) $('form').requestSubmit();
 					else submit({ preventDefault: function () {} });
 				} else {
@@ -446,6 +472,11 @@ export const CHAT_JS = String.raw`(function () {
 		};
 		if (SR) {
 			mic.hidden = false;
+			if (speaking) {
+				say.hidden = false;
+				sayUi();
+				say.addEventListener('click', function () { speakOn = !speakOn; store.set('mintChatSpeak', speakOn ? '1' : '0'); if (!speakOn) stopTalking(); sayUi(); });
+			}
 			mic.addEventListener('click', function () { if (rec) stopMic(false); else startMic(); });
 		}
 
