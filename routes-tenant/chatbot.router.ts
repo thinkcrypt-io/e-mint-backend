@@ -26,6 +26,7 @@ import {
 	removeChatCloudflare,
 	updateChatCloudflare,
 } from '../library/functions/chatCloudflare.function.js';
+import { ADAPTERS, VOICE_CAN, VoiceError, forgetVoices, isProvider, keyOf, keysView, ready, readyRoles, settingsWithKeys, testKey, voicesOf } from '../library/functions/chatbot/voice/index.js';
 import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaReady, pendingView, updateConnection } from '../library/functions/chatbot/socialConnect.js';
 
 /**
@@ -42,6 +43,13 @@ import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaRead
  *   PUT  /meta                the social bot's Meta app: { appId, appSecret?, pageToken?, messenger, instagram } →
  *                             checks the Page token with Meta and subscribes the Page to the app's webhook
  *   POST /meta/verify-token   a new verify token for Meta's webhook check
+ *
+ * The voice agent (docs/voice):
+ *   PUT    /voice                   { on?, hear?, speak?, dailyMinutes? } — on is refused until a provider is ready
+ *   POST   /voice/keys/:provider    { key, region? } — tested with the provider first; only a working key is saved,
+ *                                   and the first one picks itself for what it can do and turns voice on
+ *   DELETE /voice/keys/:provider    forget a key (roles using it go back to none)
+ *   GET    /voice/voices/:provider  the provider's voices (cached 10 minutes)
  *
  * Mint's own Meta app, "Mint Social" (docs/social-connect MB-02/03):
  *   GET    /meta/connect-url        the Facebook sign-in address (signed state: this project and person, 15 minutes)
@@ -114,6 +122,15 @@ const view = (s: any) => {
 	return { ...rest, hasKey: !!s?.apiKeyLast4, apiKeyLast4: s?.apiKeyLast4 || '' };
 };
 
+/** The Voice tab's state: the switch, the pickers, each provider's key status (never the key), and what's ready. */
+const voiceView = (s: any) => ({
+	...(s?.voice || { on: false, hear: { provider: '', model: '', language: 'auto' }, speak: { provider: '', model: '', voice: '', voiceName: '' }, dailyMinutes: 60 }),
+	keys: keysView(s),
+	can: VOICE_CAN,
+	ready: ready(s),
+	roles: readyRoles(s),
+});
+
 /** The social bot's state for the Social bot tab: where Meta calls, what it must send, what's set. Never the secrets. */
 const socialView = (req: any, s: any) => ({
 	webhookUrl: metaWebhookUrl(String(req.project._id)),
@@ -184,6 +201,7 @@ router.get(
 			locked: !req.project.chatbotEnabled,
 			settings: s ? view(s) : null,
 			social: s ? socialView(req, s) : null,
+			voice: voiceView(s ? await settingsWithKeys() : null),
 			models,
 			counts,
 			choices: { providers: CHATBOT_PROVIDERS, models: MODEL_CHOICES },
@@ -294,6 +312,146 @@ router.post(
 		return { article: { _id: String(article._id), title: doc.title }, chars: doc.chars, trimmed: doc.trimmed };
 	})
 );
+
+const LANG = Joi.string().trim().pattern(/^(auto|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$/).message('That language code isn’t one a speech service knows');
+const NAME = Joi.string().trim().max(120).allow('');
+const VOICE = Joi.object({
+	on: Joi.boolean(),
+	hear: Joi.object({ provider: Joi.string().trim().max(20).allow(''), model: NAME, language: LANG }),
+	speak: Joi.object({ provider: Joi.string().trim().max(20).allow(''), model: NAME, voice: NAME, voiceName: NAME }),
+	dailyMinutes: Joi.number().integer().min(1).max(1440),
+});
+const VOICE_KEY = Joi.object({ key: Joi.string().trim().min(8).max(600).required(), region: Joi.string().trim().max(30).allow('') });
+
+const voiceSaved = async (req: any) => voiceView(await settingsWithKeys());
+const needSettings = async () => {
+	const s: any = await settingsWithKeys();
+	if (!s) throw new TenancyError(400, 'Save the chatbot’s settings on the AI & key tab first.');
+	return s;
+};
+const wording = (p: string) => ADAPTERS[p as keyof typeof ADAPTERS]?.name || p;
+
+router.put(
+	'/voice',
+	handle(async (req: any) => {
+		unlocked(req);
+		const body = check(VOICE, req.body);
+		const cur = await needSettings();
+		const next: any = JSON.parse(JSON.stringify({ voice: cur.voice || {}, voiceKeys: {} }));
+		next.voiceKeys = cur.voiceKeys || {};
+		const set: any = { updatedBy: req.user?._id };
+		for (const role of ['hear', 'speak'] as const) {
+			for (const [k, v] of Object.entries<any>(body[role] || {})) {
+				if (k === 'provider' && v) {
+					if (v !== 'browser' && !isProvider(v)) throw new TenancyError(400, `“${v}” isn’t a speech service Mint knows.`);
+					if (!VOICE_CAN[v][role]) throw new TenancyError(400, `${wording(v)} can’t ${role === 'hear' ? 'listen to visitors' : 'speak replies'}.`);
+					if (v !== 'browser' && !cur.voiceKeys?.[v]?.ok) throw new TenancyError(400, `Add a working ${wording(v)} key first.`);
+				}
+				set[`voice.${role}.${k}`] = v;
+				next.voice[role] = { ...(next.voice[role] || {}), [k]: v };
+			}
+			// A new provider starts with its own default voice, not the last one's
+			if (body[role]?.provider !== undefined && body[role].provider !== cur.voice?.[role]?.provider) {
+				set[`voice.${role}.model`] = body[role].model ?? '';
+				next.voice[role].model = body[role].model ?? '';
+				if (role === 'speak') {
+					set['voice.speak.voice'] = body.speak.voice ?? '';
+					set['voice.speak.voiceName'] = body.speak.voiceName ?? '';
+					next.voice.speak.voice = body.speak.voice ?? '';
+				}
+			}
+		}
+		if (body.dailyMinutes !== undefined) set['voice.dailyMinutes'] = body.dailyMinutes;
+		if (body.on !== undefined) {
+			next.voice.on = body.on;
+			if (body.on && !ready(next)) throw new TenancyError(400, 'Voice can’t be turned on yet: pick a provider for hearing and for speaking, each with a working key (or the free browser voice).', 'voice_not_ready');
+			set['voice.on'] = body.on;
+		}
+		// Changing a provider away so it's not ready any more switches voice off rather than leaving a dead mic
+		else if (cur.voice?.on && !ready(next)) set['voice.on'] = false;
+		await ChatbotSettings.updateOne({}, { $set: set });
+		forgetVoices(String(req.project._id));
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: cur._id, name: 'Chatbot', text: body.on === undefined ? 'changed the voice agent’s settings' : body.on ? 'turned the voice agent on' : 'turned the voice agent off' });
+		return { voice: await voiceSaved(req) };
+	})
+);
+
+router.post(
+	'/voice/keys/:provider',
+	handle(async (req: any) => {
+		unlocked(req);
+		const provider = req.params.provider;
+		if (!isProvider(provider)) throw new TenancyError(404, 'That isn’t a speech service Mint knows.');
+		const body = check(VOICE_KEY, req.body);
+		const cur = await needSettings();
+		const region = provider === 'azure' ? String(body.region || '').trim().toLowerCase() : '';
+		if (provider === 'azure' && !region) throw new TenancyError(400, 'Azure needs the region of the Speech resource, like eastus.');
+		const problem = await testKey(provider, { key: body.key, region });
+		if (problem) throw new TenancyError(400, problem, 'voice_key_refused');
+		const set: any = { updatedBy: req.user?._id, [`voiceKeys.${provider}`]: { key: seal(body.key), last4: last4(body.key), region, ok: true, checkedAt: new Date(), error: '' } };
+		// The first working key picks itself for what it can do, and the voice agent goes live
+		const after: any = { voice: JSON.parse(JSON.stringify(cur.voice || { on: false, hear: {}, speak: {} })), voiceKeys: { ...(cur.voiceKeys || {}), [provider]: { key: 'x', ok: true } } };
+		let picked = false;
+		for (const role of ['hear', 'speak'] as const) {
+			if (ADAPTERS[provider][role === 'hear' ? 'hears' : 'speaks'] && !after.voice[role]?.provider) {
+				set[`voice.${role}.provider`] = provider;
+				after.voice[role] = { ...(after.voice[role] || {}), provider };
+				picked = true;
+			}
+		}
+		if (picked && ready({ ...after, voice: { ...after.voice, on: true } })) set['voice.on'] = true;
+		await ChatbotSettings.updateOne({}, { $set: set });
+		forgetVoices(String(req.project._id));
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: cur._id, name: 'Chatbot', text: `added ${wording(provider)} key to the voice agent` });
+		return { voice: await voiceSaved(req) };
+	})
+);
+
+router.delete(
+	'/voice/keys/:provider',
+	handle(async (req: any) => {
+		unlocked(req);
+		const provider = req.params.provider;
+		if (!isProvider(provider)) throw new TenancyError(404, 'That isn’t a speech service Mint knows.');
+		const cur = await needSettings();
+		if (!cur.voiceKeys?.[provider]) return { voice: await voiceSaved(req) };
+		const set: any = { updatedBy: req.user?._id };
+		const after: any = JSON.parse(JSON.stringify({ voice: cur.voice || {}, voiceKeys: cur.voiceKeys || {} }));
+		delete after.voiceKeys[provider];
+		for (const role of ['hear', 'speak'] as const)
+			if (cur.voice?.[role]?.provider === provider) {
+				set[`voice.${role}.provider`] = '';
+				set[`voice.${role}.model`] = '';
+				if (role === 'speak') Object.assign(set, { 'voice.speak.voice': '', 'voice.speak.voiceName': '' });
+				after.voice[role] = { provider: '' };
+			}
+		if (cur.voice?.on && !ready(after)) set['voice.on'] = false;
+		await ChatbotSettings.updateOne({}, { $set: set, $unset: { [`voiceKeys.${provider}`]: '' } });
+		forgetVoices(String(req.project._id));
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: cur._id, name: 'Chatbot', text: `removed the ${wording(provider)} key from the voice agent` });
+		return { voice: await voiceSaved(req) };
+	})
+);
+
+router.get(
+	'/voice/voices/:provider',
+	handle(async (req: any) => {
+		unlocked(req);
+		const provider = req.params.provider;
+		if (!isProvider(provider) || !ADAPTERS[provider].speaks) throw new TenancyError(404, 'That service has no voices to pick from.');
+		const s = await needSettings();
+		const cred = keyOf(s, provider);
+		if (!cred) throw new TenancyError(400, `Add a working ${wording(provider)} key first.`);
+		const language = typeof req.query.language === 'string' ? req.query.language.slice(0, 12) : '';
+		try {
+			return { doc: await voicesOf(provider, cred, language, String(req.project._id)) };
+		} catch (e: any) {
+			if (e instanceof VoiceError) throw new TenancyError(e.status === 429 ? 429 : 502, e.message);
+			throw e;
+		}
+	})
+);
+
 
 router.put(
 	'/meta',

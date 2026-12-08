@@ -97,6 +97,30 @@ const schema = new Schema<any>(
 		metaLastEventAt: { type: Date },
 		metaLastError: { type: String, default: '' },
 		metaLastErrorAt: { type: Date },
+		/*
+		 * The voice agent (docs/voice): visitors talk to the bot with the project's own speech keys. `on` is the owner's
+		 * switch; it only takes effect while both roles have a provider that is `browser` or has a key that passed its test
+		 * (voice/index.ts `ready`). Providers are '' (none), 'browser' (free) or one of VOICE_PROVIDERS.
+		 */
+		voice: {
+			on: { type: Boolean, default: false },
+			hear: {
+				provider: { type: String, trim: true, maxlength: 20, default: '' },
+				model: { type: String, trim: true, maxlength: 80, default: '' },
+				/** 'auto' or a code like en, bn, hi, ar. */
+				language: { type: String, trim: true, maxlength: 12, default: 'auto' },
+			},
+			speak: {
+				provider: { type: String, trim: true, maxlength: 20, default: '' },
+				model: { type: String, trim: true, maxlength: 80, default: '' },
+				voice: { type: String, trim: true, maxlength: 120, default: '' },
+				voiceName: { type: String, trim: true, maxlength: 120, default: '' },
+			},
+			/** Minutes a day across all visitors (heard + spoken) — a brake on the owner's speech bill. */
+			dailyMinutes: { type: Number, min: 1, max: 1440, default: 60 },
+		},
+		/** Per provider: { key (sealed), last4, region?, ok, checkedAt, error }. Never read back to the panel. */
+		voiceKeys: { type: Schema.Types.Mixed, select: false },
 		updatedBy: { type: Schema.Types.ObjectId, ref: 'TenantUser' },
 	},
 	{ timestamps: true }
