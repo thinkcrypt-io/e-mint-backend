@@ -144,3 +144,13 @@ All under `~/Desktop/proj/e-mint` (the folder itself is not a git repo).
 
 
 Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-management --apply`), then AC-07. Small follow-up: add `use_accounting` → accounting.tcrypt.site to the other three apps' login pages.
+
+- 2026-12-09 AC-12 (part): **Chart of Accounts** page in DiziCashier's layout — mint-accounting
+  `src/app/chart-of-accounts/page.tsx` (d55f242, pushed = deployed). `/accounts` → `/chart-of-accounts`
+  (`accountingPagePath`). Type tabs Asset / Liability / Income / Expense; per group a table (header bar in the theme's
+  `accent.solid`) Name / Current Balance (currency from accounting-settings) / Action (statement link → `/soon`; edit
+  only for accounts without `systemKey`); Mobile Bank adds Cash Out Balance; **+ Add New <group>** →
+  `/accounts/create?fill_type=…&fill_group=…`. Settings button → accounting-settings. Checked in the browser pane on a
+  fresh scratch (Mongo 27994, backend 5014): seeded chart shows by group, add a cash account → lands back with it listed.
+  The user's direction: every accounting screen keeps Mint's look but takes DiziCashier's table/form layout.
+  Left in AC-12: Account Statement, Payment Methods.
