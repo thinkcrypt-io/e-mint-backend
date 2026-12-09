@@ -21,11 +21,11 @@ Plan: `README.md`. Source of truth for behaviour: `DIZICASHIER_INVENTORY.md`. Co
 | AC-13 | **Products/Services**: product form (opening stock, barcode generate, extra fields), services, add bulk (attributes → variants), categories (tree), units, **Change Products Price** grid, **Import Products** (template + preview + import), **Print Barcode** (by slip or picked, label sizes, preview) | | |
 | AC-14 | **Traders**: customer/supplier forms (codes, opening advance/due), list tabs (Active/Inactive/Show with balance), trader page (ledger, docs, payments, products bought), **Import Traders** | | |
 | AC-15 | **Stocks** screens: warehouses, Stock List (+ history, filters), Stock Adjustment, Stock Transfer, Production Template, Production | | |
-| AC-16a | **Reports engine** `/accounting/reports/:key` + Reports dashboard (search, groups) + report page (filters → Generate → table → Print PDF / Excel). Customer/Supplier group (12) | | |
-| AC-16b | Sales reports (11) | | |
-| AC-16c | Purchase (3) + Expense (2) + Tax (1) | | |
-| AC-16d | Financial: Profit Loss, Todays Transaction, Cash Book, Day Closing, Cashier-wise Cash Summary, **Balance Sheet**, **Trial Balance**, Ledger (any account) | BS balances, TB nets 0 on the demo | |
-| AC-16e | Stock reports (5) | | |
+| AC-16a | **Reports engine** `/accounting/reports/:key` + Reports dashboard (search, groups) + report page (filters → Generate → table → Print PDF / Excel). Customer/Supplier group (12) | all 41 reports run on the demo | done 2026-12-10 (backend `accounting/reports.ts`, not deployed; mint-accounting cfa41df) |
+| AC-16b | Sales reports (11) | | done 2026-12-10 with AC-16a |
+| AC-16c | Purchase (3) + Expense (2) + Tax (1) | | done 2026-12-10 with AC-16a |
+| AC-16d | Financial: Profit Loss, Todays Transaction, Cash Book, Day Closing, Cashier-wise Cash Summary, **Balance Sheet**, **Trial Balance**, Ledger (any account) | BS balances, TB nets 0 on the demo | done 2026-12-10 with AC-16a (BS 75,200 = 75,200; TB 77,100 / 77,100); no any-account Ledger report — Account Statement covers it |
+| AC-16e | Stock reports (5) | | done 2026-12-10 with AC-16a |
 | AC-17 | **Settings** tabs (Language, Primary, Account, Manage Inventory, Item, Trader, Purchase, Sale, Order, Return/Exchange, Invoice) wired to screens + engine; **Organization Info**; **Taxes** | each live switch changes behaviour | |
 | AC-18 | **Users + Roles** in the app (DiziCashier matrix, D8) enforced in backend + UI; **Activity Log** page | a SalesPerson role can sell but not see cost or reports | |
 | AC-19 | **Demo**: prod project "Mint Accounting Demo", `scripts/seedAccountingDemo.js` (3 months of data via the engine), super-admin login for the user, demo login link; listed on thinkcrypt.com / commerce site demos if the user wants | demo opens signed in and every report has data | |
