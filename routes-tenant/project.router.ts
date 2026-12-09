@@ -46,6 +46,7 @@ import commerceRouter from './commerce.router.js';
 import chatbotRouter from './chatbot.router.js';
 import { booksSetupRouter } from '../library/functions/accounting/install.js';
 import { accountingDashboardRouter } from '../library/functions/accounting/dashboard.js';
+import { accountStatementRouter } from '../library/functions/accounting/statement.js';
 import CommerceSettings from '../library/models/tenancy/commerceSettings.model.js';
 import { commerceGuard } from '../library/functions/commerce/locks.js';
 import mailAccountsRouter from './mailAccounts.router.js';
@@ -272,6 +273,8 @@ router.use('/chatbot', notPanel, chatbotRouter);
 router.use('/accounting/books', booksSetupRouter());
 // Its dashboard: DiziCashier's cards and charts, and each login's choice of them (docs/accounting AC-06).
 router.use('/accounting/dashboard', accountingDashboardRouter());
+// One account's journal lines with the running balance (docs/accounting AC-12).
+router.use('/accounting/statement', accountStatementRouter());
 // Its email accounts — SMTP, test, default (docs/messaging M-14).
 router.use('/mail-accounts', mailAccountsRouter);
 // Its store logins for the commerce panel (docs/commerce-panel CP-01).
