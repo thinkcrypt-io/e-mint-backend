@@ -177,6 +177,7 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   10th the previous balance carries 52,000; Owners Equity runs 52,000 → 60,000. Live page errors until the backend
   is deployed (the endpoint is new).
 - 2026-12-09 AC-12: **Payment Methods** — mint-accounting 39d791b (app only, no backend change). `/payment-methods`
+- 2026-12-10 AC-12: **Forms** — mint-accounting 3a9a772 (app only). `src/components/library/accounting/formSpecs.ts` lays out each route's form like DiziCashier (order, labels, side-by-side pairs, sections; hidden engine fields keep their values via `hideInForm`, read by FormMain). Applied in `getConfig`'s transformResponse when IS_ACCOUNTING_PANEL, so side panels, create and edit pages all match. A route with no spec is unchanged. Not done: Kind still shows on customer/supplier/product forms (preset); line-item tables (expense/income/voucher rows) keep Mint's own input.
   now opens `src/app/payment-method-list` (panel.ts accountingPagePath + PROJECT_PAGES): DiziCashier's two tables —
   payment methods (Name, Payment Type, Account, Charge, edit; Add on top; Total Items) over the Mobile Bank accounts
   (`accounts` with group mobile_bank: Name, Current Balance, Cash Out Balance, statement + edit; Add opens the account
