@@ -176,3 +176,8 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   Accounts' statement icon passes `?account=`). Checked locally: City Bank opening 52,000 = chart balance; from the
   10th the previous balance carries 52,000; Owners Equity runs 52,000 → 60,000. Live page errors until the backend
   is deployed (the endpoint is new).
+- 2026-12-09 AC-12: **Payment Methods** — mint-accounting 39d791b (app only, no backend change). `/payment-methods`
+  now opens `src/app/payment-method-list` (panel.ts accountingPagePath + PROJECT_PAGES): DiziCashier's two tables —
+  payment methods (Name, Payment Type, Account, Charge, edit; Add on top; Total Items) over the Mobile Bank accounts
+  (`accounts` with group mobile_bank: Name, Current Balance, Cash Out Balance, statement + edit; Add opens the account
+  form with fill_type=asset&fill_group=mobile_bank). Checked locally. AC-12 left: header totals, forms, bulk buttons.
