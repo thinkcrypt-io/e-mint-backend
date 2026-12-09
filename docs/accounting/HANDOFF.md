@@ -154,3 +154,14 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   fresh scratch (Mongo 27994, backend 5014): seeded chart shows by group, add a cash account → lands back with it listed.
   The user's direction: every accounting screen keeps Mint's look but takes DiziCashier's table/form layout.
   Left in AC-12: Account Statement, Payment Methods.
+- 2026-12-09 AC-12: **every list page in DiziCashier's layout** — mint-accounting 004e275 (frontend only).
+  `src/components/library/accounting/listSpecs.ts` holds, per sidebar address (customers, sales,
+  payments/supplier…), DiziCashier's title, add label, column order + names, quick buttons (All/Paid/
+  Unpaid/Partial Paid, Active/Inactive/Show with Balance, Open/Close/Cancel, items in stock) and filter
+  boxes (`ListBar.tsx`: search, record pickers → `field=<id>`, date range → `date_btwn`, price range →
+  `_gte/_lte`), and the "Total <noun>: N" footer. Shared models keep to their rows by `fixed`
+  (customers/suppliers kind, services kind, payments direction). ServerPage applies it when
+  IS_ACCOUNTING_PANEL; table headers are the accent bar (Title/CustomTable). A user's saved column
+  choice still wins over the spec's columns. Not done: Sales/Stock header totals (Total Sale/Due,
+  Total Stock Value), Bulk Action/Settings buttons, Product Tax column (not in the table schema),
+  forms (Mint's two-column forms kept as they are).
