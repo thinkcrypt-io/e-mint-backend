@@ -165,3 +165,14 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   choice still wins over the spec's columns. Not done: Sales/Stock header totals (Total Sale/Due,
   Total Stock Value), Bulk Action/Settings buttons, Product Tax column (not in the table schema),
   forms (Mint's two-column forms kept as they are).
+- 2026-12-09 AC-12: **Account Statement** — backend cac9e887 (NOT deployed) + mint-accounting 5d1b138.
+  Backend `library/functions/accounting/statement.ts`: `GET /p/:project/accounting/statement?account&from&to&tz`
+  → previous balance (journal before `from`), lines in the range (date, voucherNo, reference = source label · trader ·
+  note, in, out, running balance), totals, closing; In/Out from the account's side (asset/expense: debit in), so it
+  ends on the Chart of Accounts balance; 5,000-line cap (`more`). App page `src/app/account-statement` served at
+  `/accounts/statement` (panel.ts accountingPagePath; no longer /soon): Date Range (All dates / this month / last
+  month / Custom Date with two date inputs), searchable Account picker, accent header table, Previous Balance row,
+  Total row, voucher numbers link to their document. Account + dates live in the query string (the Chart of
+  Accounts' statement icon passes `?account=`). Checked locally: City Bank opening 52,000 = chart balance; from the
+  10th the previous balance carries 52,000; Owners Equity runs 52,000 → 60,000. Live page errors until the backend
+  is deployed (the endpoint is new).
