@@ -84,7 +84,7 @@ All under `~/Desktop/proj/e-mint` (the folder itself is not a git repo).
   the books from `fixtures/accounting-books.json` in a fresh accounting project and runs every document: all passed
   (trial balance 0 after each step, inventory account = stock list value). Backend not deployed.
   Known limits: the negative account balance switch (settings.account.allowNegativeBalance) isn't enforced yet; no Mongo transaction (compensating undo); stock writes are read-modify-write (no concurrency guard);
-  back-dated documents don't re-cost later sales; MCP `create_records` skips the engine; a sale return with
+  back-dated documents don't re-cost later sales; MCP `create_records` skips the engine (2026-12-10: now posts through `booksFor` one record at a time in website.tools.ts `createRecords` — typechecked, not run, not deployed; records seeded before that stay unposted — `node scripts/repostBooks.js <slug> [--apply]` posts them, written not run); a sale return with
   `reduce_due` doesn't change the sale slip's due; settings switches left unset count as allowed (negative stock);
   the demo project `thinkcrypt-expense-management` is type `app`, so its books don't post until it is made
   `accounting` (after deploy).

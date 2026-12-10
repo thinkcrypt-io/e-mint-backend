@@ -24,6 +24,7 @@ import { refIds, refNaming } from './records.helpers.js';
 import { fillDoc } from '../../functions/linkedFill.function.js';
 import { commerceWriter } from '../../functions/commerce/locks.js';
 import { fireCommerce } from '../../functions/commerce/hooks.js';
+import { booksFor } from '../../functions/accounting/engine.js';
 import recordHistory, { diffFields } from '../../functions/recordHistory.function.js';
 import { FLAT, TRACKERS, forgetSite, loadSite, patchFromFlat, publicConfig, publicSettings, saveSite } from '../../functions/siteConfig.function.js';
 import type { Caller, ToolDef } from './mcp.router.js';
@@ -684,8 +685,32 @@ export const createRecords = async (req: any, args: any, caller: Caller, { event
 	}
 	if (problems.length) return refuse(`Nothing saved:\n- ${problems.slice(0, 50).join('\n- ')}${problems.length > 50 ? `\n- …and ${problems.length - 50} more` : ''}`);
 	try {
-		await saveAll(docs);
-	} catch (e) {
+		// An accounting project's posting documents go through the books one at a time, in the order sent (a sale
+		// reads the stock the purchase before it posted), as a save from a page does.
+		const booksReq = Object.create(req, { project: { value: caller.project } });
+		if (docs.length && (await booksFor(booksReq, docs[0].Model, 'create', null, docs[0].doc.toObject()))) {
+			const done: { Model: mongoose.Model<any>; doc: any }[] = [];
+			for (let i = 0; i < docs.length; i++) {
+				const d = docs[i];
+				try {
+					const plan = await booksFor(booksReq, d.Model, d.isNew ? 'create' : 'update', d.before || null, d.doc.toObject());
+					if (plan?.error) throw Object.assign(new Error(`records[${i}]: ${plan.error.message}`), { books: true });
+					await d.doc.save();
+					if (plan?.apply) await plan.apply(d.doc);
+					if (d.isNew) done.push({ Model: d.Model, doc: d.doc });
+				} catch (e: any) {
+					for (const c of done.reverse()) {
+						// Take the earlier posts back with the records.
+						const gone = await booksFor(booksReq, c.Model, 'delete', c.doc.toObject(), null).catch(() => null);
+						await c.Model.deleteOne({ _id: c.doc._id }).catch(() => undefined);
+						await gone?.apply?.(c.doc).catch(() => undefined);
+					}
+					throw e;
+				}
+			}
+		} else await saveAll(docs);
+	} catch (e: any) {
+		if (e?.books) return refuse(`Nothing saved — ${e.message}`);
 		return saveFailure(e);
 	}
 	// What a save from a page sets off: History, the store's upkeep (a product's variants follow its options), webhooks, automations.
