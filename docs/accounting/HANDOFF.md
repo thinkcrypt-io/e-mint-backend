@@ -213,6 +213,22 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   Checked locally: S-00005 (Karim Store, Rose Plant, discount 10, cash 200; list shows net/due matching the page) and
   P-00003 (Quick Supplier + Test Fern ×3 with 5% VAT, discount 5, cash 100 → 310 / 210 due).
   Not done:
-  - Edit still opens the generic form.
+  - ~~Edit still opens the generic form.~~ Done below.
   - No Save & Print, no quick product create, no barcode scan / frequent products.
   - Invoice print, purchase order/return and quotation stay with AC-07/08/09.
+- 2026-12-10 **Edit a sale / purchase in the worksheet**, mint-accounting e32c533 + d481b55 + 6a3ca05. `sales/edit/<id>` →
+  app/sale-edit/[id], `purchases/edit/<id>` → app/purchase-edit/[id] (panel.ts; `hasOwnEditPage()` sends the row menu's
+  Edit and the record page's Edit there). Worksheet takes `id`: it loads the record once (lines, payments into the
+  Cash/Bank/Mobile rows, discount, shipping, …) and saves with a PUT (the engine undoes and re-posts). The worksheet
+  always fetches the full trader, so contact/address/balance show and `contactNo` is saved. Checked: S-00005 22 → 2.
+- 2026-12-10 **Reports workspace**, mint-accounting 6a3ca05. /reports: category cards (icon, "N reports"); a category
+  lists its reports at the left and a report opens its filters, Generate / Print / Excel and the paper at the right
+  (`?group=&report=` plus the run params in the address). The generator is `accounting/ReportRunner.tsx`, shared with
+  /reports/<key>. Checked: Sales → Sales Register for December draws S-00001…S-00005.
+- 2026-12-10 **Print Barcode = DiziCashier's**, mint-accounting eda6e7c, from DiziCashier's code and its generated PDFs:
+  rows are each a product search; no barcode → "Items has no barcode."; an exact name/barcode match picks itself
+  (scanner) and moves to a new row; Go loads every barcoded purchase line with its quantity; both options start ticked;
+  printer names as DiziCashier's. Labels: company, name, bars, code, "Price: ৳ x" + " (incl. VAT)" / " +(VAT)" when
+  taxed (selling price as stored); 41×10 / 81×12 put bars left, words right; label printers one label per page of
+  that size; A4 = 5 columns of 38.1 mm, 3 mm / 9.8 mm margins, filled down each column (label 23.9 mm with company and
+  price, 20 mm with one). Printing is the browser's (Preview → Print), not a PDF. Not done: Serial type (no serials).
