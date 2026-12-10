@@ -247,3 +247,13 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   Checked: S-00005 in the panel, and all three layouts printed with headless Chrome (wrapping names, address, units, tax).
   Not done: DiziCashier's Office Copy (/UI/OfficeInvoice) and Export to Doc/Excel; the invoice settings beyond layout
   (logo/signature/paid seal switches) aren't read yet; not checked on a real thermal printer.
+- 2026-12-10 **Product edit page + Generate Barcode**, mint-accounting 7225ae7 (app only). A product's or service's
+  Edit opens `products/edit/<id>` → /t/products/edit/<id> (panel.ts; `hasOwnEditPage`) instead of the drawer, in the
+  add page's DiziCashier layout (EditRecordPage runs `specForm` with the record's kind). An empty Barcode has
+  DiziCashier's "Generate Barcode" beside it (`accounting/BarcodeField.tsx`, `generate: { barcode }` in formSpecs):
+  like its `api/item/GenerateBarcodeForItem`, the store's next free six-digit number (000001, 000002…) after the
+  highest numeric code, skipping any code a product has (all products read fresh on click). A code another product
+  has shows "Barcode already exists" (DiziCashier's words). Checked: Rose Plant → 000001 saved, new product → 000002,
+  typing 000001 warns, Rose Plant's own page doesn't. Not done: nothing stops saving a duplicate typed by hand or two
+  people generating at the same moment — a unique (sparse) index on `products.barcode` in the blueprint would, after
+  a backend deploy + upgradeBooks (fails if a store already has duplicates).
