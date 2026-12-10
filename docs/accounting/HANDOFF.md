@@ -195,3 +195,24 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   labels in an iframe preview → Print; no barcode → SKU, neither → not printed). Shared helpers
   `accounting/productTools.ts`. Checked locally: price 350→360→350 saved, CSV import of 2 products (stock 10, 157.5
   with 5% tax), 3 A4 labels previewed. Not checked: slip load, label-roll sizes on a real printer.
+- 2026-12-10 AC-07/AC-09 **Make Sale / Make Purchase worksheets**, mint-accounting 57be778 (app only, no backend
+  change). `sales/new` → app/sale-new and `purchases/new` → app/purchase-new (panel.ts `ACCOUNTING_PAGES` +
+  PROJECT_PAGES), both from `accounting/Worksheet.tsx` (mode sale|purchase), in DiziCashier's layout:
+  - **Top:** Date, Warehouse (defaults to isDefault), Customer/Supplier search, and "New Customer/Supplier" (shared-dialog
+    Quick Customer: Name, Code, Contact Person/No, Email, BIN, Address, Shipping Address; it posts `traders` and picks
+    the new trader). Contact, Address and Balance are shown. Sale has Deliver Later + Delivery Date; purchase has
+    Supplier Invoice No + update buying price.
+  - **Product table:** an accent header and rows Product/Quantity (unit)/Price[/Selling Price]/Sub Total/bin. Picking a
+    product fills qty 1, its selling or buying price and its tax rate, and a blank row is appended.
+  - **Totals:** Grand Total, Tax (from the product's tax category), Discount (sale: amount or %), Round-Up and Shipping
+    (sale), Net Receivable/Payable and Due.
+  - **Payments:** Cash/Bank/Mobile rows. A sale picks payment-methods by type, with cash starting at Petty Cash; a
+    purchase picks accounts by group. There is also "+ Add Payment".
+  - **Save / Save & New / Cancel:** posts the record and the books do the rest.
+
+  Checked locally: S-00005 (Karim Store, Rose Plant, discount 10, cash 200; list shows net/due matching the page) and
+  P-00003 (Quick Supplier + Test Fern ×3 with 5% VAT, discount 5, cash 100 → 310 / 210 due).
+  Not done:
+  - Edit still opens the generic form.
+  - No Save & Print, no quick product create, no barcode scan / frequent products.
+  - Invoice print, purchase order/return and quotation stay with AC-07/08/09.
