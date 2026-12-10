@@ -58,7 +58,9 @@ const createDocument = (model: mongoose.Model<any>) => {
 			// A value the model refuses is the request's fault, not the server's.
 			const invalid = e instanceof mongoose.Error.ValidationError || e instanceof mongoose.Error.CastError;
 			// …and so is a model's own refusal that says so (a single type's second record, docs/cms D2).
-			const status = typeof e?.status === 'number' && e.status >= 400 && e.status < 500 ? e.status : invalid ? 400 : 500;
+			// A value another record already has under a unique field (a product's barcode) is the request's fault as well.
+			const dup = e?.code === 11000;
+			const status = typeof e?.status === 'number' && e.status >= 400 && e.status < 500 ? e.status : dup ? 409 : invalid ? 400 : 500;
 			return res.status(status).json({ message });
 		}
 	};

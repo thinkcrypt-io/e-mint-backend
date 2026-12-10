@@ -564,6 +564,7 @@ export const BOOKS_PLAN: any = {
 					"kind": "text",
 					"searchable": true,
 					"index": true,
+					"unique": true,
 					"showInTable": true
 				},
 				{

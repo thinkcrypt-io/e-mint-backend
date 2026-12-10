@@ -33,6 +33,9 @@ export const ownRecordsOf = (Model: mongoose.Model<any> | null | undefined): Rec
 type IndexSpec = { name: string; key: Record<string, 1 | -1>; unique?: boolean; partialFilterExpression?: Record<string, any> };
 
 const present = (field: string) => ({ [field]: { $exists: true } });
+/** Text a unique field holds: a blank ('') is "not set" too, so two records left blank don't collide. */
+const TEXT_KINDS = ['text', 'email', 'url'];
+const filled = (field: string) => ({ [field]: { $gt: '' } });
 
 /** Indexes every project collection has: the default sort, codes, owners and access lists. */
 const SHARED: IndexSpec[] = [
@@ -60,7 +63,10 @@ export const modelIndexSpecs = (def: { name: string; fields: FieldLike[] }): Ind
 			name: `${prefixOf(def.name)}${path}`,
 			key: { [MODEL_KEY]: 1, [path]: 1 },
 			...(f.unique && { unique: true }),
-			partialFilterExpression: { [MODEL_KEY]: def.name, ...(f.unique && !f.required && present(path)) },
+			partialFilterExpression: {
+				[MODEL_KEY]: def.name,
+				...(f.unique && !f.required && (TEXT_KINDS.includes(f.kind || '') ? filled(path) : present(path))),
+			},
 		});
 	};
 	for (const f of def.fields || []) {

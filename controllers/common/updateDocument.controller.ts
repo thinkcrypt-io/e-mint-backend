@@ -7,6 +7,7 @@ import { secretPaths } from '../../library/functions/secretFields.function.js';
 import { lockedChanges, lockedMessage } from '../../library/functions/fieldLocks.function.js';
 import { hasLinkedRules, linkedFailure, linkedFor } from '../../library/functions/linkedRelationships.function.js';
 import { booksFailure, booksFor } from '../../library/functions/accounting/engine.js';
+import { duplicateMessage } from '../../lib/functions/getErrorMessage.js';
 
 type EndwareType = {
 	model: mongoose.Model<any>;
@@ -114,6 +115,9 @@ const updateDocument = ({ model, allowEdits, settings }: EndwareType) => {
 			console.error(e.message);
 			// A value the model refuses (outside its allowed values, the wrong type) is the request's fault.
 			const invalid = e instanceof mongoose.Error.ValidationError || e instanceof mongoose.Error.CastError;
+			// A value another record already has under a unique field (a product's barcode): 409 in words.
+			const dup = duplicateMessage(e);
+			if (dup) return res.status(409).json({ message: dup });
 			return res.status(invalid ? 400 : 500).json({ message: e.message });
 		}
 	};

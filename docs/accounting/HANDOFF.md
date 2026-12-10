@@ -257,3 +257,13 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   typing 000001 warns, Rose Plant's own page doesn't. Not done: nothing stops saving a duplicate typed by hand or two
   people generating at the same moment — a unique (sparse) index on `products.barcode` in the blueprint would, after
   a backend deploy + upgradeBooks (fails if a store already has duplicates).
+- 2026-12-10 **Unique barcodes (backend, NOT deployed).** A product's barcode is unique within its store: blueprint
+  `products.barcode` has `unique: true`; the index (`m_Product_barcode`, per model) only counts products with a
+  barcode — a unique text/email/url field's partial filter is now `$gt: ''` (blank or missing never collide; every
+  project's unique text fields pick this up when their indexes next sync). A save that hits it answers 409 with the
+  field in words ("Barcode already exists", `duplicateMessage` in lib/functions/getErrorMessage.ts) on create and
+  update. Existing books: `node scripts/uniqueBarcodes.js [--only <slug>] [--apply]` (after `npm run build`) clears
+  saved blank barcodes, marks the field unique and rebuilds the index; a store whose products already share a code is
+  listed with them and left alone. Checked on a local copy (Demo Traders): duplicate create/update → 409, two blank
+  products fine, free code saves. **To do on prod:** deploy backend to Heroku, then run uniqueBarcodes.js (dry run
+  first) against prod.
