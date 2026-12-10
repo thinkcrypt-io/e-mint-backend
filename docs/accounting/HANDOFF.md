@@ -214,8 +214,8 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   P-00003 (Quick Supplier + Test Fern ×3 with 5% VAT, discount 5, cash 100 → 310 / 210 due).
   Not done:
   - ~~Edit still opens the generic form.~~ Done below.
-  - No Save & Print, no quick product create, no barcode scan / frequent products.
-  - Invoice print, purchase order/return and quotation stay with AC-07/08/09.
+  - ~~No Save & Print~~ (done below), no quick product create, no barcode scan / frequent products.
+  - ~~Invoice print~~ (done below); purchase order/return and quotation stay with AC-07/08/09.
 - 2026-12-10 **Edit a sale / purchase in the worksheet**, mint-accounting e32c533 + d481b55 + 6a3ca05. `sales/edit/<id>` →
   app/sale-edit/[id], `purchases/edit/<id>` → app/purchase-edit/[id] (panel.ts; `hasOwnEditPage()` sends the row menu's
   Edit and the record page's Edit there). Worksheet takes `id`: it loads the record once (lines, payments into the
@@ -232,3 +232,18 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   taxed (selling price as stored); 41×10 / 81×12 put bars left, words right; label printers one label per page of
   that size; A4 = 5 columns of 38.1 mm, 3 mm / 9.8 mm margins, filled down each column (label 23.9 mm with company and
   price, 20 mm with one). Printing is the browser's (Preview → Print), not a PDF. Not done: Serial type (no serials).
+- 2026-12-10 **Sale invoice print = DiziCashier's**, mint-accounting fd9477d (app only), from DiziCashier's
+  `/UI/Invoice` (its A4 PDF decoded and its thermal page). `sales/print/<id>` → app/sale-print/[id] (panel.ts
+  `invoicePrintPath`), built by `accounting/invoicePrint.ts` into an iframe that prints itself once drawn (Print reprints).
+  - **Layout** = the books' Invoice layout setting (`accounting-settings.invoice.layout`, default A4).
+  - **A4:** company (bold 16) and "Invoice" (bold 20) right, logo slot left; Invoice To + name, address, contact;
+    Invoice / Date dd/MM/yyyy / Payment Method; grey-ruled table SL · Item · Quantity (+unit) · Price (Tk) · Tax (Tk) ·
+    Total Amount (Tk); Total Amount In Words (crore/lakh, "…  Taka"); Sub Total / Discount [/ Round-Up / Shipping] /
+    Total / Paid / Due with rules above Total and Due; Note; and "This is a computer generated copy…", Prepared By,
+    Print Date and Page x/y in the page margin (CSS margin boxes).
+  - **80 mm:** DiziCashier's 288 px Roboto Mono ticket word for word; **58 mm** the same, narrower.
+  - **Opened from:** Print on each sales row (new tab, as DiziCashier) and Save & Print on Make Sale.
+
+  Checked: S-00005 in the panel, and all three layouts printed with headless Chrome (wrapping names, address, units, tax).
+  Not done: DiziCashier's Office Copy (/UI/OfficeInvoice) and Export to Doc/Excel; the invoice settings beyond layout
+  (logo/signature/paid seal switches) aren't read yet; not checked on a real thermal printer.
