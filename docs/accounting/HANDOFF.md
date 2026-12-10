@@ -183,3 +183,15 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   (`accounts` with group mobile_bank: Name, Current Balance, Cash Out Balance, statement + edit; Add opens the account
   form with fill_type=asset&fill_group=mobile_bank). Checked locally. AC-12 left: header totals, forms, bulk buttons.
 - 2026-12-10 AC-16 **Reports** — backend `library/functions/accounting/reports.ts` (`GET /accounting/reports` = the list with each report's filters; `GET /accounting/reports/:key?from&to|on|month&tz&<filter>` = one run; mounted in routes-tenant/project.router.ts; NOT deployed) + mint-accounting cfa41df. All 41 ACCOUNTING_REPORTS keys have a definition: one shape (`columns` with kind/group, `rows` with `_style` heading|sub|subtotal|total and `_link`, `totals`, `notes`, plus currency + company). Money comes from the journal (trader lines only on Receivable/Payable), quantities from stock-moves, documents for registers. Balance Sheet treats group `equity` as Equity and adds Profit/Loss to date. App: /reports → app/accounting-reports (search + group cards), /reports/<key> → app/accounting-reports/[key] (filters → Generate / Print / Excel (CSV) / Cancel; filters live in the address with run=1; result is a white paper with literal colours, Print prints only it). Not done: Cashier-wise Cash Summary has no cashier (entries don't record who made them) so it groups by account and kind; Stock Batch is per warehouse (no batches); Aged reports count from the slip date and ignore on-account payments; no PDF download (Print → Save as PDF).
+- 2026-12-10 AC-13 **Product tools** — mint-accounting 373a1df (app only, no backend change). DiziCashier's three
+  product pages, no longer `/soon` (panel.ts `ACCOUNTING_PAGES` + PROJECT_PAGES): `/products/prices` →
+  app/product-prices (Product Name search, Barcode, Category; sortable In Stock / Selling Price + Tax inputs kept
+  across pages; Review → shared dialog "Items" Was/Amount → Save PUTs each product, tax taken back out when prices
+  exclude it). `/products/import` → app/product-import (Download Template = xlsx via write-excel-file; reads .xlsx
+  (read-excel-file) or .csv, Mint's or DiziCashier's headers; editable preview with + Tax columns; Save checks rows,
+  finds/creates categories, units, `VAT x%` taxes, then POSTs one product at a time so opening stock posts; failed
+  rows stay with their error). `/products/barcode` → app/product-barcodes (Purchase Slip No → items by code, or
+  Search Product rows + quantity; printers A4 / 38×25 … 81×12 mm; company name / price checkboxes; JsBarcode CODE128
+  labels in an iframe preview → Print; no barcode → SKU, neither → not printed). Shared helpers
+  `accounting/productTools.ts`. Checked locally: price 350→360→350 saved, CSV import of 2 products (stock 10, 157.5
+  with 5% tax), 3 A4 labels previewed. Not checked: slip load, label-roll sizes on a real printer.
