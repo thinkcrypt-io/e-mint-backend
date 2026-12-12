@@ -267,3 +267,14 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   listed with them and left alone. Checked on a local copy (Demo Traders): duplicate create/update → 409, two blank
   products fine, free code saves. **To do on prod:** deploy backend to Heroku, then run uniqueBarcodes.js (dry run
   first) against prod.
+- 2026-12-12 AC-08 **Quotations**. Backend 56df47cc (v3, **not deployed**): `POST /p/:project/accounting/quotations/:id/pdf`
+  `{price, tz}` (accounting/quotationPdf.ts, pdfkit, view-quotations) — DiziCashier's "Price Quotation" layout with the
+  Organization Info logo/address/phone/email/BIN only when set, Prepared For box, SL/Item/Quantity+unit/Price/Tax/Total,
+  totals + amount in words, client acceptance signature; without prices = SL/Item/Quantity only. Quotation lines got
+  `taxRate` (blueprint); existing projects get it from `node scripts/upgradeBooks.js` (`--apply`), which now adds
+  missing sectionlist line fields. App mint-accounting 0d5c5c3: `quotations/new` → app/quotation-new and
+  `quotations/edit/<id>` → app/quotation-edit/[id], Worksheet mode `quotation` (no warehouse/payments, Valid Until,
+  Add Frequent Products/Services dialog, Save / Save & Print / Save & Print Without Price → backend PDF). Quotations
+  row menu: Edit, Print Quotation, Create Sale (`/sales/new?quotation=<id>` prefills customer, lines, tax, discount,
+  note; on save the quotation becomes `converted` with `sale`). Checked locally end to end (PDF 200 + render, save,
+  Create Sale → S-00001, Q-00001 converted, Edit loads). PDF and Create Sale's marking need the backend deploy.
