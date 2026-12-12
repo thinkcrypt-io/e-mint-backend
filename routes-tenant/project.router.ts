@@ -47,6 +47,7 @@ import chatbotRouter from './chatbot.router.js';
 import { booksSetupRouter } from '../library/functions/accounting/install.js';
 import { accountingDashboardRouter } from '../library/functions/accounting/dashboard.js';
 import { accountStatementRouter } from '../library/functions/accounting/statement.js';
+import { quotationPdfRouter } from '../library/functions/accounting/quotationPdf.js';
 import { accountingReportsRouter } from '../library/functions/accounting/reports.js';
 import CommerceSettings from '../library/models/tenancy/commerceSettings.model.js';
 import { commerceGuard } from '../library/functions/commerce/locks.js';
@@ -276,6 +277,8 @@ router.use('/accounting/books', booksSetupRouter());
 router.use('/accounting/dashboard', accountingDashboardRouter());
 // One account's journal lines with the running balance (docs/accounting AC-12).
 router.use('/accounting/statement', accountStatementRouter());
+// A quotation as a PDF, with or without prices (docs/accounting AC-08).
+router.use('/accounting/quotations', quotationPdfRouter());
 // Its reports: DiziCashier's report dashboard and each report's filters → Generate → table (docs/accounting AC-16).
 router.use('/accounting/reports', accountingReportsRouter());
 // Its email accounts — SMTP, test, default (docs/messaging M-14).

@@ -1397,6 +1397,11 @@ export const BOOKS_PLAN: any = {
 							"kind": "text"
 						},
 						{
+							"key": "taxRate",
+							"label": "Tax %",
+							"kind": "number"
+						},
+						{
 							"key": "total",
 							"label": "Sub total",
 							"kind": "formula",

@@ -37,6 +37,50 @@ const dryable = Model =>
 				create: async () => ({ _id: new mongoose.Types.ObjectId() }),
 			};
 
+/**
+ * Line fields the blueprint gained after a project's books were built (a quotation line's Tax %, AC-08): each is added
+ * to the section in the project's own model, shaped like the same field in another of its models (a sale line's Tax %),
+ * so it compiles the way the builder made it. A field no model has yet is reported, not guessed.
+ */
+const addLineFields = async defs => {
+	const added = [];
+	const full = await ModelDefinition.find({ _id: { $in: defs.map(d => d._id) } }).lean();
+	const shapeOf = (key, kind) => {
+		for (const d of full) for (const f of d.fields || []) for (const sub of f.fields || []) if (sub?.key === key && (sub.kind || sub.type) && (!kind || sub.kind === kind)) return sub;
+		return null;
+	};
+	for (const step of BOOKS_PLAN.steps) {
+		const def = full.find(d => d.route === step.route);
+		if (!def) continue;
+		let changed = false;
+		const fields = (def.fields || []).map(f => {
+			const plan = (step.fields || []).find(x => x.key === f.key && x.kind === 'sectionlist');
+			if (!plan || !Array.isArray(f.fields)) return f;
+			const have = new Set(f.fields.map(x => x?.key));
+			const extra = [];
+			for (const want of plan.fields || []) {
+				if (have.has(want.key)) continue;
+				const shape = shapeOf(want.key, want.kind);
+				if (!shape) {
+					added.push(`${step.route}.${f.key}.${want.key} (no shape — skipped)`);
+					continue;
+				}
+				extra.push({ ...shape, label: want.label || shape.label });
+				added.push(`${step.route}.${f.key}.${want.key}`);
+			}
+			if (!extra.length) return f;
+			changed = true;
+			// Before the line's formula total, as the blueprint orders them.
+			const at = f.fields.findIndex(x => x?.key === 'total');
+			const next = [...f.fields];
+			next.splice(at < 0 ? next.length : at, 0, ...extra);
+			return { ...f, fields: next };
+		});
+		if (changed && apply) await ModelDefinition.updateOne({ _id: def._id }, { $set: { fields } });
+	}
+	return added;
+};
+
 const upgrade = async p => {
 	const scope = { organization: p.organization, project: p._id };
 	return runInScope(scope, async () => {
@@ -45,15 +89,17 @@ const upgrade = async p => {
 		if (missing.length) return { missing };
 		const defs = await ModelDefinition.find({ route: { $in: BOOKS_PLAN.steps.map(s => s.route) } }, { route: 1, system: 1 }).lean();
 		const unmarked = defs.filter(d => d.system !== 'accounting').map(d => d.route);
+		const fieldsAdded = await addLineFields(defs);
 		if (apply) await markBooks(defs.map(d => ({ route: d.route, id: d._id })));
+		if (apply && fieldsAdded.length) await syncDynamicModels({ force: true });
 		const seeded = await seedBooks(route => dryable(compiledByRoute(route)), { name: p.name });
-		return { unmarked, seeded };
+		return { unmarked, seeded, fieldsAdded };
 	});
 };
 
 const report = (p, r) => {
 	if (r.missing) return console.log(`${p.name}: can't — missing ${r.missing.join(', ')}`), false;
-	const parts = [r.unmarked.length && `marks ${r.unmarked.length} model(s)`, r.seeded.length && `adds ${r.seeded.join(', ')}`].filter(Boolean);
+	const parts = [r.unmarked.length && `marks ${r.unmarked.length} model(s)`, r.fieldsAdded?.length && `adds field(s) ${r.fieldsAdded.join(', ')}`, r.seeded.length && `adds ${r.seeded.join(', ')}`].filter(Boolean);
 	console.log(`${p.name}: ${parts.length ? parts.join('; ') : 'up to date'}`);
 	return parts.length > 0;
 };
