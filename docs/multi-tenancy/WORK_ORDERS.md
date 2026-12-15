@@ -16,8 +16,8 @@ drops bot UAs. Crawlers that never run JS: the mint-edge Worker **1.0.3** posts 
 `GET /tenant/api/p/:id/analytics/bots` + `/bots/hits`; `/summary` returns `bots`. Smoke `bots.mjs` (31 checks).
 **Deployed 2026-12-15**; `markBots.js --apply` run on prod the same day (492 old cloud-network events, 444 visitors
 marked; last 30 days: 2,518 page views → 290 bots, 2,228 people). Installed Workers show "update available" (1.0.3).
-Gaps: mint-sites (site-builder sites) doesn't pass the UA so its server crawls aren't logged; mint-commerce / mint-seo /
-mint-panel copies have no Bots tab yet.
+Gaps: mint-sites (site-builder sites) doesn't pass the UA so its server crawls aren't logged; mint-seo has the Bots tab too
+(2026-12-15); mint-commerce / mint-panel copies don't yet.
 
 **2026-12-09 — WhatsApp on the Social bot (docs/social-connect/WHATSAPP.md WA-01…07).** mint-tenant AI → Social bot now
 has two tabs: **Facebook & Instagram** and **WhatsApp** (`?tab=whatsapp`). WhatsApp connects through Mint's own app with

@@ -2126,3 +2126,8 @@ Decisions D14–D17 (README).
 - `node scripts/markBots.js --apply` on prod: 492 events from cloud networks marked (same as the dry run), 444
   visitors. Last 30 days now: 2,518 page views = 290 bots + 2,228 people. A second dry run finds nothing left.
 
+## 2026-12-15 — WO-61 Bots tab in mint-seo
+- mint-seo: the same `Bots.tsx` (Cloudflare hint names the Connection page), `?tab=bots`, Overview bots line,
+  tenantApi `getAnalyticsBots` / `getAnalyticsBotHits`, GuideLink anchors. Checked in headless Chrome as an SEO login
+  against a private backend (:5079).
+
