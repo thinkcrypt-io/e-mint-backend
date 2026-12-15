@@ -18,7 +18,7 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
 | HD-01 | `mint-hades` = mint-tenant copy: the Hades theme (always on), Hades-only pages + fixed sidebar, Hades branding and sign-in look, one-step register (`product: 'hades'`) → `/setup`, the 7-step setup wizard on the existing chatbot API, Vercel project + `hades.mintapp.dev` | mint-hades | M | done 2026-12-16 (e3918ce, ea7c319) |
-| HD-02 | Register with `product: 'hades'`: org + project `type: 'app'`, `edition: 'hades'`, `chatbotEnabled`, kit chat models, Hades ChatbotSettings defaults, trial wallet. `hades` in `PROJECT_EDITIONS` and `RESERVED_SPACES`. `GET /tenant/api/hades/me` (the account's Hades projects + setup state). The tenant app sends Hades projects to the panel. Smoke `hades-register.mjs` | backend + mint-tenant | M | todo |
+| HD-02 | Register with `product: 'hades'`: org + project `type: 'app'`, `edition: 'hades'`, `chatbotEnabled`, Hades ChatbotSettings defaults (trial wallet waits for HD-23). `hades` in `PROJECT_EDITIONS` and `RESERVED_SPACES`. `GET /tenant/api/hades/me`. The tenant app sends Hades projects to the panel. Smoke `hades-register.mjs` | backend + mint-tenant | M | done 2026-12-16 (backend 5c75666b, not deployed) |
 | HD-03 | Panel account: pick the Hades project from `hades/me`, verify-email banner + code, reset password page, sign out everywhere, `/account` (profile, password, 2FA, sessions) | mint-hades | S | todo |
 
 ### Phase 1: the setup wizard (the heart of it)
@@ -87,7 +87,28 @@ user's pick. HD-24 and HD-25 wait for answers to questions 1 and 3.
 - Register: one step (name, email, password, business, country), sends `product: 'hades'`; if the server refuses `product` (HD-02 not deployed) it signs up without it. Then `/setup` (`sessionStorage panel:next`, read once by `NotLoggedIn`).
 - `/setup` (`src/app/setup`): with no project, step 1 creates it (`type: 'app'`, `edition: 'hades'`, retried without `edition` if refused) and opens `/<project>/setup?step=2`. Steps 2–7 save through `PUT chatbot` (name/greeting/instructions, websites, collectLeads, provider/key/model, live), Try it is the chatbot's DemoChat, and each step has a "How this works" link to hades.tcrypt.site/docs. Done steps: from the settings, else localStorage `hades-setup:<project id>` (moves to the server in HD-04). A locked project (no `chatbotEnabled`) shows a banner and can't save — that's every new project until HD-02 is deployed.
 
-### HD-02: register a Hades
+### HD-02: register a Hades (done 2026-12-16)
+
+As built (backend 5c75666b; mint-hades a8bd310; mint-tenant: see Status in HANDOFF.md):
+
+- `library/functions/hades.function.ts`: `HADES_PROJECT`, `hadesUrl()` (`HADES_FRONTEND_URL`, default
+  https://hades.mintapp.dev), a projectHooks.created hook writing the first ChatbotSettings for `edition: 'hades'`
+  (`name: 'Hades'`, `provider: 'runpod'` — the built-in AI, so nothing is pasted first — `live: false`), `hadesProjects()`
+  for `hades/me`, `hadesWelcomeMail()`.
+- `createProject`: `edition: 'hades'` → `chatbotEnabled: true`; a Hades named like its organization gets the
+  organization's slug as its address (not `<org>-<org>`).
+- Register: `product: 'hades'` → the project named for the business, `TenantUser.product = 'hades'`, the Hades welcome
+  (link to `<hades>/<publicSlug>/setup`) instead of MINT's, and `{ token, project }`. If the project can't be made the
+  sign-up still succeeds (logged) and the panel's step 1 makes it.
+- New project: `edition` `hades` for `type: 'app'` only, `seo` for `type: 'website'` only (400 otherwise).
+- `GET /tenant/api/hades/me` → `{ user, projects: [{ _id, name, publicSlug, organization, live, createdAt }] }`.
+  Setup state joins it in HD-04.
+- The chat models are not built at sign-up: the first `PUT chatbot` (setup step 2) builds them, as for every project.
+- Panel logins (`panelAuth`, `app`) are unchanged: mint-hades signs in owner accounts, not panel logins.
+- mint-hades: a sign-up with `project` in the answer goes straight to `/<publicSlug>/setup?step=2`.
+- mint-tenant: a Hades project shows as "Hades" and opens `<hades>/<publicSlug>/chatbot` in a new tab.
+
+The original spec:
 
 - `routes-tenant/auth/auth.router.ts` register: optional `product: Joi.valid('hades')`. When it's `hades`: after `createOrganization`, `createProject(req, org, { name: <organization>, type: 'app' }, { edition: 'hades', chatbotEnabled: true })`. Then install the kit chat models (as the first chatbot save does), write ChatbotSettings `{ name: 'Hades', provider: 'hades', live: false, hades: { setup: { step: 1, done: {} } } }` and the trial wallet (once HD-23 exists; until then, nothing).
 - Skip the tenant onboarding questions and the Mint welcome email, and send a Hades welcome instead ("Your Hades is ready to set up", link to `/setup`).

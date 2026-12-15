@@ -15,10 +15,16 @@ Keep this current after every change (Handoff + Status).
 
 - **HD-01 done** (mint-hades e3918ce, ea7c319): live at hades.mintapp.dev. Sign-in, register, forgot password,
   `/setup` wizard, Hades-only pages and sidebar, Hades theme.
-- **HD-02 next, and blocking**: until the backend accepts `product: 'hades'` and makes the project with
-  `edition: 'hades'` + `chatbotEnabled`, a new account can sign up (the form retries without `product`) and create its
-  project in step 1, but the project is **locked**: steps 2–7 show "Hades isn't switched on" and can't save. A super
-  admin can unlock a project by hand (chatbotEnabled) meanwhile. Backend deploy to Heroku is manual (the user).
+- **HD-02 done, not deployed** (backend 5c75666b on `mint` v3; mint-hades a8bd310): sign-up with `product: 'hades'`
+  makes the Hades project with the chatbot on and goes straight to setup step 2; `GET /tenant/api/hades/me`; New
+  project accepts `edition: 'hades'`; mint-tenant shows Hades projects as "Hades" and opens them in this panel. Smoke
+  `scripts/tenancy-smoke/hades-register.mjs` (19 checks) passes against a scratch server, as do `tenant-auth.mjs` and
+  `chatbot.mjs`. **Until the Heroku deploy (manual, the user)** prod still refuses `product`/`edition: 'hades'`: the
+  panel falls back and new projects stay locked. Projects made during that time can be unlocked by the super admin
+  (chatbotEnabled) — they don't become Hades projects by themselves.
+- Note: `projects.mjs` has 2 failures from before HD-02 (every project gets the Key values model since WO-59, so its
+  model counts and "delete an empty project" are off).
+- Next: HD-04 (setup state on the server: `GET/PUT /p/:id/hades`, `site-read`).
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades
   and point to hades.mintapp.dev for `product: 'hades'` accounts.
 
