@@ -15,7 +15,7 @@ Keep this current after every change (Handoff + Status).
 
 - **HD-01 done** (mint-hades e3918ce, ea7c319): live at hades.mintapp.dev. Sign-in, register, forgot password,
   `/setup` wizard, Hades-only pages and sidebar, Hades theme.
-- **HD-02 done, not deployed** (backend 5c75666b on `mint` v3; mint-hades a8bd310): sign-up with `product: 'hades'`
+- **HD-02 done, not deployed** (backend 5c75666b on `mint` v3; mint-hades a8bd310, a5074b4; mint-tenant 3f54aa6): sign-up with `product: 'hades'`
   makes the Hades project with the chatbot on and goes straight to setup step 2; `GET /tenant/api/hades/me`; New
   project accepts `edition: 'hades'`; mint-tenant shows Hades projects as "Hades" and opens them in this panel. Smoke
   `scripts/tenancy-smoke/hades-register.mjs` (19 checks) passes against a scratch server, as do `tenant-auth.mjs` and

@@ -106,7 +106,7 @@ As built (backend 5c75666b; mint-hades a8bd310; mint-tenant: see Status in HANDO
 - The chat models are not built at sign-up: the first `PUT chatbot` (setup step 2) builds them, as for every project.
 - Panel logins (`panelAuth`, `app`) are unchanged: mint-hades signs in owner accounts, not panel logins.
 - mint-hades: a sign-up with `project` in the answer goes straight to `/<publicSlug>/setup?step=2`.
-- mint-tenant: a Hades project shows as "Hades" and opens `<hades>/<publicSlug>/chatbot` in a new tab.
+- mint-tenant (3f54aa6): a Hades project shows as "Hades" and opens `<hades>/<publicSlug>/chatbot` in a new tab.
 
 The original spec:
 
