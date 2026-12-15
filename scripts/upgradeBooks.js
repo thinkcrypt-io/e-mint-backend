@@ -37,10 +37,28 @@ const dryable = Model =>
 				create: async () => ({ _id: new mongoose.Types.ObjectId() }),
 			};
 
+/** A blueprint field as a model definition stores it (the plan's shape is the stored one, help text as `helper`). */
+const stored = f => {
+	const out = { key: f.key, label: f.label, kind: f.kind };
+	for (const k of ['required', 'default', 'options', 'ref', 'formula', 'helper', 'min', 'max']) if (f[k] !== undefined) out[k] = f[k];
+	if (f.help && !out.helper) out.helper = f.help;
+	if (Array.isArray(f.fields)) out.fields = f.fields.map(stored);
+	return out;
+};
+
+/** Inserts `want` into `list` after the field the blueprint puts before it (else before a line's total, else last). */
+const insertLike = (list, plan, want, shape) => {
+	const order = plan.map(x => x.key);
+	const before = order.slice(0, order.indexOf(want.key)).reverse().find(k => list.some(x => x?.key === k));
+	const at = before ? list.findIndex(x => x?.key === before) + 1 : list.findIndex(x => x?.key === 'total');
+	list.splice(at < 0 ? list.length : at, 0, shape);
+};
+
 /**
- * Line fields the blueprint gained after a project's books were built (a quotation line's Tax %, AC-08): each is added
- * to the section in the project's own model, shaped like the same field in another of its models (a sale line's Tax %),
- * so it compiles the way the builder made it. A field no model has yet is reported, not guessed.
+ * Fields the blueprint gained or changed after a project's books were built (a quotation line's Tax %, AC-08; HK parity
+ * HP-01: per-line warehouse, cheque no., return/exchange tax and discount, the purchase discount type, the exchange
+ * switches): a missing field is added where the blueprint has it — a line field shaped like the same field in another of
+ * the project's models when there is one — and a formula the blueprint changed is rewritten. Nothing is removed.
  */
 const addLineFields = async defs => {
 	const added = [];
@@ -53,30 +71,34 @@ const addLineFields = async defs => {
 		const def = full.find(d => d.route === step.route);
 		if (!def) continue;
 		let changed = false;
+		const plan = step.fields || [];
 		const fields = (def.fields || []).map(f => {
-			const plan = (step.fields || []).find(x => x.key === f.key && x.kind === 'sectionlist');
-			if (!plan || !Array.isArray(f.fields)) return f;
-			const have = new Set(f.fields.map(x => x?.key));
-			const extra = [];
-			for (const want of plan.fields || []) {
-				if (have.has(want.key)) continue;
-				const shape = shapeOf(want.key, want.kind);
-				if (!shape) {
-					added.push(`${step.route}.${f.key}.${want.key} (no shape — skipped)`);
-					continue;
-				}
-				extra.push({ ...shape, label: want.label || shape.label });
-				added.push(`${step.route}.${f.key}.${want.key}`);
+			const want = plan.find(x => x.key === f.key && x.kind === f.kind);
+			if (!want) return f;
+			if (want.kind === 'formula' && want.formula && want.formula !== f.formula) {
+				changed = true;
+				added.push(`${step.route}.${f.key} formula`);
+				f = { ...f, formula: want.formula };
 			}
-			if (!extra.length) return f;
-			changed = true;
-			// Before the line's formula total, as the blueprint orders them.
-			const at = f.fields.findIndex(x => x?.key === 'total');
+			if (!['sectionlist', 'section'].includes(want.kind) || !Array.isArray(f.fields)) return f;
 			const next = [...f.fields];
-			next.splice(at < 0 ? next.length : at, 0, ...extra);
+			for (const sub of want.fields || []) {
+				if (next.some(x => x?.key === sub.key)) continue;
+				const shape = shapeOf(sub.key, sub.kind);
+				insertLike(next, want.fields, sub, shape ? { ...shape, label: sub.label || shape.label } : stored(sub));
+				added.push(`${step.route}.${f.key}.${sub.key}`);
+			}
+			if (next.length === f.fields.length) return f;
+			changed = true;
 			return { ...f, fields: next };
 		});
-		if (changed && apply) await ModelDefinition.updateOne({ _id: def._id }, { $set: { fields } });
+		for (const want of plan) {
+			if (fields.some(f => f?.key === want.key)) continue;
+			insertLike(fields, plan, want, stored(want));
+			added.push(`${step.route}.${want.key}`);
+			changed = true;
+		}
+		if (changed && apply) await ModelDefinition.updateOne({ _id: def._id }, { $set: { fields }, $inc: { version: 1 } });
 	}
 	return added;
 };

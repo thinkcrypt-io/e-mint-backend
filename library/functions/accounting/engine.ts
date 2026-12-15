@@ -70,19 +70,25 @@ const productsIn = (kind: Kind, doc: any) => {
 /** Settings switches the engine obeys. Unset means allowed (the seeded settings leave them unset). */
 const settingsOf = async (books: Books) => {
 	const s: any = books.has('accounting-settings') ? await books.M('accounting-settings').findOne({}).lean() : null;
-	return { allowNegativeStock: s?.inventory?.allowNegativeStock !== false };
+	return {
+		allowNegativeStock: s?.inventory?.allowNegativeStock !== false,
+		// Settings › Return / Exchange (HK parity C5): both on unless switched off.
+		exchangeTax: s?.returns?.exchangeTax !== false,
+		exchangeKeepDiscount: s?.returns?.exchangeKeepDiscount !== false,
+	};
 };
 
 /** The lookups a posting reads, with stock levels as they stood before this document (its own moves taken out). */
 const contextFor = async (books: Books, kind: Kind, doc: any, sourceId: string): Promise<Ctx> => {
 	const [accounts, methods, warehouses, settings]: any[] = await Promise.all([
 		books.M('accounts').find({ systemKey: { $nin: [null, ''] } }, { systemKey: 1 }).lean(),
-		books.M('payment-methods').find({}, { depositTo: 1 }).lean(),
+		books.M('payment-methods').find({}, { depositTo: 1, charge: 1 }).lean(),
 		books.M('warehouses').find({}, { isDefault: 1 }).sort({ isDefault: -1, createdAt: 1 }).lean(),
 		settingsOf(books),
 	]);
 	const bySystem = new Map<string, string>(accounts.map((a: any) => [a.systemKey, String(a._id)]));
 	const byMethod = new Map<string, string>(methods.filter((m: any) => m.depositTo).map((m: any) => [String(m._id), sid(m.depositTo)]));
+	const chargeOf = new Map<string, number>(methods.map((m: any) => [String(m._id), Number(m.charge) || 0]));
 	const ids = productsIn(kind, doc);
 	const [products, stocks, own]: any[] = await Promise.all([
 		ids.length ? books.M('products').find({ _id: { $in: ids.map(oid) } }, { kind: 1, name: 1, buyingPrice: 1 }).lean() : [],
@@ -108,11 +114,14 @@ const contextFor = async (books: Books, kind: Kind, doc: any, sourceId: string):
 			return a;
 		},
 		methodAccount: (id: any) => byMethod.get(sid(id)),
+		methodCharge: (id: any) => chargeOf.get(sid(id)) || 0,
 		product: (id: any) => productMap.get(sid(id)),
 		level: (p, w) => levels.get(`${p}@${w}`) || { inHand: 0, avgCost: 0 },
 		saleCost: (_sale, product) => saleCosts?.get(product),
 		defaultWarehouse: warehouses[0] ? String(warehouses[0]._id) : '',
 		allowNegativeStock: settings.allowNegativeStock,
+		exchangeTax: settings.exchangeTax,
+		exchangeKeepDiscount: settings.exchangeKeepDiscount,
 	};
 };
 
@@ -267,6 +276,28 @@ export type BooksPlan = { error?: { message: string; code: string }; apply?: (sa
  * project; `{ error }` when the books refuse it (answer 400, save nothing); else `{ apply }`, called with the saved
  * record (a delete: the deleted one). `apply` throws if writing fails, having put the books back.
  */
+/**
+ * The seeded chart (seed.ts CHART: Petty Cash, Accounts Receivable, Sales, Cost of Goods Sold…) is pre-built and fixed,
+ * as DiziCashier and HK have it (HK_PARITY C16): the engine posts to these by `systemKey`, so one can be renamed but
+ * never deleted, retyped, regrouped or unmarked, and no other account can claim a system key.
+ */
+const FIXED_ON_BUILT_IN = ['systemKey', 'type', 'group'];
+export const builtInAccountRules = (action: 'create' | 'update' | 'delete', before: any, after: any) => {
+	const name = before?.name || 'This account';
+	if (action === 'create') {
+		if (String(after?.systemKey || '').trim()) throw new BooksError('Built-in accounts come with the books; add your own account without a system key', 'account_built_in');
+		return;
+	}
+	if (!String(before?.systemKey || '').trim()) {
+		if (action === 'update' && String(after?.systemKey || '').trim()) throw new BooksError('Only the built-in accounts have a system key', 'account_built_in');
+		return;
+	}
+	if (action === 'delete') throw new BooksError(`${name} is a built-in account and can't be deleted`, 'account_built_in');
+	for (const k of FIXED_ON_BUILT_IN)
+		if (String(after?.[k] ?? '') !== String(before?.[k] ?? '')) throw new BooksError(`${name} is a built-in account: only its name can change`, 'account_built_in');
+	if (after?.isActive === false && before?.isActive !== false) throw new BooksError(`${name} is a built-in account and can't be turned off`, 'account_built_in');
+};
+
 export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'create' | 'update' | 'delete', before: any, after: any): Promise<BooksPlan | null> => {
 	if (!isAccountingProject(req?.project)) return null;
 	const route = routeOfModel(Model);
@@ -276,6 +307,7 @@ export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'cr
 	if (!books) return null;
 	const sourceId = sid((after || before)?._id);
 	try {
+		if (route === 'accounts') builtInAccountRules(action, before, after);
 		if (action === 'delete') await checkDelete(books, kind, before);
 		else postingFor(kind, after, await contextFor(books, kind, after, sourceId));
 	} catch (e: any) {

@@ -278,3 +278,18 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   row menu: Edit, Print Quotation, Create Sale (`/sales/new?quotation=<id>` prefills customer, lines, tax, discount,
   note; on save the quotation becomes `converted` with `sale`). Checked locally end to end (PDF 200 + render, save,
   Create Sale → S-00001, Q-00001 converted, Edit loads). PDF and Create Sale's marking need the backend deploy.
+- 2026-12-15 **HK parity plan + HP-01 posting calculations** (backend v3, **NOT deployed**; mint-accounting Worksheet
+  sends `discountType` on purchases). The user asked for Mint Accounting to work out every figure like the HK panel
+  (`~/Desktop/proj/e-mint/hk`) and have all its pages; online-shop pages left out (P1), variants in (P2). Plan +
+  HP-01…15: `HK_PARITY.md`. HP-01: `posting.ts` — percent discounts (`discountOf`), purchase discount spread into
+  stock cost, line warehouses, cheque rows → Cheque Clearing/Payable, payment-method fee → new system account
+  `card_charge` (Card/Mobile Banking Charge; 31 seeded accounts now), cash-out transfer charge → card_charge, return
+  tax/discount/restocking fee, purchase-return VAT, exchange tax/discount per settings `returns.exchangeTax` /
+  `returns.exchangeKeepDiscount`. Blueprint BOOKS_VERSION 2 (new fields listed in HK_PARITY.md); `upgradeBooks.js`
+  now adds missing top-level and nested fields and rewrites changed formulas. **Built-in accounts are locked**
+  (`engine.ts builtInAccountRules`, user's ask): rename only — no delete, retype, regroup, deactivate, and no new
+  account with a systemKey (400 `account_built_in`). Also fixed: the duplicate-check middleware (`ifExists`, both
+  copies, + `ifExistOnUpdate`) matched `{barcode: undefined}` against every product without one, so a second product
+  with no barcode was refused since e8cd3ffa — blanks are skipped now. Checks: jest 57/57, smokes
+  `accounting-engine.mjs` + new `accounting-hk-parity.mjs` all pass on a local backend. **To do on prod:** deploy
+  backend, then `node scripts/upgradeBooks.js` (dry run) → `--apply`; `uniqueBarcodes.js` as before.

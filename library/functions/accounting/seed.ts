@@ -32,6 +32,8 @@ export const CHART: Row[] = [
 	['sales', 'Sales', 'income', 'sales'],
 	['daily_maintenance', 'Daily Maintenance', 'expense', 'expense'],
 	['miscellaneous', 'Miscellaneous', 'expense', 'expense'],
+	// A card / mobile banking method's charge and a mobile bank's cash-out fee (HK parity C7, C10).
+	['card_charge', 'Card/Mobile Banking Charge', 'expense', 'expense'],
 	['office_rent', 'Showroom / Office Rent', 'expense', 'expense'],
 	['staff_salary', 'Staff Salary', 'expense', 'expense'],
 	['utility_bills', 'Utility Bills', 'expense', 'expense'],

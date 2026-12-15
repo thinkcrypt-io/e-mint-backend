@@ -6,7 +6,10 @@ const ifExists = ({ model, fields }: any) => {
 		try {
 			if (!fields) return next();
 
-			const fieldArray = fields.split(' ');
+			const blank = (v: any) => v === undefined || v === null || v === '';
+			// A field left blank is "not set" and can't clash (a Mongo match on undefined finds every record without one).
+			const fieldArray = fields.split(' ').filter((field: any) => field && !blank(req.body[field]));
+			if (!fieldArray.length) return next();
 			const conditions = fieldArray.map((field: any) => ({
 				[field]: req.body[field],
 			}));

@@ -81,7 +81,8 @@ export type SystemKey =
 	| 'opening_customer_balance'
 	| 'opening_supplier_balance'
 	| 'owners_equity'
-	| 'miscellaneous';
+	| 'miscellaneous'
+	| 'card_charge';
 
 export type Line = { account: string; debit: number; credit: number; trader?: string; warehouse?: string; costCentre?: string; note?: string };
 export type Move = { product: string; warehouse: string; quantity: number; unitCost: number };
@@ -91,8 +92,14 @@ export type ProductInfo = { kind?: string; name?: string; buyingPrice?: number }
 export type Ctx = {
 	/** The chart's account for a system key (throws if the books don't have it). */
 	acct: (key: SystemKey) => string;
-	/** A payment method's deposit account. */
+	/** A payment method's deposit account (undefined for anything else, such as a plain account). */
 	methodAccount: (id: any) => string | undefined;
+	/** A payment method's charge, in percent of what is paid through it (0 for a plain account). */
+	methodCharge?: (id: any) => number;
+	/** Settings › Return / Exchange: tax on both sides of an exchange (default on). */
+	exchangeTax?: boolean;
+	/** Settings › Return / Exchange: a returned item is credited net of its share of the sale's discount (default on). */
+	exchangeKeepDiscount?: boolean;
 	product: (id: any) => ProductInfo | undefined;
 	/** Stock of a product at a warehouse before this document (its own earlier moves already taken out). */
 	level: (product: string, warehouse: string) => Level;
@@ -200,6 +207,23 @@ class Builder {
 	}
 }
 
+/**
+ * A sale's / purchase's discount in money (HK parity C1). The worksheets keep `discount` as typed: an amount, or a
+ * percent of the subtotal when `discountType` is 'percent'. Everything that books a discount goes through this.
+ */
+export const discountOf = (doc: any, itemsKey = 'items'): number => {
+	const d = num(doc?.discount);
+	if (doc?.discountType !== 'percent') return r2(d);
+	const sub = num(doc?.subtotal) || rows(doc?.[itemsKey]).reduce((s, it) => s + num(it.total), 0);
+	return r2((sub * d) / 100);
+};
+
+/** The share of a document-level discount each line keeps: (lines − discount) / lines. */
+const keepFactor = (items: any[], discount: number) => {
+	const sub = items.reduce((s, it) => s + num(it.total), 0);
+	return sub > 0 ? Math.max(0, sub - discount) / sub : 1;
+};
+
 const statusOf = (net: number, paid: number) => {
 	const due = r2(net - paid);
 	return due <= 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
@@ -214,6 +238,12 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 	const b = new Builder(ctx);
 	const A = (k: SystemKey) => ctx.acct(k);
 	const wh = id(doc.warehouse) || ctx.defaultWarehouse;
+	/** A line's own warehouse, else the document's (C11). */
+	const whOf = (it: any) => id(it?.warehouse) || wh;
+	/** Where money paid through a method / account lands: a method's deposit account, a plain account as it is (C9). */
+	const moneyOf = (v: any) => ctx.methodAccount(id(v)) || id(v) || A('petty_cash');
+	/** A payment method's charge on an amount, to Card/Mobile Banking Charge (C7). */
+	const feeOf = (v: any, amount: number) => r2((amount * num(ctx.methodCharge?.(id(v)))) / 100);
 	const patch: Record<string, any> = {};
 	const products: Posting['products'] = [];
 
@@ -230,14 +260,19 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 				const amount = r2(p.amount);
 				if (!amount) continue;
 				paid += amount;
-				b.pair(ctx.methodAccount(id(p.paymentMethod)) || A('petty_cash'), A('accounts_receivable'), amount, {}, { trader: customer });
+				// A cheque waits in Cheque on Clearing until Clearing Cheque deposits it (C8).
+				const cheque = !!String(p.chequeNo || '').trim();
+				const money = cheque ? A('cheque_clearing') : moneyOf(p.paymentMethod || p.account);
+				b.pair(money, A('accounts_receivable'), amount, {}, { trader: customer });
+				const fee = cheque ? 0 : feeOf(p.paymentMethod || p.account, amount);
+				if (fee > 0) b.pair(A('card_charge'), money, fee);
 			}
 			let cost = 0;
 			patch.items = rows(doc.items).map(it => {
 				const product = id(it.product);
 				const q = num(it.quantity);
 				if (!product || !(q > 0) || !b.isStock(product)) return it;
-				const value = b.stockOut(product, wh, q);
+				const value = b.stockOut(product, whOf(it), q);
 				cost += value;
 				return { ...it, unitCost: r4(value / q) };
 			});
@@ -251,14 +286,14 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 			const supplier = need(doc.supplier, 'Choose a supplier');
 			const net = r2(doc.netPayable);
 			const tax = r2(doc.taxAmount);
-			const subtotal = rows(doc.items).reduce((s, it) => s + num(it.total), 0);
-			const factor = subtotal > 0 ? (subtotal - num(doc.discount)) / subtotal : 1;
+			// Goods come in at their price less their share of the discount, a percent discount included (C1, C2).
+			const factor = keepFactor(rows(doc.items), discountOf(doc));
 			let services = 0;
 			for (const it of rows(doc.items)) {
 				const product = id(it.product);
 				const q = num(it.quantity);
 				if (!product || !(q > 0)) continue;
-				if (b.isStock(product)) b.stockIn(product, wh, q, (num(it.total) * factor) / q);
+				if (b.isStock(product)) b.stockIn(product, whOf(it), q, (num(it.total) * factor) / q);
 				else services += num(it.total) * factor;
 				const set: Record<string, number> = {};
 				if (doc.updateBuyingPrice && num(it.price) > 0) set.buyingPrice = num(it.price);
@@ -274,7 +309,9 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 				const amount = r2(p.amount);
 				if (!amount) continue;
 				paid += amount;
-				b.pair(A('accounts_payable'), id(p.account) || A('petty_cash'), amount, { trader: supplier }, {});
+				// A cheque given stays in Cheque Payable until it clears (C8).
+				const money = String(p.chequeNo || '').trim() ? A('cheque_payable') : moneyOf(p.account || p.paymentMethod);
+				b.pair(A('accounts_payable'), money, amount, { trader: supplier }, {});
 			}
 			patch.status = statusOf(net, r2(paid + num(doc.paidLater)));
 			break;
@@ -284,58 +321,84 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 		case 'product_return': {
 			const customer = need(doc.customer, 'Choose a customer');
 			const total = r2(doc.total ?? rows(doc.items).reduce((s, it) => s + num(it.total), 0));
-			b.pair(A('sales'), A('accounts_receivable'), total, {}, { trader: customer });
+			// The VAT in the refund comes back off Tax Collected, the rest off Sales, as the sale booked them (C3).
+			const tax = r2(Math.min(num(doc.taxAmount), total));
+			b.pair(A('sales'), A('accounts_receivable'), r2(total - tax), {}, { trader: customer });
+			b.pair(A('tax_collected'), A('accounts_receivable'), tax, {}, { trader: customer });
 			let cost = 0;
 			for (const it of rows(doc.items)) {
 				const product = id(it.product);
 				const q = num(it.quantity);
 				if (!product || !(q > 0) || !b.isStock(product)) continue;
-				const unit = (kind === 'sale_return' && doc.sale ? ctx.saleCost(id(doc.sale), product) : undefined) ?? b.costNow(product, wh);
-				cost += b.stockIn(product, wh, q, unit);
+				const w = whOf(it);
+				const unit = (num(it.unitCost) > 0 ? num(it.unitCost) : undefined) ?? (kind === 'sale_return' && doc.sale ? ctx.saleCost(id(doc.sale), product) : undefined) ?? b.costNow(product, w);
+				cost += b.stockIn(product, w, q, unit);
 			}
 			b.pair(A('resale_items'), A('cogs'), cost, { warehouse: wh });
-			if (doc.refundType === 'cash_back') b.pair(A('accounts_receivable'), id(doc.refundAccount) || A('petty_cash'), num(doc.refundAmount), { trader: customer }, {});
+			// A restocking fee is kept: the customer owes it against the refund, and it is income (C6).
+			b.pair(A('accounts_receivable'), A('sales'), num(doc.restockingFee), { trader: customer }, {});
+			if (doc.refundType === 'cash_back') b.pair(A('accounts_receivable'), moneyOf(doc.refundAccount), num(doc.refundAmount), { trader: customer }, {});
 			break;
 		}
 
 		case 'exchange': {
 			const customer = need(doc.customer, 'Choose a customer');
-			const back = r2(doc.returnTotal ?? rows(doc.returnItems).reduce((s, it) => s + num(it.total), 0));
-			const out = r2(doc.newTotal ?? rows(doc.newItems).reduce((s, it) => s + num(it.total), 0));
-			b.pair(A('accounts_receivable'), A('sales'), out, { trader: customer }, {});
-			b.pair(A('sales'), A('accounts_receivable'), back, {}, { trader: customer });
+			// Totals rebuilt from their parts under Settings › Return / Exchange (C5): with tax off neither side carries tax,
+			// and with "keep discount" off a returned item comes back at its full price.
+			const lines = (k: string) => r2(rows(doc[k]).reduce((s, it) => s + num(it.total), 0));
+			const hasParts = ['returnDiscount', 'returnTax', 'newDiscount', 'newTax'].some(k => num(doc[k]) !== 0);
+			const taxOn = ctx.exchangeTax !== false;
+			const backTax = taxOn ? r2(num(doc.returnTax)) : 0;
+			const outTax = taxOn ? r2(num(doc.newTax)) : 0;
+			const backDiscount = ctx.exchangeKeepDiscount !== false ? r2(num(doc.returnDiscount)) : 0;
+			const back = hasParts ? r2(lines('returnItems') - backDiscount + backTax) : r2(doc.returnTotal ?? lines('returnItems'));
+			const out = hasParts ? r2(Math.max(0, lines('newItems') + outTax - num(doc.newDiscount))) : r2(doc.newTotal ?? lines('newItems'));
+			if (hasParts) Object.assign(patch, { returnTax: backTax, newTax: outTax, returnDiscount: backDiscount, returnTotal: back, newTotal: out, difference: r2(out - back) });
+			// Each side's tax goes to / comes off Tax Collected; the rest is Sales.
+			b.pair(A('accounts_receivable'), A('sales'), r2(out - Math.min(outTax, out)), { trader: customer }, {});
+			b.pair(A('accounts_receivable'), A('tax_collected'), Math.min(outTax, out), { trader: customer }, {});
+			b.pair(A('sales'), A('accounts_receivable'), r2(back - Math.min(backTax, back)), {}, { trader: customer });
+			b.pair(A('tax_collected'), A('accounts_receivable'), Math.min(backTax, back), {}, { trader: customer });
 			let cost = 0;
 			for (const it of rows(doc.returnItems)) {
 				const product = id(it.product);
-				if (product && num(it.quantity) > 0 && b.isStock(product)) cost -= b.stockIn(product, wh, num(it.quantity), b.costNow(product, wh));
+				if (product && num(it.quantity) > 0 && b.isStock(product)) cost -= b.stockIn(product, whOf(it), num(it.quantity), b.costNow(product, whOf(it)));
 			}
 			for (const it of rows(doc.newItems)) {
 				const product = id(it.product);
-				if (product && num(it.quantity) > 0 && b.isStock(product)) cost += b.stockOut(product, wh, num(it.quantity));
+				if (product && num(it.quantity) > 0 && b.isStock(product)) cost += b.stockOut(product, whOf(it), num(it.quantity));
 			}
 			b.pair(A('cogs'), A('resale_items'), cost, { warehouse: wh });
-			const account = id(doc.account) || A('petty_cash');
-			if (out - back >= 0) b.pair(account, A('accounts_receivable'), num(doc.paidAmount), {}, { trader: customer });
-			else b.pair(A('accounts_receivable'), account, num(doc.paidAmount), { trader: customer }, {});
+			const account = moneyOf(doc.account);
+			// What changes hands never exceeds the difference.
+			const settled = r2(Math.min(num(doc.paidAmount), Math.abs(out - back)));
+			if (hasParts && settled !== r2(num(doc.paidAmount))) patch.paidAmount = settled;
+			if (out - back >= 0) b.pair(account, A('accounts_receivable'), settled, {}, { trader: customer });
+			else b.pair(A('accounts_receivable'), account, settled, { trader: customer }, {});
 			break;
 		}
 
 		case 'purchase_return': {
 			const supplier = need(doc.supplier, 'Choose a supplier');
+			// Goods leave at the price paid net of their discount share; the VAT comes back off Tax Paid (C4).
+			const factor = keepFactor(rows(doc.items), num(doc.discount));
 			let goods = 0;
 			let other = 0;
 			for (const it of rows(doc.items)) {
 				const product = id(it.product);
 				const q = num(it.quantity);
 				if (!product || !(q > 0)) continue;
-				if (b.isStock(product)) goods += b.stockOut(product, wh, q, num(it.price));
-				else other += num(it.total);
+				const price = num(it.price) * factor - (num(it.discountShare) > 0 ? num(it.discountShare) / q : 0);
+				if (b.isStock(product)) goods += b.stockOut(product, whOf(it), q, Math.max(0, price));
+				else other += num(it.total) * factor;
 			}
 			const total = r2(doc.total ?? goods + other);
+			const tax = r2(Math.min(num(doc.taxAmount), total));
 			b.post(A('accounts_payable'), total, { trader: supplier });
 			b.post(A('resale_items'), -r2(goods), { warehouse: wh });
-			b.post(A('purchases'), -(total - r2(goods)));
-			if (doc.refundType === 'cash_back') b.pair(id(doc.refundAccount) || A('petty_cash'), A('accounts_payable'), num(doc.refundAmount), {}, { trader: supplier });
+			b.post(A('tax_paid'), -tax);
+			b.post(A('purchases'), -(total - tax - r2(goods)));
+			if (doc.refundType === 'cash_back') b.pair(moneyOf(doc.refundAccount), A('accounts_payable'), num(doc.refundAmount), {}, { trader: supplier });
 			break;
 		}
 
@@ -345,9 +408,13 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 			if (!(amount > 0)) throw new BooksError('Enter an amount', 'books_amount');
 			const received = doc.direction !== 'given';
 			const cheque = !!String(doc.chequeNo || '').trim();
-			const money = cheque ? A(received ? 'cheque_clearing' : 'cheque_payable') : id(doc.account) || ctx.methodAccount(id(doc.paymentMethod)) || A('petty_cash');
-			if (received) b.pair(money, A('accounts_receivable'), amount, {}, { trader });
-			else b.pair(A('accounts_payable'), money, amount, { trader }, {});
+			// The account chosen wins (a method id there lands in its deposit account); else the method's account.
+			const money = cheque ? A(received ? 'cheque_clearing' : 'cheque_payable') : moneyOf(doc.account || doc.paymentMethod);
+			if (received) {
+				b.pair(money, A('accounts_receivable'), amount, {}, { trader });
+				const fee = cheque ? 0 : feeOf(doc.paymentMethod || doc.account, amount);
+				if (fee > 0) b.pair(A('card_charge'), money, fee);
+			} else b.pair(A('accounts_payable'), money, amount, { trader }, {});
 			break;
 		}
 
@@ -384,7 +451,8 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 			if (from === to) throw new BooksError('Choose two different accounts', 'books_same_account');
 			if (!(num(doc.amount) > 0)) throw new BooksError('Enter an amount', 'books_amount');
 			b.pair(to, from, num(doc.amount));
-			b.pair(A('miscellaneous'), from, num(doc.charge));
+			// A cash-out's charge is the mobile bank's fee (Card/Mobile Banking Charge); any other charge is Miscellaneous (C10).
+			if (r2(doc.charge) > 0) b.pair(A(doc.type === 'cash_out' || doc.type === 'cash-out' ? 'card_charge' : 'miscellaneous'), from, num(doc.charge));
 			break;
 		}
 
@@ -456,7 +524,7 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 				const product = id(it.product);
 				const q = num(it.quantity);
 				if (!product || !(q > 0) || !b.isStock(product)) return it;
-				const value = b.stockOut(product, wh, q);
+				const value = b.stockOut(product, whOf(it), q);
 				cost += value;
 				return { ...it, unitCost: r4(value / q) };
 			});
@@ -465,7 +533,7 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 			const unit = units > 0 ? cost / units : 0;
 			patch.finishedItems = rows(doc.finishedItems).map(it => {
 				if (!made.includes(it)) return it;
-				b.stockIn(id(it.product), wh, num(it.quantity), unit);
+				b.stockIn(id(it.product), whOf(it), num(it.quantity), unit);
 				return { ...it, unitCost: r4(unit) };
 			});
 			patch.totalCost = r2(cost);

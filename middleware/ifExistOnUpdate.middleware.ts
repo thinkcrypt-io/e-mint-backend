@@ -4,7 +4,10 @@ import { IfExistType } from '../lib/types/default.types.js';
 const ifExistOnUpdate = ({ model, fields }: IfExistType) => {
 	return async (req: Request, res: Response, next: NextFunction) => {
 		try {
-			const fieldArray = fields.split(' ');
+			const blank = (v: any) => v === undefined || v === null || v === '';
+			// A field left blank is "not set" and can't clash (a Mongo match on undefined finds every record without one).
+			const fieldArray = fields.split(' ').filter((field: any) => field && !blank(req.body[field]));
+			if (!fieldArray.length) return next();
 			const conditions = fieldArray.map(field => ({
 				[field]: req.body[field],
 			}));

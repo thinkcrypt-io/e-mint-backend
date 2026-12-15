@@ -30,4 +30,5 @@ Plan: `README.md`. Source of truth for behaviour: `DIZICASHIER_INVENTORY.md`. Co
 | AC-18 | **Users + Roles** in the app (DiziCashier matrix, D8) enforced in backend + UI; **Activity Log** page | a SalesPerson role can sell but not see cost or reports | |
 | AC-19 | **Demo**: prod project "Mint Accounting Demo", `scripts/seedAccountingDemo.js` (3 months of data via the engine), super-admin login for the user, demo login link; listed on thinkcrypt.com / commerce site demos if the user wants | demo opens signed in and every report has data | |
 | AC-20 | **Docs + website**: mint-docs guide `/accounting` (+ #anchors linked from every screen), mint-webpage changelog/feature entry | | |
+| HP-01…15 | **HK panel parity**: HK's calculations and pages (no online-shop part; variants yes). Plan + WOs in `HK_PARITY.md` | see there | planned 2026-12-15 |
 | Later | Sale/purchase installments, sales representatives, cost centres in reports, batches/expiry, serials, Bangla, SMS, Excel/Doc invoice export, AI over MCP for the books | | |

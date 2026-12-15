@@ -47,8 +47,8 @@ const trial = async label => {
 // ---- the seeded chart, warehouse and Cash method; a bank and a second warehouse of our own
 const chart = await all('accounts');
 const A = Object.fromEntries(chart.filter(x => x.systemKey).map(x => [x.systemKey, x._id]));
-ok('chart seeded: 30 system accounts', Object.keys(A).length === 30, Object.keys(A).join(', '));
-ok('seeded once — no duplicates', chart.length === 30, chart.length);
+ok('chart seeded: 31 system accounts', Object.keys(A).length === 31, Object.keys(A).join(', '));
+ok('seeded once — no duplicates', chart.length === 31, chart.length);
 const W1 = (await all('warehouses')).find(w => w.name === 'Main')?._id;
 ok('Main warehouse seeded', !!W1);
 const cash = (await all('payment-methods')).find(m => m.name === 'Cash');

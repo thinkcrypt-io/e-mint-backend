@@ -5,7 +5,7 @@
  * from it — change the models here, raise BOOKS_VERSION, and teach `scripts/upgradeBooks.js` what changed.
  */
 
-export const BOOKS_VERSION = 1;
+export const BOOKS_VERSION = 2;
 
 /** Fields the engine writes (docs/accounting AC-03): read-only in the plain forms. Every field of the engine's own models. */
 export const ENGINE_FIELDS: Record<string, string[] | '*'> = {
@@ -1110,6 +1110,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -1237,6 +1242,11 @@ export const BOOKS_PLAN: any = {
 							"label": "Amount",
 							"kind": "number",
 							"required": true
+						},
+						{
+							"key": "chequeNo",
+							"label": "Cheque no.",
+							"kind": "text"
 						}
 					]
 				},
@@ -1567,6 +1577,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -1579,6 +1594,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "unitCost",
+							"label": "Unit cost",
+							"kind": "number"
+						},
+						{
 							"key": "total",
 							"label": "Sub total",
 							"kind": "formula",
@@ -1587,11 +1607,26 @@ export const BOOKS_PLAN: any = {
 					]
 				},
 				{
+					"key": "discount",
+					"label": "Discount",
+					"kind": "number"
+				},
+				{
+					"key": "taxAmount",
+					"label": "Tax",
+					"kind": "number"
+				},
+				{
 					"key": "total",
 					"label": "Total",
 					"kind": "formula",
 					"showInTable": true,
-					"formula": "sum(items.total)"
+					"formula": "round(sum(items.total) - discount + taxAmount, 2)"
+				},
+				{
+					"key": "restockingFee",
+					"label": "Restocking fee",
+					"kind": "number"
 				},
 				{
 					"key": "refundType",
@@ -1693,6 +1728,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -1705,6 +1745,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "unitCost",
+							"label": "Unit cost",
+							"kind": "number"
+						},
+						{
 							"key": "total",
 							"label": "Sub total",
 							"kind": "formula",
@@ -1713,11 +1758,26 @@ export const BOOKS_PLAN: any = {
 					]
 				},
 				{
+					"key": "discount",
+					"label": "Discount",
+					"kind": "number"
+				},
+				{
+					"key": "taxAmount",
+					"label": "Tax",
+					"kind": "number"
+				},
+				{
 					"key": "total",
 					"label": "Total",
 					"kind": "formula",
 					"showInTable": true,
-					"formula": "sum(items.total)"
+					"formula": "round(sum(items.total) - discount + taxAmount, 2)"
+				},
+				{
+					"key": "restockingFee",
+					"label": "Restocking fee",
+					"kind": "number"
 				},
 				{
 					"key": "refundType",
@@ -1830,6 +1890,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -1867,6 +1932,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -1887,16 +1957,36 @@ export const BOOKS_PLAN: any = {
 					]
 				},
 				{
+					"key": "returnDiscount",
+					"label": "Returned items discount",
+					"kind": "number"
+				},
+				{
+					"key": "returnTax",
+					"label": "Returned items tax",
+					"kind": "number"
+				},
+				{
+					"key": "newDiscount",
+					"label": "New items discount",
+					"kind": "number"
+				},
+				{
+					"key": "newTax",
+					"label": "New items tax",
+					"kind": "number"
+				},
+				{
 					"key": "returnTotal",
 					"label": "Returned total",
 					"kind": "formula",
-					"formula": "sum(returnItems.total)"
+					"formula": "round(sum(returnItems.total) - returnDiscount + returnTax, 2)"
 				},
 				{
 					"key": "newTotal",
 					"label": "New total",
 					"kind": "formula",
-					"formula": "sum(newItems.total)"
+					"formula": "round(max(0, sum(newItems.total) + newTax - newDiscount), 2)"
 				},
 				{
 					"key": "difference",
@@ -2141,6 +2231,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -2188,6 +2283,22 @@ export const BOOKS_PLAN: any = {
 					"default": 0
 				},
 				{
+					"key": "discountType",
+					"label": "Discount type",
+					"kind": "select",
+					"default": "amount",
+					"options": [
+						{
+							"value": "amount",
+							"label": "Amount"
+						},
+						{
+							"value": "percent",
+							"label": "%"
+						}
+					]
+				},
+				{
 					"key": "discount",
 					"label": "Discount",
 					"kind": "number",
@@ -2198,7 +2309,7 @@ export const BOOKS_PLAN: any = {
 					"label": "Net payable",
 					"kind": "formula",
 					"showInTable": true,
-					"formula": "round(subtotal + taxAmount - discount, 2)"
+					"formula": "round(subtotal + taxAmount - if(discountType = \"percent\", subtotal * discount / 100, discount), 2)"
 				},
 				{
 					"key": "payments",
@@ -2221,6 +2332,11 @@ export const BOOKS_PLAN: any = {
 							"label": "Amount",
 							"kind": "number",
 							"required": true
+						},
+						{
+							"key": "chequeNo",
+							"label": "Cheque no.",
+							"kind": "text"
 						}
 					]
 				},
@@ -2364,6 +2480,11 @@ export const BOOKS_PLAN: any = {
 							"required": true
 						},
 						{
+							"key": "warehouse",
+							"label": "Warehouse id",
+							"kind": "text"
+						},
+						{
 							"key": "quantity",
 							"label": "Quantity",
 							"kind": "number",
@@ -2384,11 +2505,21 @@ export const BOOKS_PLAN: any = {
 					]
 				},
 				{
+					"key": "discount",
+					"label": "Discount",
+					"kind": "number"
+				},
+				{
+					"key": "taxAmount",
+					"label": "Tax",
+					"kind": "number"
+				},
+				{
 					"key": "total",
 					"label": "Total",
 					"kind": "formula",
 					"showInTable": true,
-					"formula": "sum(items.total)"
+					"formula": "round(sum(items.total) - discount + taxAmount, 2)"
 				},
 				{
 					"key": "refundType",
@@ -4258,6 +4389,20 @@ export const BOOKS_PLAN: any = {
 							"key": "times",
 							"label": "Up to (times)",
 							"kind": "number"
+						},
+						{
+							"key": "exchangeTax",
+							"label": "Charge tax on exchanges",
+							"kind": "boolean",
+							"default": true,
+							"helper": "New items carry their sale tax and returned items give back theirs, to Tax Collected."
+						},
+						{
+							"key": "exchangeKeepDiscount",
+							"label": "Returned items keep the sale's discount",
+							"kind": "boolean",
+							"default": true,
+							"helper": "A returned item is credited net of its share of the original discount."
 						}
 					]
 				},
