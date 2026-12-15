@@ -2108,3 +2108,16 @@ Decisions D14–D17 (README).
 - Verified: `spaces-address.mjs` (21 checks) + `spaces.mjs` passed on a private backend (:5083); browser pane on mint-tenant
   :3085 (change, lock until next month, old link forwarded, taken-address refusal); mint-panel :3783 curl with Host
   headers (old → 308 to new, new and unknown unchanged). Backend not deployed.
+
+## 2026-12-15 — WO-61 Bots in analytics
+- Backend: `botDetect.function.ts` (new), `WebsiteEvent.bot` + index, `WebsiteVisitor.bot`, `recordBatch` / `recordCrawl`
+  in `visitorAnalytics.function.ts`, `public.router.ts` (`/track` keeps bots, `POST /track/crawl`, robots/sitemap/head
+  logging), `track.ts` (`webdriver`), `analytics.router.ts` (people-only filter everywhere, `/bots`, `/bots/hits`,
+  summary `bots`), `edgeWorker.code.ts` 1.0.3, `scripts/markBots.js`, smoke `bots.mjs`; `analytics.mjs` and
+  `visitor-analytics.mjs` updated (bots recorded apart; test IPs off Google's network).
+- mint-edge 1.0.3: reports bot page hits to `/track/crawl`.
+- mint-tenant: Analytics → Bots tab, Overview bots line, tenantApi hooks, GuideLink anchors.
+- mint-docs: analytics guide `#bots`, `#bot-kinds`, `#bot-indexing`, `#bot-hits`.
+- Verified: bots.mjs 31/31, visitor-analytics.mjs, edge tests (src + dist), headless Chrome screenshots of the tab.
+- Not deployed. Prod backfill (`markBots.js --apply`, 492 events in the dry run) waits on the user's yes.
+

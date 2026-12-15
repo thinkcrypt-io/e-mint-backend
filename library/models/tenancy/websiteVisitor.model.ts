@@ -69,6 +69,8 @@ const schema = new Schema<any>(
 		email: str(200),
 		/** The site's own id for them (MintAnalytics.identify) — not checked. */
 		userId: str(120),
+		/** A bot (WO-61) — left out of Visitors; see WebsiteEvent.bot. */
+		bot: { name: str(60), kind: str(20), verified: Boolean },
 	},
 	{ versionKey: false, minimize: true }
 );

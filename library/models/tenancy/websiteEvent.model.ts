@@ -76,6 +76,20 @@ const schema = new Schema<any>(
 		},
 		/** A custom event's properties (small; trimmed on the way in). */
 		props: { type: Schema.Types.Mixed },
+		/**
+		 * A bot, not a person (WO-61): its name ("Googlebot", "GPTBot (OpenAI)", "Google Cloud"), kind (BOT_KINDS),
+		 * whether a search engine's name was checked against its address, what gave it away, and — for a hit the
+		 * site's server saw rather than track.js — where (`edge` the mint-edge Worker, `robots`, `sitemap`, `head`).
+		 * Analytics leaves these out; the Bots tab shows them.
+		 */
+		bot: {
+			name: { type: String, trim: true, maxlength: 60 },
+			kind: { type: String, trim: true, maxlength: 20 },
+			verified: { type: Boolean },
+			by: { type: String, trim: true, maxlength: 20 },
+			via: { type: String, trim: true, maxlength: 20 },
+			status: { type: Number },
+		},
 		createdAt: { type: Date, default: Date.now },
 	},
 	{ versionKey: false, minimize: true }
@@ -86,6 +100,7 @@ schema.index({ project: 1, createdAt: -1 });
 schema.index({ project: 1, type: 1, path: 1, createdAt: -1 });
 schema.index({ project: 1, visitorId: 1, createdAt: -1 });
 schema.index({ project: 1, eventId: 1 }, { partialFilterExpression: { eventId: { $type: 'string' } } });
+schema.index({ project: 1, 'bot.kind': 1, createdAt: -1 }, { partialFilterExpression: { 'bot.kind': { $type: 'string' } } });
 schema.index({ createdAt: 1 }, { expireAfterSeconds: 400 * 24 * 60 * 60 });
 
 export default mongoose.model<any>('WebsiteEvent', schema, 'websiteevents');

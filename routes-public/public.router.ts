@@ -26,7 +26,7 @@ import { TenancyError, handle } from '../library/functions/tenancy.function.js';
 import { loadSite, publicConfig, publicSettings, robotsTxt, siteOrigin, siteTags } from '../library/functions/siteConfig.function.js';
 import { sitemapEntries, sitemapResponse } from '../library/functions/sitemap.function.js';
 import { contactOf, forwardConversion, forwardPageviews, visitorOf } from '../library/functions/serverTracking.function.js';
-import { recordBatch } from '../library/functions/visitorAnalytics.function.js';
+import { recordBatch, recordCrawl } from '../library/functions/visitorAnalytics.function.js';
 import { later, notifyTenant, projectAudience, projectHrefFor } from '../library/functions/tenantNotify.function.js';
 import { fireWebhooks } from '../library/functions/webhooks.function.js';
 import { fireAutomations } from '../library/functions/automations.function.js';
@@ -544,8 +544,8 @@ router.post(
 		const viaEdge = String(req.headers['x-mint-visitor-ip'] || '').trim() || viaVercel;
 		// request-ip's middleware defines req.clientIp as a getter.
 		if (viaEdge && /^[0-9a-f.:]{3,45}$/i.test(viaEdge)) Object.defineProperty(req, 'clientIp', { value: viaEdge, configurable: true });
-		const ua = String(req.headers['user-agent'] || '');
-		if (BOT.test(ua) || !fromOwnSite(req)) return { ok: true }; // quietly dropped
+		// Bots are kept now, marked (WO-61): Analytics leaves them out and the Bots tab shows them.
+		if (!fromOwnSite(req)) return { ok: true }; // quietly dropped
 		let body: any = req.body;
 		if (typeof body === 'string') {
 			try {
@@ -557,11 +557,41 @@ router.post(
 		if (!Array.isArray(body?.events) || !body.events.length) return { ok: true };
 		// Who, where, on what, from where (WO-56) — visitorAnalytics.function.ts.
 		const docs = await recordBatch(req, body);
-		// Page views to Meta's Conversions API too, when it's on (WO-38).
-		forwardPageviews(req.project, visitorOf(req, body), docs.filter((d: any) => d.type === 'pageview'));
+		// Page views to Meta's Conversions API too, when it's on (WO-38) — a person's only.
+		if (!docs[0]?.bot) forwardPageviews(req.project, visitorOf(req, body), docs.filter((d: any) => d.type === 'pageview'));
 		return { ok: true, recorded: docs.length };
 	})
 );
+
+/**
+ * POST /track/crawl — a page a bot asked for, from the mint-edge Worker in front of the site (WO-61), with the bot's
+ * own browser name and address: { path, status }. Only bots by name are kept (recordCrawl). The Worker sends it
+ * after the page has gone out, so a slow answer here never slows the site.
+ */
+router.post(
+	'/track/crawl',
+	express.json({ limit: '4kb' }),
+	handle(async req => {
+		if (!['website', 'ecommerce'].includes(req.project.type)) return { ok: false };
+		if (!/^\d+\.\d+/.test(String(req.headers['x-mint-edge'] || ''))) throw new TenancyError(403, 'Only the mint-edge Worker sends crawls');
+		const ip = String(req.headers['x-mint-visitor-ip'] || '').trim();
+		const body: any = req.body || {};
+		const doc = await recordCrawl(req, {
+			path: typeof body.path === 'string' ? body.path : undefined,
+			status: Number(body.status) || undefined,
+			via: 'edge',
+			ip: /^[0-9a-f.:]{3,45}$/i.test(ip) ? ip : undefined,
+		});
+		return { ok: true, recorded: doc ? 1 : 0 };
+	})
+);
+
+/** robots.txt, sitemap.xml and link-preview heads asked for straight from here (Connect Vercel's rules) — by bots, logged (WO-61). */
+const logCrawl = (req: any, via: string, path: string) => {
+	if (String(req.headers['x-mint-edge'] || '').match(/^\d/)) return; // the Worker asking for itself; it reports the bot's own visit
+	const viaVercel = String(req.headers['x-mint-edge'] || '').startsWith('vercel') ? String(req.headers['x-vercel-forwarded-for'] || '').split(',')[0].trim() : '';
+	recordCrawl(req, { path, via, ip: viaVercel || undefined }).catch(e => console.error('recordCrawl:', e?.message));
+};
 
 /* --------------------------------------------- the site API (websites) */
 
@@ -894,6 +924,7 @@ router.get(
 		}
 		if (req.query.format === 'page') {
 			res.setHeader('X-Robots-Tag', 'noindex');
+			logCrawl(req, 'head', String(req.query.path || '/').slice(0, 500));
 			res.type('text/html').send(`<!doctype html>\n<html><head>\n<meta charset="utf-8">\n${headHtml(head)}</head><body></body></html>\n`);
 			return undefined;
 		}
@@ -926,6 +957,7 @@ router.get(
 		// A file written in full (docs/seo SEO-09) is served exactly: the site adds nothing to it.
 		res.setHeader('X-Mint-Robots', doc.seo?.robotsMode === 'custom' ? 'custom' : 'built');
 		res.type('text/plain').send(robotsTxt(req.project, doc));
+		logCrawl(req, 'robots', '/robots.txt');
 		return undefined;
 	})
 );
@@ -942,6 +974,7 @@ router.get(
 		const entries = await sitemapEntries({ doc, origin, pagesModel: pages?.Model, seoModel: seo?.Model });
 		const xmlText = sitemapResponse(origin, entries, req.query.part);
 		if (xmlText === null) throw new TenancyError(404, 'No such part of the sitemap');
+		logCrawl(req, 'sitemap', req.query.part ? `/sitemap.xml?part=${String(req.query.part).slice(0, 6)}` : '/sitemap.xml');
 		res.setHeader('Cache-Control', 'public, max-age=300');
 		res.type('application/xml').send(xmlText);
 		return undefined;

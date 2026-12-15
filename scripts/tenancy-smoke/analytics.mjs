@@ -21,7 +21,7 @@ ok('www. and JSON bodies count too', r.body?.recorded === 1, JSON.stringify(r.bo
 r = await track({ visitorId: 'v3', sessionId: 's3', events: [{ type: 'pageview', path: '/' }] }, { origin: 'https://evil.example.net' });
 ok('other sites are dropped quietly', r.status === 202 && !r.body?.recorded, JSON.stringify(r.body));
 r = await track({ visitorId: 'v4', sessionId: 's4', events: [{ type: 'pageview', path: '/' }] }, { ua: 'Googlebot/2.1' });
-ok('bots are dropped', !r.body?.recorded);
+ok('bots are recorded apart (WO-61)', r.body?.recorded === 1, JSON.stringify(r.body));
 r = await track({ visitorId: 'v5', sessionId: 's5', events: [{ type: 'hack', path: '/' }] });
 ok('unknown event types ignored', !r.body?.recorded);
 const app = (await call('GET', `/tenant/api/projects/${s.crm}`, null, s.pat)).body;
@@ -29,7 +29,7 @@ r = await fetch(`${ROOT}/public/api/${app.publicSlug}/track`, { method: 'POST', 
 ok('app projects record nothing', r.ok === false);
 
 r = await call('GET', P(site, '/analytics/summary'), null, s.pat);
-ok('summary', r.status === 200 && r.body?.current?.pageviews === 3 && r.body.current.visitors === 2 && r.body.current.sessions === 2, JSON.stringify(r.body?.current));
+ok('summary (people only; the bot apart)', r.status === 200 && r.body?.current?.pageviews === 3 && r.body.current.visitors === 2 && r.body.current.sessions === 2 && r.body.bots === 1, JSON.stringify(r.body));
 ok('bounce rate (s2 had one page) and pages/session', r.body?.current?.bounceRate === 50 && r.body.current.pagesPerSession === 1.5);
 r = await call('GET', P(site, '/analytics/timeseries'), null, s.pat);
 ok('timeseries: a row per day, today counted', r.status === 200 && r.body?.days?.length >= 30 && r.body.days.at(-1).pageviews === 3, `${r.body?.days?.length} ${JSON.stringify(r.body?.days?.at(-1))}`);

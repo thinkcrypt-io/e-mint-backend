@@ -2,7 +2,7 @@
 // (whole / masked / off), ISP and timezone, screen, language, device model, ad click ids and
 // the visit's channel, time on page and scroll, the signed-in customer and identify() — and
 // the reports over it: new breakdowns, Visitors, one visitor's journey, Live. Stands alone.
-// The ISP check looks up a real address (8.8.8.8) on ipwho.is, so it needs the internet.
+// The ISP check looks up a real address (73.162.0.1, Comcast) on ipwho.is — not a Google one: those count as bots since WO-61, so it needs the internet.
 import { call, ok, done, ROOT } from './lib.mjs';
 
 const stamp = Date.now();
@@ -16,7 +16,7 @@ const key = (await call('GET', P(site._id, '/project-key'), null, T)).body?.apiK
 const pub = (path, init = {}) =>
 	fetch(`${ROOT}/public/api${path}${path.includes('?') ? '&' : '?'}apiKey=${key}`, init).then(async x => ({ status: x.status, body: await x.json().catch(() => null) }));
 const android = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36';
-const track = (body, { ip = '8.8.8.8', ua = android } = {}) =>
+const track = (body, { ip = '73.162.0.1', ua = android } = {}) =>
 	pub('/track', { method: 'POST', headers: { 'content-type': 'text/plain', origin: 'https://visits.example.com', 'user-agent': ua, 'x-forwarded-for': ip }, body: JSON.stringify(body) });
 
 // A signed-in customer (mint.js keeps this token; the tracker sends it).
@@ -50,7 +50,7 @@ ok('visit length: its pages’ times added up (42 + 15 s)', visit?.duration === 
 ok('time on page: the larger figure kept (42 s), scroll 80%', visit?.steps?.[0]?.duration === 42 && visit.steps[0].scroll === 80, JSON.stringify(visit?.steps?.[0]));
 ok('visit: Paid search · Google Ads, campaign, landing and exit', visit?.channel === 'Paid search' && visit.source === 'Google Ads' && visit.utmCampaign === 'autumn' && visit.landing === '/' && visit.exit === '/pricing', JSON.stringify(visit));
 ok('visitor: the customer by name and email', v?.name === 'Cathy Customer' && v.email === `cathy${stamp}@example.com` && !!v.customer, JSON.stringify(v));
-ok('visitor: whole IP, screen, language, browser timezone', v?.place?.ip === '8.8.8.8' && v.screen === '412x915' && v.language === 'bn-BD' && v.place.timezone === 'Asia/Dhaka', JSON.stringify(v));
+ok('visitor: whole IP, screen, language, browser timezone', v?.place?.ip === '73.162.0.1' && v.screen === '412x915' && v.language === 'bn-BD' && v.place.timezone === 'Asia/Dhaka', JSON.stringify(v));
 ok('visitor: ISP and country from the address (ipwho.is)', !!v?.place?.isp && v.place.countryCode === 'US', JSON.stringify(v?.place));
 ok('visitor: device model from the user agent', /Samsung/i.test(v?.deviceModel || ''), v?.deviceModel);
 ok('visitor: first arrival, counts', v?.first?.channel === 'Paid search' && v.first.landing === '/' && v.visits === 1 && v.pageviews === 2 && v.events === 1, JSON.stringify({ first: v?.first, visits: v?.visits, pv: v?.pageviews, ev: v?.events }));
@@ -64,7 +64,7 @@ r = await call('GET', P(site._id, '/analytics/visitors'), null, T);
 ok('Visitors list: both, last seen first', r.status === 200 && r.body?.total === 2 && r.body.rows[0].visitorId === 'vb1', JSON.stringify(r.body?.rows?.map(x => x.visitorId)));
 r = await call('GET', P(site._id, '/analytics/visitors?q=cathy'), null, T);
 ok('search by email', r.body?.total === 1 && r.body.rows[0].visitorId === 'va1');
-r = await call('GET', P(site._id, '/analytics/visitors?q=8.8.8'), null, T);
+r = await call('GET', P(site._id, '/analytics/visitors?q=73.162.0'), null, T);
 ok('search by IP (dots taken literally)', r.body?.total === 1);
 r = await call('GET', P(site._id, '/analytics/visitors?channel=Email&known=true'), null, T);
 ok('filter by channel + known', r.body?.total === 1 && r.body.rows[0].visitorId === 'vb1', JSON.stringify(r.body?.rows?.map(x => x.visitorId)));
@@ -103,9 +103,9 @@ ok('Live: both on the site now, with name and page', r.body?.now === 2 && r.body
 r = await call('PUT', P(site._id, '/site-config'), { tracking: { visitorIp: 'masked' } }, T);
 ok('Site setup: visitor IPs masked', r.status === 200 && r.body?.tracking?.visitorIp === 'masked', `${r.status} ${JSON.stringify(r.body?.tracking || r.body)}`);
 
-await track({ visitorId: 'vc1', sessionId: 'sc1', events: [{ type: 'pageview', eventId: 'g1', entry: true, path: '/' }] }, { ip: '8.8.4.4' });
+await track({ visitorId: 'vc1', sessionId: 'sc1', events: [{ type: 'pageview', eventId: 'g1', entry: true, path: '/' }] }, { ip: '73.162.0.9' });
 r = await call('GET', P(site._id, '/analytics/visitors/vc1'), null, T);
-ok('masked: last part zeroed', r.body?.visitor?.place?.ip === '8.8.4.0', JSON.stringify(r.body?.visitor?.place));
+ok('masked: last part zeroed', r.body?.visitor?.place?.ip === '73.162.0.0', JSON.stringify(r.body?.visitor?.place));
 await call('PUT', P(site._id, '/site-config'), { tracking: { visitorIp: 'off' } }, T);
 
 await track({ visitorId: 'vd1', sessionId: 'sd1', events: [{ type: 'pageview', eventId: 'h1', entry: true, path: '/' }] }, { ip: '1.1.1.1' });

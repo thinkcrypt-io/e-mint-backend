@@ -6,7 +6,18 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-09)
+## Handoff — read this first (kept current; last updated 2026-12-15)
+
+**2026-12-15 — WO-61 Bots in analytics.** Analytics → **Bots** tab (mint-tenant). Each tracked hit gets `bot:{name,kind,
+verified,by,via,status}` (`library/functions/botDetect.function.ts`: UA list, `navigator.webdriver`, cloud ASNs with VPN
+hosts excluded, reverse-DNS check for search engines); every other report filters `bot.kind` out. `/track` no longer
+drops bot UAs. Crawlers that never run JS: the mint-edge Worker **1.0.3** posts bot page hits to `POST
+/public/api/track/crawl` (needs `x-mint-edge`), and robots.txt / sitemap.xml / `site/head?format=page` log bot UAs.
+`GET /tenant/api/p/:id/analytics/bots` + `/bots/hits`; `/summary` returns `bots`. Smoke `bots.mjs` (31 checks).
+**Backend not deployed**; after it is, installed Workers show "update available" (1.0.3) and
+`node scripts/markBots.js --apply` marks old cloud-network hits (dry run on prod: 492) — only on the user's yes.
+Gaps: mint-sites (site-builder sites) doesn't pass the UA so its server crawls aren't logged; mint-commerce / mint-seo /
+mint-panel copies have no Bots tab yet.
 
 **2026-12-09 — WhatsApp on the Social bot (docs/social-connect/WHATSAPP.md WA-01…07).** mint-tenant AI → Social bot now
 has two tabs: **Facebook & Instagram** and **WhatsApp** (`?tab=whatsapp`). WhatsApp connects through Mint's own app with
@@ -595,6 +606,7 @@ the tenant panel's own Vercel project from `main` with `NEXT_PUBLIC_PANEL=tenant
 | — | **Bug: a store product added over MCP with options got no variants** (Product type defaulted to Simple) — a product sent with options and no type is now With variations | backend | S | done (2026-11-22; pushed, not deployed) |
 | 59 | **Key values** — a generic Key values model in every new project (name, description, keys) and a Key-value pairs field kind whose sections come from it: always, by a linked record (a category's specifications) or by a choice's value. Plan + decisions in `docs/key-values` | backend + mint-tenant | M | done (2026-11-16; not deployed; new projects only) |
 | 60 | **Spaces** — each project at `<address>.mintapp.dev` (mint-panel), only its own panel logins, its own token keys; address picked + checked in the new stepped New project page. Plan + WOs in `docs/spaces` | backend + mint-panel + mint-tenant | L | SP-01…07 done (SP-07 change address, 2026-12-06; backend pushed, not deployed) |
+| 61 | **Bots in analytics** — bots told apart (browser name, navigator.webdriver, cloud networks, search engines checked by reverse DNS) and kept out of every analytics number; crawls seen by the mint-edge Worker 1.0.3 and robots.txt / sitemap / link-preview heads logged; a **Bots** tab (kinds, bots, indexing, every hit); `scripts/markBots.js` backfill | backend + mint-tenant + mint-edge | M+M+S | done 2026-12-15, not deployed; backfill on prod waits on the user's yes |
 
 Execution order: 01 → 02 → 03 → 04 → 05 → 06 → 07 → 08 → 09 → 12 → 13 → 14 →
 15 → 10 → 11 → 18 → 19 → 16 → 17 → 20 → 21 → 22 → 23 → 24 → 25 … 32 → 33. (12–15 need 05–09; 18–19 need 08 and 11.)
@@ -1757,3 +1769,34 @@ to find, we need to be able to pin them … should appear on the top as pinned p
 - Docs: mint-docs `projects#pinning`; website changelog entry.
 - Verified: API run on a private backend (:5073) — pin, re-pin order, unpin, 404 for an unknown id; browser pane on
   mint-tenant :3075 — Pinned row on Home, Pin to top moves a card first, Unpin returns it. Not deployed.
+
+## WO-61 — Bots in analytics (M) — done
+
+The user (2026-12-15): "on tenant panel, analytics. can we detect bots. for example we are having views but some are
+bots. indexes. how can we identify then and add a separate tab bots, there we can see all indexes and visits by bots."
+
+- Found on prod (30 days, read only): one-page "Chrome" visitors from Google Cloud (AS396982, 58 of 58), Meta, Microsoft,
+  AWS, HostRoyale — bots posing as browsers; agent-named bots were already dropped by the `/track` regex, so crawls were
+  invisible.
+- `library/functions/botDetect.function.ts`: `botFromAgent` (search, ai, seo, preview, monitor, automation, other —
+  in-app browsers like Teams/LINE/Snapchat/Pinterest/Viber deliberately not matched), `botFromNetwork` (`CLOUD_ASNS`,
+  hosting org names; `VPN_ASNS` and Cloudflare WARP excluded → kind `cloud`), `verifyCrawler` (reverse DNS + forward
+  lookup per engine, 24 h cache), `detectBot`.
+- `WebsiteEvent.bot` (+ partial index `project, bot.kind, createdAt`), `WebsiteVisitor.bot`. `recordBatch` skips the
+  ipwho.is lookup for agent-named bots. `recordCrawl` (600/min per project cap, IP mode honoured, `visitorId
+  bot-<name>`).
+- `public.router.ts`: `/track` keeps bots (Meta CAPI not sent for them); `POST /track/crawl` (mint-edge only);
+  `logCrawl` on robots.txt, sitemap.xml, `site/head?format=page`. `track.ts` sends `webdriver`.
+- `routes-tenant/analytics.router.ts`: `HUMAN` filter on summary, timeseries, top, visitors, hosts, live; `/summary`
+  `bots`; `/bots` (hits, bots, share %, kinds, list ≤100, indexed ≤200 — verified search crawls, pages, days);
+  `/bots/hits?bot&kind&path&page&limit`.
+- mint-edge 1.0.3 (`reportCrawl` via `ctx.waitUntil`, `BOT_UA`, `crawlWorthy`); `library/edge/edgeWorker.code.ts`
+  regenerated.
+- mint-tenant: `analytics/_components/Bots.tsx` (tiles, hits per day, by kind, pages bots ask for, bots table — a row
+  filters Every hit, Indexing, Every hit with bot/kind filters and pages), `?tab=bots`, Overview line "N hits by bots
+  aren't counted here"; tenantApi `getAnalyticsBots`, `getAnalyticsBotHits`; GuideLink bots, bot-kinds, bot-indexing,
+  bot-hits.
+- `scripts/markBots.js` (dry run by default, `--apply`): marks old events/visitors from cloud networks.
+- Verified: `bots.mjs` 31/31 and `visitor-analytics.mjs` (test IPs moved off Google's 8.8.8.8) on a private backend
+  (:5079); mint-edge `test/edge.test.mjs` (src and dist); headless Chrome on mint-tenant :3579 — Bots tab with seeded
+  Googlebot (real + fake), Bingbot, GPTBot, AWS, webdriver, Facebook preview; Overview line. Not deployed.

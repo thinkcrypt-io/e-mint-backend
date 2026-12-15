@@ -3,6 +3,7 @@ import { UAParser } from 'ua-parser-js';
 import ProjectCustomer, { CUSTOMER_TOKEN_KIND } from '../models/tenancy/projectCustomer.model.js';
 import WebsiteEvent, { CHANNELS, DEVICE_TYPES, EVENT_TYPES } from '../models/tenancy/websiteEvent.model.js';
 import WebsiteVisitor from '../models/tenancy/websiteVisitor.model.js';
+import { botFromAgent, detectBot, verifyCrawler } from './botDetect.function.js';
 import { clientIp, locate, parseUserAgent } from './sessions.function.js';
 import { loadSite } from './siteConfig.function.js';
 
@@ -18,6 +19,11 @@ import { loadSite } from './siteConfig.function.js';
  *                            it stored (page views go on to Meta's Conversions API).
  *   channelOf(…)           — "Paid search · Google Ads", "Social · Facebook", …
  *   maskIp(ip)             — 203.0.113.0 / 2001:db8:85a3::
+ *   recordCrawl(req, hit)  — a bot's visit the site's server saw (mint-edge, robots.txt, sitemap.xml, link
+ *                            previews), for the ones that never run track.js (WO-61)
+ *
+ * Bots (WO-61, botDetect.function.ts) are recorded like people with a `bot` on each event, so Analytics can leave
+ * them out and the Bots tab can show them.
  */
 
 const clip = (v: any, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
@@ -196,6 +202,7 @@ const recordVisitor = async (docs: any[], who: { customer?: string; user?: any }
 	};
 	if (views.length) set.lastPath = views[views.length - 1].path;
 	if (entry) Object.assign(set, { lastChannel: entry.channel, lastSource: entry.source });
+	if (last.bot) set.bot = { name: last.bot.name, kind: last.bot.kind, ...(typeof last.bot.verified === 'boolean' && { verified: last.bot.verified }) };
 	if (who.user?.id) set.userId = clip(String(who.user.id), 120);
 	if (who.user?.name) set.name = clip(who.user.name, 120);
 	if (who.user?.email) set.email = clip(who.user.email, 200);
@@ -249,8 +256,11 @@ export const recordBatch = async (req: any, body: any) => {
 	const ua = String(req.headers['user-agent'] || '');
 	const { browser, os, deviceType } = parseUserAgent(ua);
 	const ip = clientIp(req);
-	const [found, site]: any[] = await Promise.all([locate(ip).catch(() => null), loadSite(req.project, { req, cached: true }).catch(() => null)]);
+	// A bot by its name needs no lookup of where it is (ipwho.is has a quota) — the rest are told apart by their network too.
+	const named = botFromAgent(ua);
+	const [found, site]: any[] = await Promise.all([named ? null : locate(ip).catch(() => null), loadSite(req.project, { req, cached: true }).catch(() => null)]);
 	const place: any = found && !found.local ? found : null;
+	const bot = await detectBot({ ua, ip, place, webdriver: body.webdriver }).catch(() => null);
 	const mode = ipModeOf(site);
 	const keptIp = mode === 'off' || !ip ? undefined : mode === 'masked' ? maskIp(ip) || undefined : clip(ip, 64);
 	const ownHost = String(req.headers.origin ? hostOf(String(req.headers.origin)) : '');
@@ -282,6 +292,7 @@ export const recordBatch = async (req: any, body: any) => {
 		org: clip(place?.org, 120),
 		asn: typeof place?.asn === 'number' ? place.asn : undefined,
 		...(customer && { customer }),
+		...(bot && { bot }),
 	};
 	const now = Date.now();
 	const docs = events.map((e: any, i: number) => {
@@ -325,4 +336,55 @@ export const recordBatch = async (req: any, body: any) => {
 		{ customer: customer || undefined, user: body.user && typeof body.user === 'object' ? body.user : undefined }
 	).catch(e => console.error('recordVisitor:', e?.message));
 	return docs;
+};
+
+/* -------------------------------------------------------------- crawls */
+
+const CRAWL_PER_MINUTE = 600;
+const crawlBuckets = new Map<string, { n: number; at: number }>();
+
+/**
+ * A bot's visit the site's server saw (WO-61): the mint-edge Worker tells us about each page a bot asked for, and
+ * robots.txt / sitemap.xml / link-preview heads served from here are logged too. Most crawlers (Bingbot, the AI
+ * ones, link previews) never run JavaScript, so track.js alone never sees them. People are never recorded here —
+ * only a browser name that says it's a bot. At most 600 a minute per project.
+ */
+export const recordCrawl = async (req: any, hit: { path?: string; via: string; status?: number; ua?: string; ip?: string }) => {
+	const ua = String(hit.ua ?? req.headers['user-agent'] ?? '');
+	const named = botFromAgent(ua);
+	if (!named || !ua) return null; // a person, or nothing to go on
+	const key = String(req.project?._id);
+	const b = crawlBuckets.get(key);
+	if (b && Date.now() - b.at < 60_000) {
+		if (++b.n > CRAWL_PER_MINUTE) return null;
+	} else {
+		if (crawlBuckets.size >= 5000) crawlBuckets.delete(crawlBuckets.keys().next().value as string);
+		crawlBuckets.set(key, { n: 1, at: Date.now() });
+	}
+	const ip = hit.ip || clientIp(req);
+	const site: any = await loadSite(req.project, { req, cached: true }).catch(() => null);
+	const mode = ipModeOf(site);
+	const ok = named.verify && ip ? await verifyCrawler(ip, named.verify).catch(() => undefined) : undefined;
+	const { browser, os, deviceType } = parseUserAgent(ua);
+	const doc = {
+		type: 'pageview',
+		path: clip(hit.path, 500),
+		// One "visitor" per bot, so its hits read as one journey.
+		visitorId: `bot-${named.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`.slice(0, 64),
+		device: (DEVICE_TYPES as readonly string[]).includes(deviceType) ? deviceType : 'other',
+		os: clip(os, 40),
+		browser: clip(browser, 40),
+		ip: mode === 'off' || !ip ? undefined : mode === 'masked' ? maskIp(ip) || undefined : clip(ip, 64),
+		bot: {
+			name: named.name,
+			kind: named.kind,
+			by: 'agent',
+			via: clip(hit.via, 20),
+			...(typeof ok === 'boolean' && { verified: ok }),
+			...(typeof hit.status === 'number' && hit.status > 0 && hit.status < 1000 && { status: Math.round(hit.status) }),
+		},
+		createdAt: new Date(),
+	};
+	await WebsiteEvent.create(doc);
+	return doc;
 };

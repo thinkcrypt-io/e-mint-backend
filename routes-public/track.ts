@@ -16,6 +16,7 @@
  * visit's first page view is its entry (the server sorts its channel from the
  * referrer, UTMs and ad click id — gclid, fbclid, msclkid, ttclid…), and each
  * page's visible time and scroll depth go in when it's left.
+ * WO-61: and whether a program drives the browser (navigator.webdriver), for bot detection.
  * `data-no-track` on the script, or Do Not Track, turns the counting off.
  *
  * `data-seo` (docs/site-connect SC-03) also puts each page's SEO from the panel
@@ -265,6 +266,8 @@ export const TRACK_JS = `(function () {
 			visitorId: visitorId, sessionId: sessionId, fbp: cookie('_fbp'), fbc: fbc(),
 			screen: window.screen ? screen.width + 'x' + screen.height : undefined, language: navigator.language, timezone: timezone(),
 			token: token(), user: user || undefined,
+			// A browser a program drives (Selenium, Puppeteer, Playwright) says so — WO-61 counts it as a bot.
+			webdriver: navigator.webdriver === true ? 1 : undefined,
 			events: queue.splice(0, 20),
 		});
 		if (navigator.sendBeacon && navigator.sendBeacon(endpoint, new Blob([body], { type: 'text/plain' }))) return;
