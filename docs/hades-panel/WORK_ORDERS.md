@@ -25,7 +25,7 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
-| HD-04 | Step 1 **Your business**: `POST hades/site-read` (home + sitemap through siteCheck `fetchPage`: name from og:site_name/title, description, emails/phones, hours if listed, languages, page count); save `hades.business` + `websites[]`; "I don't have a website" path | backend + mint-hades | M | todo |
+| HD-04 | Step 1 **Your business**: `POST hades/site-read` (home + sitemap through siteCheck `fetchPage`: name from og:site_name/title, description, emails/phones, hours if listed, languages, page count); save `hades.business` + `websites[]`; "I don't have a website" path | backend + mint-hades | M | done 2026-12-16 |
 | HD-05 | Step 2 **Meet your Hades**: name, job, tone, first message, language. Presets compile to `instructions` (`chatbot/hades/presets.ts`, editable later as "Rules"). Live bubble preview from `bubble` | backend + mint-hades | S | todo |
 | HD-06 | Step 3 **Teach Hades**: the website's pages read, file upload (existing `/documents`), Q&A (chatbot-knowledge), `POST hades/suggest` turns site pages into suggested Q&As to tick, plus the "knows enough to start" meter | backend + mint-hades | M | todo |
 | HD-07 | Step 4 **Skills**: six cards with switches and each one's single setting; `hades.skills` saved; the engine offers only the tools that are on (skills that aren't built yet show "coming soon") | backend + mint-hades | M | todo |
@@ -116,6 +116,34 @@ The original spec:
 - mint-tenant: a project with `edition: 'hades'` shows "Open in Hades" and goes to hades.mintapp.dev, not the Mint pages.
 - `hades` in `RESERVED_SPACES` (and a check that no project already uses it).
 - Smoke `scripts/tenancy-smoke/hades-register.mjs`: register → token → `hades/me` lists one project at step 1 → a second register with the same email is refused → a plain register (no product) still makes no project.
+
+### HD-04: Your business (done 2026-12-16)
+
+As built (backend 8b56f623, not deployed; mint-hades d15d8e7):
+
+- ChatbotSettings `hades.setup` `{ step 1–7, done: { business, agent, knowledge, skills, power, test, install }, liveAt }`
+  and `hades.business` `{ name, about, website, noWebsite, emails[], phones[], address, hours, languages[], pages,
+  readAt }`. The panel's step keys map to these: business, meet→agent, teach→knowledge, skills, power, try→test,
+  live→install.
+- `library/functions/hadesSite.function.ts` `readBusinessSite(url)`: the home page through siteCheck `fetchPage`
+  (redirects followed, the final address kept), JSON-LD Organization/LocalBusiness first, then og:site_name /
+  application-name / the title (cut at separators; a headline falls back to the domain's own name); description;
+  `mailto:` emails always, emails in the text only at the site's own domain (testimonials carry made-up ones);
+  `tel:` + JSON-LD phones; openingHours(Specification); address; `lang` + hreflang; the contact (else about) page
+  when emails or phones are missing; the sitemap (index: first 5) for the page count, capped at the chatbot's 80.
+  A site that can't be reached says why in words (`unreachable()` in siteCheck: no such address, refused, certificate,
+  too slow).
+- `routes-tenant/hadesProject.router.ts` at `/p/:id/hades` (not on panel logins): `GET /` (state with defaults,
+  readable while locked), `PUT /setup`, `POST /site-read` (12 a minute, saves nothing, 422 `site_unreadable`),
+  `PUT /business` (name required; the website goes first in `websites[]`; marks business done). Saves need the
+  chatbot unlocked (403 `chatbot_locked`); a project without settings gets `hadesDefaults()` first.
+- `hades/me` projects carry `setup: { step, done, of: 7, complete }`.
+- Private addresses are refused in production only (`fetchable`, as for the chatbot's websites).
+- mint-hades: step 1 is the website reader + fields; done steps and the step to come back to come from the server
+  (falls back to localStorage against a server without HD-04); Meet and Teach start from step 1's answers; sign-up
+  and new projects open `/setup?step=1`. Also: the phone layout no longer stretches to the step rail, and the footer
+  says Hades.
+- Smoke `scripts/tenancy-smoke/hades-setup.mjs` (29 checks; reads hades.tcrypt.site, so it needs the internet).
 
 ### Facade routes (HD-04 onward)
 

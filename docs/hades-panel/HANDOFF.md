@@ -24,7 +24,14 @@ Keep this current after every change (Handoff + Status).
   (chatbotEnabled) — they don't become Hades projects by themselves.
 - Note: `projects.mjs` has 2 failures from before HD-02 (every project gets the Key values model since WO-59, so its
   model counts and "delete an empty project" are off).
-- Next: HD-04 (setup state on the server: `GET/PUT /p/:id/hades`, `site-read`).
+- **HD-04 done, not deployed** (backend 8b56f623; mint-hades d15d8e7): setup progress kept on the server
+  (`GET/PUT /p/:id/hades`), step 1 reads the business's website (`POST hades/site-read`) and saves it
+  (`PUT hades/business`), or "I don't have a website". Smoke `hades-setup.mjs` (29) passes on a scratch server, and the
+  panel was walked through locally against it (sign-up → step 1 → read circle.tcrypt.site → save → step 2; no-website
+  save; phone width). Until the deploy the live panel keeps the old behaviour (progress in the browser, step 1 shows
+  just the project name).
+- Next: HD-05 (step 2 Meet your Hades: presets → instructions, `PUT hades/agent`).
+- Terms and Privacy pages (`src/app/terms`, `src/app/privacy-policy`) still say MINT: legal wording, the user's to change.
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades
   and point to hades.mintapp.dev for `product: 'hades'` accounts.
 
