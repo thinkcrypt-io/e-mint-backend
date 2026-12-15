@@ -315,7 +315,14 @@ const guardBalances = async (books: Books, lines: Posting['lines'], sourceId: st
 	}
 };
 
-export type BooksPlan = { error?: { message: string; code: string }; apply?: (saved: any) => Promise<Posting | null> };
+export type BooksPlan = {
+	error?: { message: string; code: string };
+	apply?: (saved: any) => Promise<Posting | null>;
+	/** Fields the books set on the record before it is saved (an account's worked-out group, a sub-account's type). */
+	set?: Record<string, any>;
+	/** A delete that marks the record inactive instead (a used account keeps its history): the answer's words. */
+	deactivate?: string;
+};
 
 /**
  * For the generic controllers, beside `linkedFor`: null when the record isn't a posting document of an accounting
@@ -327,7 +334,7 @@ export type BooksPlan = { error?: { message: string; code: string }; apply?: (sa
  * as DiziCashier and HK have it (HK_PARITY C16): the engine posts to these by `systemKey`, so one can be renamed but
  * never deleted, retyped, regrouped or unmarked, and no other account can claim a system key.
  */
-const FIXED_ON_BUILT_IN = ['systemKey', 'type', 'group'];
+const FIXED_ON_BUILT_IN = ['systemKey', 'type', 'group', 'parent'];
 export const builtInAccountRules = (action: 'create' | 'update' | 'delete', before: any, after: any) => {
 	const name = before?.name || 'This account';
 	if (action === 'create') {
@@ -344,16 +351,149 @@ export const builtInAccountRules = (action: 'create' | 'update' | 'delete', befo
 	if (after?.isActive === false && before?.isActive !== false) throw new BooksError(`${name} is a built-in account and can't be turned off`, 'account_built_in');
 };
 
+/** HK parity C16: which groups each account type has (the chart's tabs and tables). */
+export const GROUP_TYPES: Record<string, string[]> = {
+	asset: ['cash', 'bank', 'mobile_bank', 'receivable', 'equipment', 'inventory'],
+	liability: ['payable', 'tax', 'equity'],
+	income: ['sales', 'income', 'revenue'],
+	expense: ['expense', 'purchase', 'cost_of_sales', 'inventory_expense'],
+};
+/** Groups with a cashout charge: the % a mobile bank takes to give cash. */
+export const CHARGED_GROUPS = ['mobile_bank'];
+/** Fixed once the account exists: its opening balance is posted once, by `account_opening`. */
+const LOCKED_ON_ACCOUNTS: [string, string][] = [
+	['type', 'Its type'],
+	['group', 'Its group'],
+	['openingBalance', 'Its opening balance'],
+	['openingDate', 'Its opening date'],
+];
+const words = (g: string) => g.replace(/_/g, ' ');
+const blankish = (v: any) => v === undefined || v === null || v === '';
+const sameValue = (k: string, a: any, b: any) => {
+	if (blankish(a) && blankish(b)) return true;
+	if (k === 'openingBalance') return (Number(a) || 0) === (Number(b) || 0);
+	if (k === 'openingDate') return !blankish(a) && !blankish(b) && new Date(a).getTime() === new Date(b).getTime();
+	return String(a ?? '') === String(b ?? '');
+};
+
+/** The group a new account falls in when none was sent: the first of its type's, or from its name for an asset. */
+export const groupFor = (type: string, name = '') => {
+	if (type === 'asset') return /bkash|nagad|rocket|upay|mobile/i.test(name) ? 'mobile_bank' : /bank/i.test(name) ? 'bank' : 'cash';
+	return type === 'liability' ? 'payable' : type === 'income' ? 'income' : 'expense';
+};
+
+/**
+ * HK parity C16, the rules every route's account save meets (the chart's dialog, the account form, the API):
+ * a group that belongs to the type (worked out when none was sent), a sub-account's type and group taken from its
+ * parent, a Mobile Bank's cashout charge (0–100, asked on create; cleared on other groups), and type, group and
+ * opening balance fixed after create. Returns the fields to set on the record; throws a BooksError to refuse.
+ */
+export const accountShape = (action: 'create' | 'update', before: any, after: any, opts: { givenGroup: boolean; parent?: any }) => {
+	const set: Record<string, any> = {};
+	const type = String(after?.type || '');
+	if (action === 'create') {
+		if (!GROUP_TYPES[type]) throw new BooksError(`An account is an asset, liability, income or expense, not ${type || 'nothing'}.`, 'account_rules');
+		if (opts.parent) {
+			if (opts.givenGroup && after.group !== opts.parent.group)
+				throw new BooksError(`${opts.parent.name} is in another group (${words(opts.parent.group)}); a sub-account stays in its parent’s group.`, 'account_parent');
+			set.type = opts.parent.type;
+			set.group = opts.parent.group;
+		} else if (!opts.givenGroup) set.group = groupFor(type, after?.name);
+	} else {
+		for (const [k, label] of LOCKED_ON_ACCOUNTS)
+			if (!sameValue(k, before?.[k], after?.[k])) throw new BooksError(`${label} can’t change once the account exists.`, 'account_locked');
+		if (opts.parent && opts.parent.group !== before?.group)
+			throw new BooksError(`${opts.parent.name} is in another group (${words(opts.parent.group)}); a sub-account stays in its parent’s group.`, 'account_parent');
+	}
+	const t = set.type || type;
+	const g = String(set.group || after?.group || '');
+	if (!GROUP_TYPES[t]?.includes(g))
+		throw new BooksError(`${words(g) || 'No group'} isn’t a${/^[aeiou]/.test(t) ? 'n' : ''} ${t} group. A${/^[aeiou]/.test(t) ? 'n' : ''} ${t} account goes in ${GROUP_TYPES[t].map(words).join(', ')}.`, 'account_rules');
+	const charge = after?.cashoutCharge;
+	if (CHARGED_GROUPS.includes(g)) {
+		if (action === 'create' && blankish(charge)) throw new BooksError('Enter the cashout charge (%): what this mobile bank takes to give cash.', 'account_rules');
+		if (!blankish(charge) && !(Number(charge) >= 0 && Number(charge) <= 100)) throw new BooksError('The cashout charge is a percent from 0 to 100.', 'account_rules');
+	} else if (!blankish(charge)) set.cashoutCharge = null;
+	return set;
+};
+
+/** A sub-account's parent, checked: it exists, is active, isn't the account itself or one of its own sub-accounts. */
+const parentFor = async (books: Books, action: 'create' | 'update', before: any, after: any) => {
+	const p = sid(after?.parent);
+	if (!p) return undefined;
+	if (action === 'update' && p === sid(before?.parent)) return undefined;
+	const self = sid(after?._id);
+	if (p === self) throw new BooksError('An account can’t be its own parent.', 'account_parent');
+	const A = books.M('accounts');
+	const parent: any = isId(p) ? await A.findById(p, { name: 1, type: 1, group: 1, isActive: 1, parent: 1 }).lean() : null;
+	if (!parent) throw new BooksError('The parent account doesn’t exist.', 'account_parent');
+	if (parent.isActive === false) throw new BooksError(`${parent.name} is inactive and can’t be a parent.`, 'account_parent');
+	// Walk up from the parent: meeting this account means the parent sits under it.
+	const seen = new Set<string>([p]);
+	for (let up = sid(parent.parent); up; ) {
+		if (up === self) throw new BooksError(`${parent.name} is a sub-account of this account, so it can’t be its parent.`, 'account_parent');
+		if (seen.has(up) || !isId(up)) break;
+		seen.add(up);
+		up = sid(((await A.findById(up, { parent: 1 }).lean()) as any)?.parent);
+	}
+	return parent;
+};
+
+/** Why an account can't go (it has entries, sub-accounts or payment methods depositing to it), or ''. */
+const accountInUse = async (books: Books, doc: any) => {
+	const id = sid(doc?._id);
+	if (!isId(id)) return '';
+	if (await books.M('journal').exists({ account: oid(id), sourceId: { $ne: id } })) return 'it has entries';
+	if (await books.M('accounts').exists({ parent: oid(id) })) return 'it has sub-accounts';
+	if (books.has('payment-methods') && (await books.M('payment-methods').exists({ depositTo: oid(id) }))) return 'payment methods deposit to it';
+	return '';
+};
+
+/** A payment method deposits to an active Cash, Bank or Mobile Bank account, with a charge from 0 to 100 %. */
+const paymentMethodRules = async (books: Books, after: any) => {
+	const charge = after?.charge;
+	if (!blankish(charge) && !(Number(charge) >= 0 && Number(charge) <= 100)) throw new BooksError('The charge is a percent from 0 to 100.', 'payment_method_rules');
+	const to = sid(after?.depositTo);
+	if (!to) return;
+	const a: any = isId(to) ? await books.M('accounts').findById(to, { name: 1, group: 1, isActive: 1 }).lean() : null;
+	if (!a) throw new BooksError('The Auto Deposit To account doesn’t exist.', 'payment_method_rules');
+	if (!MONEY_GROUPS.includes(a.group)) throw new BooksError(`${a.name} isn’t a cash, bank or mobile bank account; a payment method deposits to one.`, 'payment_method_rules');
+	if (a.isActive === false) throw new BooksError(`${a.name} is inactive.`, 'payment_method_rules');
+};
+
 export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'create' | 'update' | 'delete', before: any, after: any): Promise<BooksPlan | null> => {
 	if (!isAccountingProject(req?.project)) return null;
 	const route = routeOfModel(Model);
 	const kind = route ? KIND_BY_ROUTE[route] : undefined;
+	if (route === 'payment-methods' && action !== 'delete') {
+		const books = await booksOf();
+		if (!books) return null;
+		try {
+			await paymentMethodRules(books, after);
+		} catch (e: any) {
+			if (e instanceof BooksError) return { error: { message: e.message, code: e.code } };
+			throw e;
+		}
+		return {};
+	}
 	if (!kind) return null;
 	const books = await booksOf();
 	if (!books) return null;
 	const sourceId = sid((after || before)?._id);
+	let set: Record<string, any> | undefined;
 	try {
-		if (route === 'accounts') builtInAccountRules(action, before, after);
+		if (route === 'accounts') {
+			builtInAccountRules(action, before, after);
+			if (action === 'delete') {
+				// A used account is marked inactive, not deleted: its history stays in the reports (HK parity C16).
+				const why = await accountInUse(books, before);
+				if (why) return { deactivate: `Marked inactive: ${why}. Its history stays in the reports.` };
+			} else {
+				const body = req?.body || {};
+				set = accountShape(action, before, after, { givenGroup: !blankish(body.group), parent: await parentFor(books, action, before, after) });
+				if (Object.keys(set).length) after = { ...after, ...set };
+			}
+		}
 		if (action === 'delete') await checkDelete(books, kind, before);
 		else {
 			const ctx = await contextFor(books, kind, after, sourceId);
@@ -365,6 +505,7 @@ export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'cr
 		throw e;
 	}
 	return {
+		...(set && Object.keys(set).length && { set }),
 		apply: async (saved: any) => {
 			const doc = action === 'delete' ? null : typeof saved?.toObject === 'function' ? saved.toObject() : saved;
 			return repost(books, Model, kind, sourceId, doc, before);

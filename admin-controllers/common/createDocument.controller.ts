@@ -24,6 +24,7 @@ const createDocument = (model: mongoose.Model<any>) => {
 			// The books (docs/accounting AC-03): a posting document is checked before it is saved.
 			const books = await booksFor(req, model, 'create', null, document.toObject());
 			if (books?.error) return res.status(400).json(books.error);
+			if (books?.set) document.set(books.set);
 			const saved = await document.save(hidden.length || rules ? { validateBeforeSave: false } : undefined);
 
 			let also: any[] = [];

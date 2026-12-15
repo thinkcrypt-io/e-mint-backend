@@ -293,6 +293,22 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   with no barcode was refused since e8cd3ffa — blanks are skipped now. Checks: jest 57/57, smokes
   `accounting-engine.mjs` + new `accounting-hk-parity.mjs` all pass on a local backend. **To do on prod:** deploy
   backend, then `node scripts/upgradeBooks.js` (dry run) → `--apply`; `uniqueBarcodes.js` as before.
+- 2026-12-16 **HP-03 account rules** (backend v3 + mint-accounting, **backend NOT deployed**). `engine.ts`: every route's
+  account save meets HK's C16 — `accountShape` (group must belong to the type, worked out when none is sent; Mobile Bank
+  needs a cashout charge 0–100, cleared on other groups; type, group, opening balance/date fixed after create) and
+  `parentFor` (a sub-account takes its parent's type and group; refuses itself, a missing or inactive parent, another
+  group, loops). Built-in accounts: `parent` added to the fixed fields (rename only). Delete: a used account (entries
+  other than its own opening, sub-accounts, or payment methods depositing to it) is **marked inactive, not deleted** —
+  booksFor returns `deactivate`, deleteDocument sets `isActive:false` and answers 200 `{deactivated:true, message}`;
+  `PUT {isActive:true}` brings it back. booksFor may also return `set` (fields the books fill in), applied by the
+  create/update/duplicate controllers. Payment methods: deposit account must be an active cash/bank/mobile bank account,
+  charge 0–100. Blueprint v3: accounts `parent` (ref Account) + `cashoutCharge`; payment type `bank` labelled **Card**.
+  `upgradeBooks.js` adds the fields and renames changed option labels. Validator fix (lib + library `buildValidator`):
+  an optional record picker accepts `null`, so a parent can be cleared (before, `parent: null` was refused as "must be a
+  string"). Panel: `accounting/AccountDialog.tsx` (HK's modal), chart tree + fold + Delete/Activate + Edit for every
+  account (built-ins: name only), Payment Methods' Mobile Bank +Add/Edit open the modal, sale worksheet row says Card.
+  Checks: jest 71/71 (new `accountRules.test.ts`), parity smoke 64 checks + engine smoke pass, upgradeBooks dry run →
+  apply → 0 to change, panel checked headless. Prod after deploy: `node scripts/upgradeBooks.js` (dry run, then --apply).
 - 2026-12-15 **HP-02 engine guards** (backend v3, **NOT deployed**). `engine.ts`: Settings › Account › *Allow negative
   account balance* is now obeyed — **off unless switched on** (as DiziCashier/HK): a save or edit that takes a Cash, Bank
   or Mobile Bank account (groups `cash`/`bank`/`mobile_bank`) below zero answers 400 `books_negative_balance` ("Petty

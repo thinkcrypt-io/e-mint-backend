@@ -57,8 +57,9 @@ const insertLike = (list, plan, want, shape) => {
 /**
  * Fields the blueprint gained or changed after a project's books were built (a quotation line's Tax %, AC-08; HK parity
  * HP-01: per-line warehouse, cheque no., return/exchange tax and discount, the purchase discount type, the exchange
- * switches): a missing field is added where the blueprint has it — a line field shaped like the same field in another of
- * the project's models when there is one — and a formula the blueprint changed is rewritten. Nothing is removed.
+ * switches; HP-03: an account's parent and cashout charge): a missing field is added where the blueprint has it — a line field shaped like the same field in another of
+ * the project's models when there is one — a formula the blueprint changed is rewritten, and a blueprint option's
+ * changed label is renamed. Nothing is removed.
  */
 const addLineFields = async defs => {
 	const added = [];
@@ -79,6 +80,15 @@ const addLineFields = async defs => {
 				changed = true;
 				added.push(`${step.route}.${f.key} formula`);
 				f = { ...f, formula: want.formula };
+			}
+			// HP-03: a blueprint option the blueprint renamed (a payment method's "Bank" is "Card"); the store's own options stay.
+			if (want.kind === 'select' && Array.isArray(want.options) && Array.isArray(f.options)) {
+				const label = Object.fromEntries(want.options.map(o => [o.value, o.label]));
+				if (f.options.some(o => label[o?.value] && label[o.value] !== o.label)) {
+					changed = true;
+					added.push(`${step.route}.${f.key} option labels`);
+					f = { ...f, options: f.options.map(o => (label[o?.value] ? { ...o, label: label[o.value] } : o)) };
+				}
 			}
 			if (!['sectionlist', 'section'].includes(want.kind) || !Array.isArray(f.fields)) return f;
 			const next = [...f.fields];

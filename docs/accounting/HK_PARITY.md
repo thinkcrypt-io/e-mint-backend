@@ -77,7 +77,7 @@ Backend first (the panel pages post to it). Each WO: port HK's behaviour, add te
 |---|---|---|---|
 | HP-01 | **Posting calculations** C1–C11: `discount.ts`, posting rules, `card_charge` in the seeded chart + `upgradeBooks.js`, settings `return.exchangeTax` / `return.keepDiscount` | unit tests for each case; HK scenario figures (sale 7,250, return 1,430, COGS 2,880, stock 15,120) come out the same | done 2026-12-15 (not deployed; + built-in accounts locked, blank-barcode duplicate fix) |
 | HP-02 | **Engine guards** C12–C14: `guardBalances`, trader balances, unknown stock | refused save writes nothing; balances = journal | done 2026-12-15 (not deployed; C13 was already kept — now checked) |
-| HP-03 | **Accounts** C16 + chart modal, sub-accounts, delete/activate, chart Settings modal, Payment Method form, Mobile Bank +Add | WO-1…7 of HK's ACCOUNTS_WORK_ORDERS hold on Mint | |
+| HP-03 | **Accounts** C16 + chart modal, sub-accounts, delete/activate, chart Settings modal, Payment Method form, Mobile Bank +Add | WO-1…7 of HK's ACCOUNTS_WORK_ORDERS hold on Mint | done 2026-12-16 (backend not deployed) |
 | HP-04 | **Transactions** C15: voucher + transaction rules; pages Vouchers, Withdraw/Deposit/Transfer/Cash Out, Pay Expense, Incomes, Clearing Cheque | each page saves and posts as HK's | |
 | HP-05 | **Payments** C17: Receive / Give Payment pages with allocations, receipt | receipt against two sales clears both dues | |
 | HP-06 | **Returns + exchange** pages (by slip number) and backend exchange totals | HK T2/T12 figures | |

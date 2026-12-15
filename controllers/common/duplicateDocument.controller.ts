@@ -51,6 +51,7 @@ const duplicateDocument = ({ model, unique = '' }: any) => {
 			// The books (docs/accounting AC-03): a copied document posts like a new one.
 			const books = await booksFor(req, model, 'create', null, newDocument.toObject());
 			if (books?.error) return res.status(400).json(books.error);
+			if (books?.set) newDocument.set(books.set);
 
 			const saved = await newDocument.save();
 			if (plan)

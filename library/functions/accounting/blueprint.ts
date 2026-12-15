@@ -5,7 +5,7 @@
  * from it — change the models here, raise BOOKS_VERSION, and teach `scripts/upgradeBooks.js` what changed.
  */
 
-export const BOOKS_VERSION = 2;
+export const BOOKS_VERSION = 3;
 
 /** Fields the engine writes (docs/accounting AC-03): read-only in the plain forms. Every field of the engine's own models. */
 export const ENGINE_FIELDS: Record<string, string[] | '*'> = {
@@ -147,6 +147,13 @@ export const BOOKS_PLAN: any = {
 					]
 				},
 				{
+					"key": "parent",
+					"label": "Parent account",
+					"kind": "reference",
+					"ref": "Account",
+					"helper": "A sub-account: same group as its parent, keeps its own balance."
+				},
+				{
 					"key": "systemKey",
 					"label": "System key",
 					"kind": "text",
@@ -183,6 +190,14 @@ export const BOOKS_PLAN: any = {
 					"kind": "number",
 					"default": 0,
 					"helper": "Mobile Bank accounts only"
+				},
+				{
+					"key": "cashoutCharge",
+					"label": "Cashout charge (%)",
+					"kind": "number",
+					"min": 0,
+					"max": 100,
+					"helper": "Mobile Bank accounts only: what it takes to give cash."
 				},
 				{
 					"key": "description",
@@ -259,7 +274,7 @@ export const BOOKS_PLAN: any = {
 						},
 						{
 							"value": "bank",
-							"label": "Bank"
+							"label": "Card"
 						},
 						{
 							"value": "mobile",

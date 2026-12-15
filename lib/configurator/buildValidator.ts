@@ -51,6 +51,9 @@ const buildValidator = (config: Record<string, ConfigItem>): { insert: any; upda
 		if (max) base = base?.max(max);
 		// if (trim) base = base?.trim();
 		if (!required) base = base?.allow('');
+		// A record picker left optional can be cleared: null unsets it (a sub-account made top level again, HP-03).
+		// An empty string can't stand in, as an ObjectId won't cast from ''.
+		if (!required && (allowNull || item.populate)) base = base?.allow(null);
 
 		insert[key] = base?.messages(error(title || ''));
 		if (required && type !== 'boolean') insert[key] = insert[key].required();

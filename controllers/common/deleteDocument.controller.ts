@@ -34,6 +34,12 @@ const deleteDocument = (model: mongoose.Model<any>) => {
 			const existing = isAccountingProject((req as any).project) ? await model.findById(id) : null;
 			const books = existing ? await booksFor(req as any, model, 'delete', existing.toObject(), null) : null;
 			if (books?.error) return res.status(400).json(books.error);
+			// A used account isn't deleted but marked inactive (HK parity C16): its history stays.
+			if (books?.deactivate) {
+				await model.updateOne({ _id: existing._id }, { $set: { isActive: false } });
+				recordHistory({ req, action: 'update', model: model.modelName, doc: { ...existing.toObject(), isActive: false }, changes: [{ field: 'isActive', label: 'Active', from: existing.isActive !== false, to: false }] } as any);
+				return res.status(200).json({ message: books.deactivate, id, deactivated: true });
+			}
 			if (books && !raw) raw = await model.collection.findOne({ _id: existing._id });
 
 			// Attempt to delete the document with the given ID.

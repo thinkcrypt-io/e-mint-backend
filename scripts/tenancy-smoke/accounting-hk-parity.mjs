@@ -1,4 +1,4 @@
-// HK parity HP-01 + HP-02 (docs/accounting/HK_PARITY.md): a fresh accounting project's built-in accounts are pre-built and
+// HK parity HP-01 + HP-02 + HP-03 (docs/accounting/HK_PARITY.md): a fresh accounting project's built-in accounts are pre-built and
 // fixed, and HK's hand-checked scenario figures come out the same through the real API (percent discount, VAT, cheques,
 // card charge, return VAT). Run against a scratch backend: SMOKE_ROOT=http://localhost:<port> SMOKE_MONGO=<its db>.
 import { call, ok, done } from './lib.mjs';
@@ -142,5 +142,47 @@ r = await sell(cap._id, 'Cap', 1);
 ok('the cap sells though nothing was posted for it', r.status === 201, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
 r = await sell(shirt._id, 'Shirt', 100);
 ok('100 shirts out of 42 are refused', r.status === 400 && r.body?.code === 'not_enough_stock', `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+
+// ---- HP-03 C16: account rules on every route, sub-accounts, delete marks a used account inactive
+r = await post('accounts', { name: 'Rent', type: 'expense', group: 'cash' });
+ok('an expense account can’t sit in Cash', r.status === 400 && r.body?.code === 'account_rules', `${r.status} ${JSON.stringify(r.body)}`);
+r = await post('accounts', { name: 'Office Rent', type: 'expense' });
+ok('with no group sent, an expense goes in Expense', r.status === 201 && r.body?.doc?.group === 'expense', `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+const rent = r.body?.doc;
+r = await post('accounts', { name: 'bKash', type: 'asset', group: 'mobile_bank' });
+ok('a Mobile Bank asks for its cashout charge', r.status === 400 && /cashout charge/.test(r.body?.message || ''), `${r.status} ${JSON.stringify(r.body)}`);
+const bkash = await made('accounts', { name: 'bKash', type: 'asset', group: 'mobile_bank', cashoutCharge: 1.85 }, 'bKash at 1.85%');
+const till = await made('accounts', { name: 'Till 2', type: 'expense', parent: A.petty_cash }, 'a sub-account of Petty Cash');
+ok('…takes Petty Cash’s type and group', till?.type === 'asset' && till?.group === 'cash', `${till?.type} ${till?.group}`);
+r = await put('accounts', bank._id, { parent: A.petty_cash });
+ok('a bank can’t sit under Petty Cash', r.status === 400 && r.body?.code === 'account_parent', `${r.status} ${JSON.stringify(r.body)}`);
+const sub = await made('accounts', { name: 'Till 2a', type: 'asset', group: 'cash', parent: till._id }, 'a sub-sub-account');
+r = await put('accounts', till._id, { parent: sub._id });
+ok('no loops', r.status === 400 && /sub-account of this account/.test(r.body?.message || ''), `${r.status} ${JSON.stringify(r.body)}`);
+r = await post('accounts', { name: 'Top level', type: 'asset', group: 'cash', parent: null });
+ok('a create sending parent: null is fine', r.status === 201, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+if (r.body?.doc?._id) await del('accounts', r.body.doc._id);
+r = await put('accounts', bank._id, { openingBalance: 5 });
+ok('an opening balance is fixed', r.status === 400 && r.body?.code === 'account_locked', `${r.status} ${JSON.stringify(r.body)}`);
+r = await put('accounts', bank._id, { name: 'City Bank PLC', description: 'Main account' });
+ok('…but a name is not', r.status === 200, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+r = await post('payment-methods', { name: 'Rent card', paymentType: 'bank', depositTo: rent._id, charge: 0 });
+ok('a payment method deposits only to cash, bank or mobile bank', r.status === 400 && r.body?.code === 'payment_method_rules', `${r.status} ${JSON.stringify(r.body)}`);
+r = await post('payment-methods', { name: 'Odd', paymentType: 'bank', depositTo: bank._id, charge: 120 });
+ok('…with a charge up to 100%', r.status === 400, `${r.status} ${JSON.stringify(r.body)}`);
+r = await del('accounts', rent._id);
+ok('an unused account is deleted', r.status === 200 && !r.body?.deactivated && !(await all('accounts')).some(a => a._id === rent._id), `${r.status} ${JSON.stringify(r.body)}`);
+r = await del('accounts', bank._id);
+ok('a used account is marked inactive, not deleted', r.status === 200 && r.body?.deactivated && (await one('accounts', bank._id))?.isActive === false, `${r.status} ${JSON.stringify(r.body)}`);
+ok('…and keeps its balance', (await on(bank._id)) !== 0, await on(bank._id));
+r = await del('accounts', till._id);
+ok('an account with sub-accounts is marked inactive', r.body?.deactivated && /sub-accounts/.test(r.body?.message || ''), `${r.status} ${JSON.stringify(r.body)}`);
+r = await put('accounts', sub._id, { parent: null });
+ok('parent: null makes a sub-account top level again', r.status === 200 && !(await one('accounts', sub._id))?.parent, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+r = await put('accounts', bank._id, { isActive: true });
+ok('…and can be made active again', r.status === 200 && (await one('accounts', bank._id))?.isActive === true, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+r = await del('accounts', bkash._id);
+ok('unused bKash is deleted', r.status === 200 && !r.body?.deactivated, `${r.status} ${JSON.stringify(r.body)}`);
+await trial('after the account rules');
 
 done();

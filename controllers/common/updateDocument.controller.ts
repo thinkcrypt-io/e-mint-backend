@@ -68,6 +68,7 @@ const updateDocument = ({ model, allowEdits, settings }: EndwareType) => {
 			// The books (docs/accounting AC-03): a posting document is checked before it is saved.
 			const books = await booksFor(req, model, 'update', before, data.toObject());
 			if (books?.error) return res.status(400).json(books.error);
+			if (books?.set) data.set(books.set);
 
 			const saved = await data.save(hidden.length || rules ? { validateBeforeSave: false } : undefined);
 
