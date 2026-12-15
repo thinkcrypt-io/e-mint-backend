@@ -2121,3 +2121,8 @@ Decisions D14–D17 (README).
 - Verified: bots.mjs 31/31, visitor-analytics.mjs, edge tests (src + dist), headless Chrome screenshots of the tab.
 - Not deployed. Prod backfill (`markBots.js --apply`, 492 events in the dry run) waits on the user's yes.
 
+## 2026-12-15 — WO-61 deployed + prod backfill
+- The user deployed the backend; prod has `project_1_bot.kind_1_createdAt_-1` and marks new hits.
+- `node scripts/markBots.js --apply` on prod: 492 events from cloud networks marked (same as the dry run), 444
+  visitors. Last 30 days now: 2,518 page views = 290 bots + 2,228 people. A second dry run finds nothing left.
+
