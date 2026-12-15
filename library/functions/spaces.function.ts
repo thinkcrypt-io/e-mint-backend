@@ -18,7 +18,7 @@ export const RESERVED_SPACES = new Set([
 	'email', 'smtp', 'ftp', 'cdn', 'static', 'assets', 'img', 'images', 'media', 'files', 'status', 'help', 'support',
 	'blog', 'dev', 'staging', 'test', 'demo', 'login', 'signin', 'signup', 'auth', 'account', 'accounts', 'billing',
 	'pay', 'payments', 'secure', 'mint', 'mintapp', 'thinkcrypt', 'dashboard', 'console', 'edge', 'track', 'public',
-	'oauth', 'sso', 'id', 'ns1', 'ns2', 'localhost',
+	'oauth', 'sso', 'id', 'ns1', 'ns2', 'localhost', 'hades',
 ]);
 
 /** A DNS label: 3–63 of a–z, 0–9 and hyphens, starting and ending with a letter or digit. */
@@ -37,7 +37,8 @@ export const cleanAddress = (value: string) =>
 
 export type AddressCheck = { address: string; available: boolean; reason?: string; suggestion?: string; url?: string };
 
-const why = (address: string) => {
+/** Why an address can't be used ('' when it can), apart from another project having it. */
+export const why = (address: string) => {
 	if (address.length < 3) return 'Use at least 3 letters or digits.';
 	if (!LABEL.test(address)) return 'Use letters, digits and hyphens only.';
 	if (address.includes('--')) return 'No two hyphens in a row.';

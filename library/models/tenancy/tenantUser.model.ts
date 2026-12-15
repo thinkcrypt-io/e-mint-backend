@@ -47,6 +47,8 @@ const schema = new Schema<any>(
 
 		/** The organization a fresh sign-in opens. */
 		lastOrganization: { type: Schema.Types.ObjectId, ref: 'Organization' },
+		/** The product they signed up for, when not MINT itself: `hades` = on the Hades panel (docs/hades-panel HD-02). */
+		product: { type: String, enum: ['hades'], default: undefined },
 		/** Table column choices per route, like Admin.preferences (free keys). */
 		preferences: { type: Schema.Types.Mixed, default: {} },
 		modalLayout: { type: String, enum: ['modal', 'drawer'], default: 'modal' },

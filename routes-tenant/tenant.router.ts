@@ -7,6 +7,7 @@ import projectRouter from './project.router.js';
 import notificationsRouter from './notifications.router.js';
 import templatesGalleryRouter from './templatesGallery.router.js';
 import metaConnectRouter from './metaConnect.router.js';
+import hadesRouter from './hades.router.js';
 import { tenantProtect } from '../middleware/tenant/protect.tenant.middleware.js';
 import { tenantNav } from '../library/functions/tenantNav.function.js';
 import { tenantPermissions } from '../library/functions/tenantPermissions.function.js';
@@ -32,6 +33,8 @@ router.use('/templates', templatesGalleryRouter);
 router.use('/notifications', notificationsRouter);
 // Facebook Login for Business comes back here, without a Mint login (docs/social-connect MB-02).
 router.use('/meta', metaConnectRouter);
+// Hades, the AI employee: the account's Hades projects (docs/hades-panel HD-02).
+router.use('/hades', hadesRouter);
 router.use('/p/:projectId', projectRouter);
 
 // The organization's own files before a project is chosen — its logo

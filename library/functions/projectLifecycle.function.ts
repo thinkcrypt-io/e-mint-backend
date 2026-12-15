@@ -28,7 +28,7 @@ import { deleteS3ObjectIfUnused } from '../../routes-admin/file/media.helpers.js
 import { runInScope } from './tenantScope.function.js';
 import { settleProjectModels } from './dynamicModels.function.js';
 import { PANEL_PAGES, TenancyError, uniqueSlug } from './tenancy.function.js';
-import { checkAddress } from './spaces.function.js';
+import { bySlug, checkAddress, why } from './spaces.function.js';
 import { projectHooks } from './projectHooks.function.js';
 import { newProjectKey } from './projectKey.function.js';
 // Registers the website kit on projectHooks (a website project is seeded with it — WO-18).
@@ -37,6 +37,8 @@ import './websiteKit.function.js';
 import './keyValueKit.function.js';
 // …and the site builder's starter design and home page (docs/site-builder SB-03).
 import '../siteBuilder/site.js';
+// …and a Hades's first chatbot settings (docs/hades-panel HD-02).
+import './hades.function.js';
 // …and an accounting project's books: models, chart of accounts, defaults (docs/accounting AC-02).
 import './accounting/install.js';
 import ProjectWebhook from '../models/tenancy/projectWebhook.model.js';
@@ -162,10 +164,18 @@ export const createProject = async (req: any, organization: any, body: { name: s
 			throw e;
 		}
 		publicSlug = checked.address;
-	} else publicSlug = await uniqueSlug(`${org.slug}-${slug}`, async s => PANEL_PAGES.has(s) || TenantProject.exists({ publicSlug: s }));
+	} else {
+		// A Hades named like its business (docs/hades-panel HD-02) is just the business's name, not "<org>-<org>".
+		const plain = (extra.edition ?? body.edition) === 'hades' && slug === org.slug;
+		publicSlug = plain
+			? await uniqueSlug(org.slug, async s => !!why(s) || PANEL_PAGES.has(s) || !!(await TenantProject.exists(bySlug(s))))
+			: await uniqueSlug(`${org.slug}-${slug}`, async s => PANEL_PAGES.has(s) || TenantProject.exists({ publicSlug: s }));
+	}
 	body = fields as typeof body;
 	// Its business details start as the organization's (docs/pdf-templates D14).
 	// Its key names it on the public API (docs/api-builder D14).
+	// A Hades starts with its chatbot on (docs/hades-panel HD-02).
+	if ((extra.edition ?? body.edition) === 'hades') extra = { ...extra, chatbotEnabled: true };
 	const project: any = await TenantProject.create({ business: orgBusiness(org), ...body, ...extra, slug, publicSlug, organization, apiKey: newProjectKey() });
 	try {
 		await runInScope({ organization, project: project._id }, async () => {

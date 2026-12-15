@@ -17,9 +17,10 @@ export const PROJECT_TYPES = ['app', 'website', 'api', 'ecommerce', 'accounting'
 /**
  * A website project's edition (docs/seo-panel D1): `seo` = an existing site connected for SEO and analytics only. Its
  * panel logins sign in at the SEO panel (mint-seo, `app: 'seo'`), behind a setup gate. Not a `type`, so every website
- * code path keeps working.
+ * code path keeps working. `hades` = an app project that is a Hades, the AI employee (docs/hades-panel): its chatbot is
+ * on from the start and its customers use the Hades panel (mint-hades).
  */
-export const PROJECT_EDITIONS = ['seo'] as const;
+export const PROJECT_EDITIONS = ['seo', 'hades'] as const;
 /** Whose media library a project uses (WO-23): its own, or the organization's shared one. */
 export const MEDIA_SCOPES = ['project', 'organization'] as const;
 
@@ -39,7 +40,7 @@ const schema = new Schema<any>(
 		/** Names the project on the public API (docs/api-builder D14): `mint_pk_…`, fine in a website's code. */
 		apiKey: { type: String, trim: true },
 		type: { type: String, enum: PROJECT_TYPES, default: 'app' },
-		/** Website projects only: `seo` for the SEO panel (docs/seo-panel D1). */
+		/** `seo` (website projects) for the SEO panel (docs/seo-panel D1); `hades` (app projects) for Hades (docs/hades-panel). */
 		edition: { type: String, enum: PROJECT_EDITIONS, default: undefined },
 		description: { type: String, trim: true, maxlength: 500 },
 		icon: { type: String, trim: true },

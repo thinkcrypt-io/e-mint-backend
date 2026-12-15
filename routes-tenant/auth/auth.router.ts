@@ -13,6 +13,8 @@ import { addOwnSessionRoutes } from '../../library/controllers/sessions/sessions
 import { tenantProtectAccount } from '../../middleware/tenant/protect.tenant.middleware.js';
 import { rateLimit } from '../../library/functions/rateLimit.function.js';
 import { redeemTicket } from '../../library/functions/templateSandbox.function.js';
+import { createProject } from '../../library/functions/projectLifecycle.function.js';
+import { HADES_PROJECT, hadesUrl, hadesWelcomeMail } from '../../library/functions/hades.function.js';
 import {
 	TenancyError,
 	createOrganization,
@@ -26,7 +28,8 @@ import {
 /**
  * /tenant/api/auth — a tenant user's account (docs/multi-tenancy WO-05).
  *
- *   POST /register                 account + organization + onboarding answers → { token }
+ *   POST /register                 account + organization + onboarding answers → { token }; with product: 'hades'
+ *                                  also its Hades project → { token, project } (docs/hades-panel HD-02)
  *   POST /login                    { token } — or { twoFactor: ticket… } when 2FA is on
  *   /2fa/*                         two-factor sign-in and settings (same as the admin's)
  *   /sessions/*                    your signed-in devices
@@ -100,6 +103,25 @@ const welcome = (user: any, organization: any) => {
 	deliver(user.email, mail.subject, mail.text, mail.html).catch((e: any) => console.log('welcome email:', e?.message));
 };
 
+/** The Hades project of a Hades sign-up, made as its owner would make it; null (logged) if it can't be. */
+const hadesProject = async (req: any, user: any, organization: any) => {
+	try {
+		// The project hooks run as for a signed-in owner.
+		Object.assign(req, { user, organization });
+		return await createProject(req, organization._id, { name: organization.name, ...HADES_PROJECT }, { createdBy: user._id });
+	} catch (e: any) {
+		console.error('hades sign-up, project:', e?.message);
+		return null;
+	}
+};
+
+/** Hades's welcome — to the setup, from MINT's own mail; never holds up the sign-up. */
+const hadesWelcome = (user: any, organization: any, project: any) => {
+	const setupUrl = `${hadesUrl()}${project ? `/${project.publicSlug}` : ''}/setup`;
+	const mail = hadesWelcomeMail({ name: user.name, business: organization.name, setupUrl });
+	deliver(user.email, mail.subject, mail.text, mail.html).catch((e: any) => console.log('hades welcome email:', e?.message));
+};
+
 router.post(
 	'/register',
 	authLimit,
@@ -112,6 +134,8 @@ router.post(
 				organization: Joi.string().trim().min(1).max(120).required().messages({ 'any.required': 'Name your organization' }),
 				country: Joi.string().trim().length(2).required().messages({ 'any.required': 'Pick your country', 'string.length': 'Pick your country from the list' }),
 				onboarding: onboardingSchema.default({}),
+				// Signed up on the Hades panel (docs/hades-panel HD-02): its Hades project is made too.
+				product: Joi.string().valid('hades'),
 			}),
 			req.body
 		);
@@ -119,15 +143,23 @@ router.post(
 		if (await TenantUser.exists({ email: body.email }))
 			throw new TenancyError(400, 'An account with this email already exists — sign in instead.', 'email_taken');
 
-		const user: any = await TenantUser.create({ name: body.name, email: body.email, password: body.password });
+		const hades = body.product === 'hades';
+		const user: any = await TenantUser.create({ name: body.name, email: body.email, password: body.password, ...(hades && { product: 'hades' }) });
 		try {
 			const organization = await createOrganization({ name: body.organization, owner: user, onboarding: body.onboarding, country });
 			user.lastOrganization = organization._id;
 			await user.save();
-			welcome(user, organization);
+			// A Hades: its project, named for the business (docs/hades-panel HD-02). If that fails the account still
+			// stands — the panel's first setup step makes the project.
+			const project: any = hades ? await hadesProject(req, user, organization) : null;
+			if (hades) hadesWelcome(user, organization, project);
+			else welcome(user, organization);
 			// Off the waitlist: whoever signed up with this email has joined.
 			Waitlist.updateOne({ email: user.email, status: { $ne: 'joined' } }, { $set: { status: 'joined' } }).catch(() => undefined);
-			return { token: await tenantSessions.issueSession(user, req, 'password', organization._id) };
+			return {
+				token: await tenantSessions.issueSession(user, req, 'password', organization._id),
+				...(project && { project: { _id: String(project._id), name: project.name, publicSlug: project.publicSlug, edition: 'hades' } }),
+			};
 		} catch (e) {
 			await TenantUser.deleteOne({ _id: user._id }).catch(() => undefined);
 			throw e;

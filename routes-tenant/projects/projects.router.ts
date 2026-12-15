@@ -108,14 +108,13 @@ router.post(
 				type: Joi.string().valid(...PROJECT_TYPES).default('app'),
 				// Its address and subdomain (docs/spaces SP-01): checked in createProject, 409 address_taken when taken.
 				address: Joi.string().trim().lowercase().max(63),
-				// An SEO project (docs/seo-panel D1) is a website project; other kinds have no edition.
-				edition: Joi.string()
-					.valid(...PROJECT_EDITIONS)
-					.when('type', { is: 'website', otherwise: Joi.forbidden() })
-					.messages({ 'any.unknown': 'Only a website project can be an SEO project' }),
+				// An SEO project (docs/seo-panel D1) is a website project; a Hades (docs/hades-panel) is an app project.
+				edition: Joi.string().valid(...PROJECT_EDITIONS),
 			}),
 			req.body
 		);
+		if (body.edition === 'seo' && body.type !== 'website') throw new TenancyError(400, 'Only a website project can be an SEO project');
+		if (body.edition === 'hades' && body.type !== 'app') throw new TenancyError(400, 'A Hades is an app project');
 		const active = await TenantProject.countDocuments({ organization: req.organization._id, isActive: { $ne: false } });
 		if (active >= 100) throw new TenancyError(400, 'This organization has 100 projects — archive one first.');
 		const project: any = await createProject(req, req.organization._id, body, { createdBy: req.user._id });
