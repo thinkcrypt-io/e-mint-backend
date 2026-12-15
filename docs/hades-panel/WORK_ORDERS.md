@@ -1,0 +1,115 @@
+# Hades panel: work orders
+
+Plan: [README.md](README.md). Drafted 2026-12-16. Progress and the next step: [HANDOFF.md](HANDOFF.md).
+
+When a WO is done:
+
+- Commit and push it. Backend goes to `mint` v3 (worktree `e-mint-v3/backend`); the app goes to `aiasifistiaque/mint-hades` main, where a push is a Vercel deploy.
+- Put the help link on every new step or panel, pointing to that section of the Hades docs (`mint-ai-website/content/docs`).
+- Update the Hades website and its `chatbot-knowledge` when the product changes.
+- Write the status and the hashes here and in HANDOFF.md.
+
+The backend deploy is manual (the user), so a panel feature that needs new backend code works on prod only after that.
+
+## Status
+
+### Phase 0: the app and accounts
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| HD-01 | `mint-hades` = mint-tenant copy: the Hades theme (always on), Hades-only pages + fixed sidebar, Hades branding and sign-in look, one-step register (`product: 'hades'`) → `/setup`, the 7-step setup wizard on the existing chatbot API, Vercel project + `hades.mintapp.dev` | mint-hades | M | done 2026-12-16 (e3918ce, ea7c319) |
+| HD-02 | Register with `product: 'hades'`: org + project `type: 'app'`, `edition: 'hades'`, `chatbotEnabled`, kit chat models, Hades ChatbotSettings defaults, trial wallet. `hades` in `PROJECT_EDITIONS` and `RESERVED_SPACES`. `GET /tenant/api/hades/me` (the account's Hades projects + setup state). The tenant app sends Hades projects to the panel. Smoke `hades-register.mjs` | backend + mint-tenant | M | todo |
+| HD-03 | Panel account: pick the Hades project from `hades/me`, verify-email banner + code, reset password page, sign out everywhere, `/account` (profile, password, 2FA, sessions) | mint-hades | S | todo |
+
+### Phase 1: the setup wizard (the heart of it)
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| HD-04 | Step 1 **Your business**: `POST hades/site-read` (home + sitemap through siteCheck `fetchPage`: name from og:site_name/title, description, emails/phones, hours if listed, languages, page count); save `hades.business` + `websites[]`; "I don't have a website" path | backend + mint-hades | M | todo |
+| HD-05 | Step 2 **Meet your Hades**: name, job, tone, first message, language. Presets compile to `instructions` (`chatbot/hades/presets.ts`, editable later as "Rules"). Live bubble preview from `bubble` | backend + mint-hades | S | todo |
+| HD-06 | Step 3 **Teach Hades**: the website's pages read, file upload (existing `/documents`), Q&A (chatbot-knowledge), `POST hades/suggest` turns site pages into suggested Q&As to tick, plus the "knows enough to start" meter | backend + mint-hades | M | todo |
+| HD-07 | Step 4 **Skills**: six cards with switches and each one's single setting; `hades.skills` saved; the engine offers only the tools that are on (skills that aren't built yet show "coming soon") | backend + mint-hades | M | todo |
+| HD-08 | Step 5 **Power**: provider `hades` (credits, Thinkcrypt's key, Haiku 5.5) added to `CHATBOT_PROVIDERS`; the credits card shows the trial balance; the own-key card uses the existing provider + key + Test | backend + mint-hades | S | todo |
+| HD-09 | Step 6 **Try it**: test chat on the existing `/try` with tool calls returned and shown; "Fix this answer" saves a Q&A | backend + mint-hades | S | todo |
+| HD-10 | Step 7 **Install** + **Go live**: website line with platform tabs, "Email it to my developer", **Check install** (`hades/check-install` finds chat.js with this key on their page); Cloudflare, Messenger & Instagram, WhatsApp through the existing flows; Go live sets `live` + `hades.setup.liveAt` | backend + mint-hades | M | todo |
+| HD-11 | Wizard comfort: resume at the saved step, skip with defaults, progress saved per field, Home checklist for skipped steps, one help link per step | mint-hades | S | todo |
+
+### Phase 2: the six skills, for real
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| HD-12 | `search_knowledge` as a real tool once knowledge passes the prompt cap (search the articles and pages, return the best few), so big businesses fit | backend | M | todo |
+| HD-13 | `capture_lead` alerts (email + panel notification to the skill's people) and `handover_to_human` rules (they ask / unhappy / not sure) with alerts and the existing pause | backend | S | todo |
+| HD-14 | `check_product_availability`: sources = a Mint store you own, a CSV/sheet into kit `hades-products`, or a Shopify / WooCommerce feed (6 h cache); answers stock, price, variants | backend + mint-hades | M | todo |
+| HD-15 | `book_appointment`: kit `appointments`, weekly hours, slot length, gap, days ahead, closed days; free slots; confirmation to both sides with a cancel link; the Bookings page | backend + mint-hades | L | todo |
+| HD-16 | `send_email`: email the customer (quote, summary, confirmation) from the Hades sender with reply-to the business and the team copied; daily cap; logged on the conversation | backend | M | todo |
+
+### Phase 3: everyday pages
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| HD-17 | **Home**: `hades/overview` (live state, today's chats / leads / bookings, credits, recent conversations), setup checklist | backend + mint-hades | M | todo |
+| HD-18 | **Inbox**: every channel, filters, thread by day, take over / give back, reply (website live over the socket; Messenger / Instagram / WhatsApp through the staff send), notes, new-message sound + tab badge | mint-hades (+ backend staff send per channel) | L | todo |
+| HD-19 | **Leads**: list, status, the chat beside it, export CSV | mint-hades | S | todo |
+| HD-20 | **Knowledge** page + **Unanswered** (`hades/unanswered`: questions Hades couldn't answer, grouped; "Add the answer" makes a Q&A) | backend + mint-hades | M | todo |
+| HD-21 | **Skills**, **Hades** (persona, rules, bubble look, voice) and **Install** pages: the wizard's screens as tabs, with status and last activity per channel | mint-hades | M | todo |
+| HD-22 | **Team**: invite teammates as project members (Member role), who answer the Inbox; remove; roles limited to Owner / Teammate | mint-hades | S | todo |
+
+### Phase 4: credits and plans
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| HD-23 | `HadesWallet` + `HadesLedger`; trial on register; charge per reply on provider `hades`; out of credits → fallback line + email; low-balance email; **Power & credits** page (balance, usage by day, ledger) | backend + mint-hades | M | todo |
+| HD-24 | Buy credits: packs and checkout (gateway: question 3), receipts | backend + mint-hades | L | waits for questions 1 and 3 |
+| HD-25 | Plans (Trial, Solo, Growth, Agency): limits on Hades count, channels, knowledge size, teammates, included credits; enforced; upgrade screen | backend + mint-hades | M | waits for question 1 |
+| HD-26 | Super admin: Oversight → Hades accounts (list, credits ± with a reason, plan, suspend) | admin + backend | S | todo |
+
+### Phase 5: launch
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| HD-27 | Hades website: "Hire Hades" and "Sign in" go to hades.mintapp.dev; the docs get a "Set up in the panel" section per wizard step (the help links' targets); `chatbot-knowledge` updated | mint-ai-website + Mint project "mint ai" | S | todo |
+| HD-28 | Hades sells Hades: the "mint ai" project hires its own Hades (its knowledge already exists) and the site runs it | mint-ai-website | S | todo |
+| HD-29 | A demo login (view only, 1-hour link like DL-01…06) into a filled Hades, linked from the site | backend + mint-ai-website | S | todo |
+
+Order: HD-01 → 02 → 03 → 04 to 11 (the wizard, in step order) → 13 → 17 → 18 → 19 → 23 → 27. Then the rest by the
+user's pick. HD-24 and HD-25 wait for answers to questions 1 and 3.
+
+## Specs
+
+### HD-01: the app (done 2026-12-16)
+
+- Repo `e-mint/mint-hades` → `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`, domain `hades.mintapp.dev`, port 3800 locally.
+- A copy of mint-tenant (D3): `git archive` of mint-tenant 74e9f58, then the Hades changes. Env as mint-tenant: `NEXT_PUBLIC_BACKEND=https://api.mintapp.cloud/tenant/api`, `NEXT_PUBLIC_URL=https://hades.mintapp.dev`, `NEXT_PUBLIC_SIDEBAR_TYPE=server`. Push to main deploys.
+- `panel.ts`: `IS_HADES_PANEL`, `APP_NAME='Hades'`, the three allow-lists; `proxy.ts` `hadesHidden()` redirects any other page to `/dashboard` or `/<project>/chatbot`. `useSidebarNav.ts` `HADES_NAV` (Home, Set up Hades, Inbox, Hades, Knowledge, Voice, Install, Messenger & Instagram, Team).
+- Theme: `hades` in `palettes.ts` (light + dark palettes and a full look), `DEFAULT_THEME='hades'`, `HADES_THEME_ONLY` forces it and hides the Themes menu item; `theme/index.ts` global CSS defaults are the Hades look too, so signed-out pages match. Inter Tight via a Google Fonts stylesheet in `app/layout.tsx` (not `next/font/google`).
+- Branding: metadata, manifest, `icon.svg`, `apple-icon.png` and `public/icons/*` from the Hades mark; `AuthFrame.tsx` redrawn in the website's look (ink band, ember eye, square fields); `/` redirects to `/dashboard`.
+- Register: one step (name, email, password, business, country), sends `product: 'hades'`; if the server refuses `product` (HD-02 not deployed) it signs up without it. Then `/setup` (`sessionStorage panel:next`, read once by `NotLoggedIn`).
+- `/setup` (`src/app/setup`): with no project, step 1 creates it (`type: 'app'`, `edition: 'hades'`, retried without `edition` if refused) and opens `/<project>/setup?step=2`. Steps 2–7 save through `PUT chatbot` (name/greeting/instructions, websites, collectLeads, provider/key/model, live), Try it is the chatbot's DemoChat, and each step has a "How this works" link to hades.tcrypt.site/docs. Done steps: from the settings, else localStorage `hades-setup:<project id>` (moves to the server in HD-04). A locked project (no `chatbotEnabled`) shows a banner and can't save — that's every new project until HD-02 is deployed.
+
+### HD-02: register a Hades
+
+- `routes-tenant/auth/auth.router.ts` register: optional `product: Joi.valid('hades')`. When it's `hades`: after `createOrganization`, `createProject(req, org, { name: <organization>, type: 'app' }, { edition: 'hades', chatbotEnabled: true })`. Then install the kit chat models (as the first chatbot save does), write ChatbotSettings `{ name: 'Hades', provider: 'hades', live: false, hades: { setup: { step: 1, done: {} } } }` and the trial wallet (once HD-23 exists; until then, nothing).
+- Skip the tenant onboarding questions and the Mint welcome email, and send a Hades welcome instead ("Your Hades is ready to set up", link to `/setup`).
+- `GET /tenant/api/hades/me` → `{ user, projects: [{ _id, name, publicSlug, setup, live }] }` for projects with `edition: 'hades'` in the user's organizations.
+- mint-tenant: a project with `edition: 'hades'` shows "Open in Hades" and goes to hades.mintapp.dev, not the Mint pages.
+- `hades` in `RESERVED_SPACES` (and a check that no project already uses it).
+- Smoke `scripts/tenancy-smoke/hades-register.mjs`: register → token → `hades/me` lists one project at step 1 → a second register with the same email is refused → a plain register (no product) still makes no project.
+
+### Facade routes (HD-04 onward)
+
+Mounted at `/tenant/api/p/:projectId/hades`, for the owner and project members:
+
+| Route | WO |
+|---|---|
+| `GET /` → setup state, business, persona, skills, live | HD-04 |
+| `PUT /setup` `{ step, done }` | HD-04 |
+| `POST /site-read` `{ url }` | HD-04 |
+| `PUT /business`, `PUT /agent` | HD-04, HD-05 |
+| `POST /suggest` → suggested Q&As | HD-06 |
+| `PUT /skills` | HD-07 |
+| `POST /check-install` `{ url }` | HD-10 |
+| `POST /go-live`, `POST /pause` | HD-10 |
+| `GET /overview` | HD-17 |
+| `GET /unanswered` | HD-20 |
+| `GET /wallet`, `GET /ledger` | HD-23 |
