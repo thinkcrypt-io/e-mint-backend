@@ -72,6 +72,8 @@ const settingsOf = async (books: Books) => {
 	const s: any = books.has('accounting-settings') ? await books.M('accounting-settings').findOne({}).lean() : null;
 	return {
 		allowNegativeStock: s?.inventory?.allowNegativeStock !== false,
+		// Settings › Account › Allow negative account balance: off unless switched on, as in DiziCashier and HK (C12).
+		allowNegativeBalance: s?.account?.allowNegativeBalance === true,
 		// Settings › Return / Exchange (HK parity C5): both on unless switched off.
 		exchangeTax: s?.returns?.exchangeTax !== false,
 		exchangeKeepDiscount: s?.returns?.exchangeKeepDiscount !== false,
@@ -97,6 +99,7 @@ const contextFor = async (books: Books, kind: Kind, doc: any, sourceId: string):
 	]);
 	const productMap = new Map<string, any>(products.map((p: any) => [String(p._id), p]));
 	const levels = new Map<string, Level>(stocks.map((s: any) => [`${sid(s.product)}@${sid(s.warehouse)}`, { inHand: Number(s.inHand) || 0, avgCost: Number(s.avgCost) || 0 }]));
+	const stocked = new Set<string>(stocks.map((s: any) => sid(s.product)));
 	// Before an edit is written, this document's own earlier moves still count in the levels: take them out.
 	for (const m of [...own].reverse()) {
 		const k = `${sid(m.product)}@${sid(m.warehouse)}`;
@@ -116,7 +119,8 @@ const contextFor = async (books: Books, kind: Kind, doc: any, sourceId: string):
 		methodAccount: (id: any) => byMethod.get(sid(id)),
 		methodCharge: (id: any) => chargeOf.get(sid(id)) || 0,
 		product: (id: any) => productMap.get(sid(id)),
-		level: (p, w) => levels.get(`${p}@${w}`) || { inHand: 0, avgCost: 0 },
+		// A product with no stock record anywhere has had nothing posted yet: its stock isn't refused (C14).
+		level: (p, w) => levels.get(`${p}@${w}`) || { inHand: 0, avgCost: 0, ...(!stocked.has(p) && { known: false }) },
 		saleCost: (_sale, product) => saleCosts?.get(product),
 		defaultWarehouse: warehouses[0] ? String(warehouses[0]._id) : '',
 		allowNegativeStock: settings.allowNegativeStock,
@@ -269,6 +273,48 @@ const checkDelete = async (books: Books, kind: Kind, doc: any) => {
 		throw new BooksError('This product has stock movements; it can’t be deleted', 'books_in_use');
 };
 
+/** Cash, Bank and Mobile Bank: the accounts "Allow negative account balance" guards. */
+export const MONEY_GROUPS = ['cash', 'bank', 'mobile_bank'];
+const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * What each account a posting takes money out of: credits less debits, only where that is above zero (money coming in
+ * is never refused).
+ */
+export const takenFrom = (lines: { account: string; debit: number; credit: number }[]) => {
+	const out = new Map<string, number>();
+	for (const l of lines) out.set(String(l.account), (out.get(String(l.account)) || 0) + (Number(l.credit) || 0) - (Number(l.debit) || 0));
+	return new Map([...out].filter(([a, n]) => isId(a) && r2(n) > 0).map(([a, n]) => [a, r2(n)]));
+};
+
+/** The refusal for one account, or null: `has` is its balance without this document, `takes` what the posting takes out. */
+export const negativeBalance = (name: string, has: number, takes: number) =>
+	r2(has - takes) < 0
+		? new BooksError(`${name} has ${money(has)}; this takes ${money(takes)}. Negative account balances are turned off in Settings › Account.`, 'books_negative_balance')
+		: null;
+
+/**
+ * Settings › Account › Allow negative account balance (HK parity C12): refuses a document that takes a Cash, Bank or
+ * Mobile Bank account below zero. The balance is the account's journal without this document's own earlier lines
+ * (an edit replaces them).
+ */
+const guardBalances = async (books: Books, lines: Posting['lines'], sourceId: string, allow: boolean) => {
+	if (allow) return;
+	const taken = takenFrom(lines);
+	if (!taken.size) return;
+	const accounts: any[] = await books.M('accounts').find({ _id: { $in: [...taken.keys()].map(oid) }, group: { $in: MONEY_GROUPS } }, { name: 1 }).lean();
+	if (!accounts.length) return;
+	const sums: any[] = await books.M('journal').aggregate([
+		{ $match: { account: { $in: accounts.map(a => a._id) }, ...(sourceId ? { sourceId: { $ne: sourceId } } : {}) } },
+		{ $group: { _id: '$account', d: { $sum: '$debit' }, c: { $sum: '$credit' } } },
+	]);
+	const by = new Map(sums.map(s => [String(s._id), r2((Number(s.d) || 0) - (Number(s.c) || 0))]));
+	for (const a of accounts) {
+		const e = negativeBalance(a.name || 'This account', by.get(String(a._id)) || 0, taken.get(String(a._id)) || 0);
+		if (e) throw e;
+	}
+};
+
 export type BooksPlan = { error?: { message: string; code: string }; apply?: (saved: any) => Promise<Posting | null> };
 
 /**
@@ -309,7 +355,11 @@ export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'cr
 	try {
 		if (route === 'accounts') builtInAccountRules(action, before, after);
 		if (action === 'delete') await checkDelete(books, kind, before);
-		else postingFor(kind, after, await contextFor(books, kind, after, sourceId));
+		else {
+			const ctx = await contextFor(books, kind, after, sourceId);
+			const posting = postingFor(kind, after, ctx);
+			await guardBalances(books, posting.lines, sourceId, (await settingsOf(books)).allowNegativeBalance);
+		}
 	} catch (e: any) {
 		if (e instanceof BooksError) return { error: { message: e.message, code: e.code } };
 		throw e;

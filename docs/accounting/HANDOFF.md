@@ -293,3 +293,12 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   with no barcode was refused since e8cd3ffa — blanks are skipped now. Checks: jest 57/57, smokes
   `accounting-engine.mjs` + new `accounting-hk-parity.mjs` all pass on a local backend. **To do on prod:** deploy
   backend, then `node scripts/upgradeBooks.js` (dry run) → `--apply`; `uniqueBarcodes.js` as before.
+- 2026-12-15 **HP-02 engine guards** (backend v3, **NOT deployed**). `engine.ts`: Settings › Account › *Allow negative
+  account balance* is now obeyed — **off unless switched on** (as DiziCashier/HK): a save or edit that takes a Cash, Bank
+  or Mobile Bank account (groups `cash`/`bank`/`mobile_bank`) below zero answers 400 `books_negative_balance` ("Petty
+  Cash has 0.00; this takes 1,430.00. …") and saves nothing; the balance leaves out the document's own earlier lines;
+  money coming in is never refused (`takenFrom`, `negativeBalance`, `guardBalances`). Stock: with negative stock off, a
+  product with no stock record anywhere (nothing posted yet) is `known: false` and not refused (posting.ts `Level`);
+  a known product short of stock still is. Customer/supplier balances were already kept from the journal; the smoke
+  now checks them. Note for prod: stores whose cash went negative before will now be refused further cash-out until
+  they top it up or switch the setting on. Checks: jest 62/62 (new `engineGuards.test.ts`), both smokes pass.

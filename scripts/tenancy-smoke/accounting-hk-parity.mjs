@@ -1,4 +1,4 @@
-// HK parity HP-01 (docs/accounting/HK_PARITY.md): a fresh accounting project's built-in accounts are pre-built and
+// HK parity HP-01 + HP-02 (docs/accounting/HK_PARITY.md): a fresh accounting project's built-in accounts are pre-built and
 // fixed, and HK's hand-checked scenario figures come out the same through the real API (percent discount, VAT, cheques,
 // card charge, return VAT). Run against a scratch backend: SMOKE_ROOT=http://localhost:<port> SMOKE_MONGO=<its db>.
 import { call, ok, done } from './lib.mjs';
@@ -108,17 +108,39 @@ ok('COGS 10 × 360', sale?.costOfGoods === 3600, sale?.costOfGoods);
 ok('3% card charge 150 booked', (await on(A.card_charge)) === 150, await on(A.card_charge));
 ok('Sales 6,900, Tax Collected 350', (await on(A.sales)) === -6900 && (await on(A.tax_collected)) === -350, `${await on(A.sales)} ${await on(A.tax_collected)}`);
 
+// ---- HP-02 C13: customer / supplier balances kept from the journal
+ok('customer owes 7,250 − 5,000', (await one('traders', cust._id))?.balance === 2250, (await one('traders', cust._id))?.balance);
+ok('we owe the supplier 18,900 − 15,000', (await one('traders', supp._id))?.balance === 3900, (await one('traders', supp._id))?.balance);
+
 // ---- return 2 shirts: 1,430 with 40 discount share and 70 VAT
-const ret = await made(
-	'sale-returns',
-	{ date: new Date().toISOString(), sale: sale._id, customer: cust._id, warehouse: W1, items: [{ product: shirt._id, productName: 'Shirt', quantity: 2, price: 700 }], discount: 40, taxAmount: 70, refundType: 'cash_back', refundAmount: 1430, refundAccount: A.petty_cash },
-	'return of 2 shirts'
-);
+const retBody = { date: new Date().toISOString(), sale: sale._id, customer: cust._id, warehouse: W1, items: [{ product: shirt._id, productName: 'Shirt', quantity: 2, price: 700 }], discount: 40, taxAmount: 70, refundType: 'cash_back', refundAmount: 1430 };
+// HP-02 C12: Petty Cash holds nothing, and negative balances are off by default
+r = await post('sale-returns', { ...retBody, refundAccount: A.petty_cash });
+ok('a refund out of empty Petty Cash is refused', r.status === 400 && r.body?.code === 'books_negative_balance', `${r.status} ${JSON.stringify(r.body)}`);
+ok('…in words', /^Cash Box has 0\.00; this takes 1,430\.00/.test(r.body?.message || ''), r.body?.message);
+ok('…and nothing was saved', (await all('sale-returns')).length === 0 && (await on(A.petty_cash)) === 0, (await all('sale-returns')).length);
+const settings = (await all('accounting-settings'))[0];
+r = await put('accounting-settings', settings._id, { account: { ...(settings.account || {}), allowNegativeBalance: true } });
+r = await post('sale-returns', { ...retBody, refundAccount: A.petty_cash, date: new Date().toISOString() });
+ok('with "Allow negative account balance" on it goes through', r.status === 201, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+if (r.body?.doc?._id) await del('sale-returns', r.body.doc._id);
+await put('accounting-settings', settings._id, { account: { ...(settings.account || {}), allowNegativeBalance: false } });
+ok('deleting it puts Petty Cash back to 0', (await on(A.petty_cash)) === 0, await on(A.petty_cash));
+const ret = await made('sale-returns', { ...retBody, refundAccount: bank._id }, 'return of 2 shirts, refunded from the bank');
 await trial('return');
 ok('return total 1,430', ret?.total === 1430, ret?.total);
 ok('VAT back off Tax Collected (350 − 70)', (await on(A.tax_collected)) === -280, await on(A.tax_collected));
 ok('Sales 6,900 − 1,360', (await on(A.sales)) === -5540, await on(A.sales));
 s = (await all('stocks', `&product=${shirt._id}`))[0];
 ok('42 shirts at 360', s?.inHand === 42 && s?.avgCost === 360, JSON.stringify(s));
+
+// ---- HP-02 C14: with negative stock off, a product nothing was posted for isn't refused; a known one short of stock is
+await put('accounting-settings', settings._id, { inventory: { ...(settings.inventory || {}), allowNegativeStock: false } });
+const cap = await made('products', { name: 'Cap', kind: 'product', sellingPrice: 100, buyingPrice: 60 }, 'a cap, never stocked');
+const sell = (product, name, quantity) => post('sales', { date: new Date().toISOString(), customer: cust._id, warehouse: W1, items: [{ product, productName: name, quantity, price: 100, discount: 0 }], discountType: 'amount', discount: 0, taxAmount: 0, payments: [] });
+r = await sell(cap._id, 'Cap', 1);
+ok('the cap sells though nothing was posted for it', r.status === 201, `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+r = await sell(shirt._id, 'Shirt', 100);
+ok('100 shirts out of 42 are refused', r.status === 400 && r.body?.code === 'not_enough_stock', `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
 
 done();

@@ -86,7 +86,8 @@ export type SystemKey =
 
 export type Line = { account: string; debit: number; credit: number; trader?: string; warehouse?: string; costCentre?: string; note?: string };
 export type Move = { product: string; warehouse: string; quantity: number; unitCost: number };
-export type Level = { inHand: number; avgCost: number };
+/** `known: false` — nothing has been posted for this product yet, so its stock can't be refused (HK parity C14). */
+export type Level = { inHand: number; avgCost: number; known?: boolean };
 export type ProductInfo = { kind?: string; name?: string; buyingPrice?: number };
 
 export type Ctx = {
@@ -191,13 +192,14 @@ class Builder {
 	stockOut(product: string, warehouse: string, quantity: number, atCost?: number) {
 		if (!(quantity > 0)) return 0;
 		const l = this.level(product, warehouse);
-		if (!this.ctx.allowNegativeStock && l.inHand - quantity < -1e-9) {
+		if (!this.ctx.allowNegativeStock && l.known !== false && l.inHand - quantity < -1e-9) {
 			const name = this.ctx.product(product)?.name || 'This product';
 			throw new BooksError(l.inHand > 0 ? `Only ${l.inHand} of ${name} in stock` : `${name} is out of stock`, 'not_enough_stock');
 		}
 		const avg = num(l.avgCost) || (l.inHand <= 0 ? num(this.ctx.product(product)?.buyingPrice) : 0);
 		const cost = r4(atCost ?? avg);
-		this.levels.set(`${product}@${warehouse}`, applyMove(l, -quantity, cost));
+		// Still unknown after going out: a second line of the same product isn't refused either.
+		this.levels.set(`${product}@${warehouse}`, { ...applyMove(l, -quantity, cost), ...(l.known === false && { known: false }) });
 		this.moves.push({ product, warehouse, quantity: -quantity, unitCost: cost });
 		return quantity * cost;
 	}
