@@ -58,6 +58,17 @@ const idsIn = (html: string, key: string) => {
 	return [...found];
 };
 
+/** Why a fetch failed, in words: Node's "fetch failed" says nothing. */
+const unreachable = (e: any) => {
+	const code = String(e?.cause?.code || '');
+	if (e?.name === 'TimeoutError') return 'it took too long';
+	if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'no website answers at that address — check the spelling';
+	if (code === 'ECONNREFUSED') return 'it refused the connection';
+	if (code === 'ECONNRESET') return 'the connection was cut off';
+	if (/CERT|SSL|TLS/i.test(code + ' ' + (e?.cause?.message || ''))) return 'its security certificate isn’t valid';
+	return e?.cause?.message || e?.message || 'unknown error';
+};
+
 /** The page's HTML, following up to 3 redirects (each address checked). */
 export const fetchPage = async (start: string): Promise<{ html: string; status: number; url: string; headers: Record<string, string> } | string> => {
 	let current = start;
@@ -67,7 +78,7 @@ export const fetchPage = async (start: string): Promise<{ html: string; status: 
 		const res = await fetch(current, { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'MINT-site-check/1.0', accept: 'text/html' } }).catch(
 			(e: any) => e as Error
 		);
-		if (res instanceof Error) return `Couldn’t reach ${current} (${res.name === 'TimeoutError' ? 'it took too long' : res.message}).`;
+		if (res instanceof Error) return `Couldn’t reach ${current} (${unreachable(res)}).`;
 		if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
 			current = new URL(res.headers.get('location')!, current).toString();
 			continue;

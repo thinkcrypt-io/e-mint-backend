@@ -22,6 +22,9 @@ export const HADES_PROJECT = { type: 'app', edition: 'hades' } as const;
 /** Set on a project made as a Hades (createProject's `extra`). */
 export const hadesExtra = (edition?: string) => (edition === 'hades' ? { chatbotEnabled: true } : {});
 
+/** Hades's settings before anything is chosen: named Hades, on the built-in AI, not live. */
+export const hadesDefaults = () => ({ name: 'Hades', provider: 'runpod', model: MODEL_CHOICES.runpod?.[0]?.value || '', live: false });
+
 /**
  * Hades's first settings (projectHooks.created): named Hades, on the built-in AI (runpod, no key), not live. The chat
  * models are built by the first save, as for any chatbot. A problem is logged — the project still opens.
@@ -31,13 +34,19 @@ const seedHades = async (_req: any, project: any) => {
 	try {
 		await runInScope({ organization: project.organization, project: project._id }, async () => {
 			if (await ChatbotSettings.exists({})) return;
-			await ChatbotSettings.create({ name: 'Hades', provider: 'runpod', model: MODEL_CHOICES.runpod?.[0]?.value || '', live: false });
+			await ChatbotSettings.create(hadesDefaults());
 		});
 	} catch (e: any) {
 		console.error('hades settings:', e?.message);
 	}
 };
 projectHooks.onCreated(seedHades);
+
+const STEPS = ['business', 'agent', 'knowledge', 'skills', 'power', 'test', 'install'];
+const setupSummary = (setup: any) => {
+	const done = STEPS.filter(k => setup?.done?.[k]);
+	return { step: setup?.step || 1, done: done.length, of: STEPS.length, complete: done.length === STEPS.length || !!setup?.liveAt };
+};
 
 /** GET /tenant/api/hades/me — the account's Hades projects, in every organization it can open them in. */
 export const hadesProjects = async (user: any) => {
@@ -60,7 +69,7 @@ export const hadesProjects = async (user: any) => {
 			.sort({ createdAt: 1 })
 			.lean();
 		const settings: any[] = projects.length
-			? await runUnscoped(() => ChatbotSettings.find({ project: { $in: projects.map(p => p._id) } }, { project: 1, live: 1 }).lean())
+			? await runUnscoped(() => ChatbotSettings.find({ project: { $in: projects.map(p => p._id) } }, { project: 1, live: 1, 'hades.setup': 1 }).lean())
 			: [];
 		const of = new Map(settings.map(s => [String(s.project), s]));
 		for (const p of projects)
@@ -70,6 +79,8 @@ export const hadesProjects = async (user: any) => {
 				publicSlug: p.publicSlug,
 				organization: { _id: String(m.organization._id), name: m.organization.name },
 				live: !!of.get(String(p._id))?.live,
+				// How far the setup got (HD-04): the steps done, and the one to open
+				setup: setupSummary(of.get(String(p._id))?.hades?.setup),
 				createdAt: p.createdAt,
 			});
 	}

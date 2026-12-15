@@ -9,7 +9,7 @@ const TTL = 6 * 60 * 60 * 1000;
 const WAIT_MS = 9000;
 const PER_PAGE = 6000;
 const LONG_PAGE = 8000;
-const MAX_PAGES = 80;
+export const MAX_PAGES = 80;
 const FETCH_MS = 12000;
 
 type Site = { at: number; text: string; pages: number };

@@ -146,6 +146,40 @@ const schema = new Schema<any>(
 		},
 		/** Per provider: { key (sealed), last4, region?, ok, checkedAt, error }. Never read back to the panel. */
 		voiceKeys: { type: Schema.Types.Mixed, select: false },
+		/*
+		 * The Hades panel (docs/hades-panel D6, HD-04): how far the setup got, and step 1's "Your business" — read from
+		 * the website (POST hades/site-read) and corrected by the owner. Any project may have it; a Hades always does.
+		 */
+		hades: {
+			setup: {
+				step: { type: Number, min: 1, max: 7, default: 1 },
+				done: {
+					business: { type: Boolean, default: false },
+					agent: { type: Boolean, default: false },
+					knowledge: { type: Boolean, default: false },
+					skills: { type: Boolean, default: false },
+					power: { type: Boolean, default: false },
+					test: { type: Boolean, default: false },
+					install: { type: Boolean, default: false },
+				},
+				liveAt: { type: Date },
+			},
+			business: {
+				name: { type: String, trim: true, maxlength: 120, default: '' },
+				about: { type: String, trim: true, maxlength: 1000, default: '' },
+				website: { type: String, trim: true, maxlength: 300, default: '' },
+				/** "I don't have a website". */
+				noWebsite: { type: Boolean, default: false },
+				emails: { type: [String], default: [] },
+				phones: { type: [String], default: [] },
+				address: { type: String, trim: true, maxlength: 300, default: '' },
+				hours: { type: String, trim: true, maxlength: 500, default: '' },
+				languages: { type: [String], default: [] },
+				/** Pages Hades will read from the website (its sitemap, capped as the reader caps it). */
+				pages: { type: Number, min: 0, default: 0 },
+				readAt: { type: Date },
+			},
+		},
 		updatedBy: { type: Schema.Types.ObjectId, ref: 'TenantUser' },
 	},
 	{ timestamps: true }
