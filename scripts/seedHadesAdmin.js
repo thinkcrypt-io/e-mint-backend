@@ -1,0 +1,38 @@
+// The super admin's Hades pages (docs/hades-panel HD-30): their permissions and sidebar links. Safe to run again.
+// Usage: npm run build && node scripts/seedHadesAdmin.js
+import mongoose from 'mongoose';
+import dotenv from 'dotenv';
+import Permission from '../dist/library/models/permissions/model.js';
+import SidebarCategory from '../dist/library/models/sidebarcategories/model.js';
+import SidebarItem from '../dist/library/models/sidebaritems/model.js';
+
+dotenv.config();
+
+const uri = process.env.MONGO_CONNECTION_URI || process.env.MONGO_URI;
+if (!uri) throw new Error('Set MONGO_CONNECTION_URI');
+await mongoose.connect(uri);
+
+const permissions = [
+	{ key: 'hades-countries', label: 'Hades countries', description: 'The countries Hades’s sign-up offers, with flags and phone extensions', options: { create: false, view: true, edit: true, delete: false } },
+	{ key: 'hades-signups', label: 'Hades sign-ups', description: 'Everyone who has a Hades', options: { create: false, view: true, edit: true, delete: false } },
+];
+for (const p of permissions) await Permission.findOneAndUpdate({ key: p.key }, { ...p, isActive: true }, { upsert: true, setDefaultsOnInsert: true });
+
+let category = await SidebarCategory.findOne({ name: 'Hades' });
+if (!category) {
+	const top = await SidebarCategory.findOne({}, { priority: 1 }).sort({ priority: -1 }).lean();
+	category = await SidebarCategory.create({ name: 'Hades', icon: 'bot', priority: (top?.priority || 0) + 1, isActive: true });
+}
+const items = [
+	{ name: 'Sign-ups', href: 'hades-signups', icon: 'users', priority: 1, tooltip: 'Everyone who has a Hades' },
+	{ name: 'Countries', href: 'hades-countries', icon: 'globe', priority: 2, tooltip: 'Countries, flags and phone extensions' },
+];
+for (const item of items)
+	await SidebarItem.findOneAndUpdate(
+		{ href: item.href },
+		{ ...item, category: category._id, isActive: true, permissionProtected: true, permission: `view-${item.href}` },
+		{ upsert: true, setDefaultsOnInsert: true }
+	);
+
+console.log('Hades admin: permissions and sidebar ready');
+await mongoose.disconnect();

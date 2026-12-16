@@ -35,6 +35,10 @@ import {
 	publicOrganization,
 	selfPayload,
 } from '../../library/functions/tenancy.function.js';
+import { hadesUrl } from '../../library/functions/hades.function.js';
+
+/** A Hades account, or a request from the Hades panel: it may pick any country (docs/hades-panel HD-30). */
+const onHades = (req: any) => req.user?.product === 'hades' || req.get('origin') === hadesUrl();
 
 /**
  * /tenant/api/org — the organization the token works in (docs/multi-tenancy WO-06).
@@ -106,7 +110,7 @@ router.post(
 		);
 		const owned = await Organization.countDocuments({ owner: req.user._id, isActive: { $ne: false } });
 		if (owned >= 20) throw new TenancyError(400, 'You own 20 organizations already.');
-		const country = await checkCountry(body.country);
+		const country = await checkCountry(body.country, { hades: onHades(req) });
 		const organization = await createOrganization({ name: body.name, owner: req.user, onboarding: body.onboarding, country });
 		return { organization: publicOrganization(organization), ...(await switchTo(req, organization._id)) };
 	})
@@ -171,7 +175,7 @@ inOrg.put(
 		if (body.name) set.name = body.name;
 		if (body.logo !== undefined) set.logo = body.logo;
 		if (body.business) for (const k of BUSINESS_KEYS) if (k !== 'logo' && body.business[k] !== undefined) set[`business.${k}`] = body.business[k];
-		if (body.country) set.country = await checkCountry(body.country);
+		if (body.country) set.country = await checkCountry(body.country, { hades: onHades(req) });
 		if (body.onboarding) for (const [k, v] of Object.entries(body.onboarding)) set[`onboarding.${k}`] = v;
 		const organization = await Organization.findByIdAndUpdate(req.organization._id, { $set: set }, { new: true }).lean();
 		return publicOrganization(organization);

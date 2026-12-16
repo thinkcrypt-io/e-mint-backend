@@ -291,6 +291,9 @@ import {
 	tenantProjectConfig,
 } from '../library/models/tenancy/oversight.settings.js';
 import { accessUsersRouter, notificationsRouter } from '../library/controllers/notifications/_index.js';
+import HadesCountry from '../library/models/tenancy/hadesCountry.model.js';
+import { hadesCountryConfig, hadesCountrySettings, hadesSignupConfig, hadesSignupSettings } from '../library/models/tenancy/hadesAdmin.settings.js';
+import { getHadesSignup, listHadesSignups, oneHadesSignup, onlyHadesSignups } from '../library/functions/hadesSignups.function.js';
 
 const router = express.Router();
 
@@ -1584,6 +1587,29 @@ router.use(
 router.use(
 	'/tenant-projects',
 	defineRoutes({ Model: TenantProject, settings: tenantProjectSettings, permission: 'tenant-projects', route: 'tenant-projects', frontendConfig: tenantProjectConfig, replaceController: oversight, injectMiddleware: { getAll: [notSandbox.projects] } }),
+);
+
+// Hades (docs/hades-panel HD-30): every country its sign-up offers, and who has signed up.
+// The table asks for newest first, which means nothing for countries: the sign-up's order instead.
+const byCountryName = (req: any, _res: any, next: any) => {
+	if (req.meta?.sort === '-createdAt') req.meta.sort = '-priority name';
+	next();
+};
+router.use(
+	'/hades-countries',
+	defineRoutes({ Model: HadesCountry, settings: hadesCountrySettings, permission: 'hades-countries', route: 'hades-countries', frontendConfig: hadesCountryConfig, replaceController: { post: notAllowed, delete: notAllowed, copy: notAllowed }, injectMiddleware: { getAll: [byCountryName] } }),
+);
+router.use(
+	'/hades-signups',
+	defineRoutes({
+		Model: TenantUser,
+		settings: hadesSignupSettings,
+		permission: 'hades-signups',
+		route: 'hades-signups',
+		frontendConfig: hadesSignupConfig,
+		replaceController: { ...oversight, updateMany: notAllowed, export: notAllowed, getAll: listHadesSignups, getById: getHadesSignup },
+		injectMiddleware: { getAll: [onlyHadesSignups], getById: [oneHadesSignup], update: [oneHadesSignup] },
+	}),
 );
 
 // The signed-in admin's notifications, and who a record can be shared with.

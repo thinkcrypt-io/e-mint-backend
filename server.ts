@@ -15,6 +15,7 @@ import { syncDynamicModels } from './library/functions/dynamicModels.function.js
 import { ensureTenantIndexes } from './library/functions/tenantIndexes.function.js';
 import { seedStarterTemplates } from './library/functions/templateSeed.function.js';
 import { seedCountries } from './library/functions/countries.function.js';
+import { seedHadesCountries } from './library/functions/hadesCountries.function.js';
 import { schedulePreviewPurge } from './library/functions/templateSandbox.function.js';
 import { scheduleTrashPurge } from './routes-admin/file/media.admin.route.js';
 import { scheduleContentTick } from './library/functions/contentSchedule.function.js';
@@ -79,6 +80,8 @@ connectDb().then(() => {
 	seedStarterTemplates();
 	// The built-in countries (docs/widgets W-02), where missing.
 	seedCountries();
+	// Every country for Hades's sign-up (docs/hades-panel HD-30), where missing.
+	seedHadesCountries();
 	// Template previews older than 24 hours go, now and every hour (docs/templates T-04).
 	schedulePreviewPurge();
 	// Scheduled publishes and take-offs, every minute (docs/cms CMS-11).

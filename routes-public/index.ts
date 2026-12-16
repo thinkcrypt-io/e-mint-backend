@@ -13,6 +13,7 @@ import { SEARCH_WIDGET_JS } from './widgets/search.js';
 import { joinWaitlist } from '../controllers/waitlist/joinWaitlist.controller.js';
 import { rateLimit } from '../library/functions/rateLimit.function.js';
 import { countryByCode, countryPicture, listCountries } from '../library/functions/countries.function.js';
+import { listHadesCountries } from '../library/functions/hadesCountries.function.js';
 import { apiOrigin } from '../library/controllers/mcp/website.tools.js';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
 import { bySlug } from '../library/functions/spaces.function.js';
@@ -126,6 +127,16 @@ router.get('/countries', async (req, res) => {
 	try {
 		res.setHeader('Cache-Control', 'public, max-age=300');
 		res.json({ doc: (await listCountries()).map(c => withPictures(req, c)) });
+	} catch {
+		res.status(500).json({ message: 'Could not load the countries' });
+	}
+});
+
+// Every country, with flag and dialling code, for Hades's sign-up (docs/hades-panel HD-30).
+router.get('/hades-countries', async (_req, res) => {
+	try {
+		res.setHeader('Cache-Control', 'public, max-age=300');
+		res.json({ doc: await listHadesCountries() });
 	} catch {
 		res.status(500).json({ message: 'Could not load the countries' });
 	}

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { orgBusiness } from './business.function.js';
 import { listCountries, countryByCode, providersFor } from './countries.function.js';
+import { hadesCountryCode } from './hadesCountries.function.js';
 import mongoose from 'mongoose';
 import Organization from '../models/tenancy/organization.model.js';
 import OrganizationMember from '../models/tenancy/organizationMember.model.js';
@@ -300,7 +301,12 @@ export const projectPeople = async ({ search = '', id }: { search?: string; id?:
  * An organization's country from a request (docs/widgets W-02): an active
  * country's code, upper-cased — anything else is refused with a sentence.
  */
-export const checkCountry = async (code: any) => {
+export const checkCountry = async (code: any, { hades = false }: { hades?: boolean } = {}) => {
+	// Hades offers every country (docs/hades-panel HD-30), from its own list.
+	if (hades) {
+		const found = await hadesCountryCode(code);
+		if (found) return found;
+	}
 	await listCountries();
 	const c = countryByCode(code);
 	if (!c) throw new TenancyError(400, 'Pick your country from the list — that one isn’t available yet.', 'country_unknown');

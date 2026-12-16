@@ -139,7 +139,7 @@ router.post(
 			}),
 			req.body
 		);
-		const country = await checkCountry(body.country);
+		const country = await checkCountry(body.country, { hades: body.product === 'hades' });
 		if (await TenantUser.exists({ email: body.email }))
 			throw new TenancyError(400, 'An account with this email already exists — sign in instead.', 'email_taken');
 

@@ -43,7 +43,7 @@ const seedHades = async (_req: any, project: any) => {
 projectHooks.onCreated(seedHades);
 
 const STEPS = ['business', 'agent', 'knowledge', 'skills', 'power', 'test', 'install'];
-const setupSummary = (setup: any) => {
+export const setupSummary = (setup: any) => {
 	const done = STEPS.filter(k => setup?.done?.[k]);
 	return { step: setup?.step || 1, done: done.length, of: STEPS.length, complete: done.length === STEPS.length || !!setup?.liveAt };
 };

@@ -249,6 +249,8 @@ const schema = new Schema<AdminType>(
 			organizations: [String],
 			'tenant-users': [String],
 			'tenant-projects': [String],
+			'hades-countries': [String],
+			'hades-signups': [String],
 		},
 	},
 
