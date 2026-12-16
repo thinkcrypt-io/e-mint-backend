@@ -25,6 +25,7 @@ const createDocument = (model: mongoose.Model<any>) => {
 			const books = await booksFor(req, model, 'create', null, document.toObject());
 			if (books?.error) return res.status(400).json(books.error);
 			if (books?.set) document.set(books.set);
+			if (books?.code) document.$locals.code = books.code;
 			const saved = await document.save(hidden.length || rules ? { validateBeforeSave: false } : undefined);
 
 			let also: any[] = [];

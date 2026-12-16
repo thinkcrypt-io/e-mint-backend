@@ -739,6 +739,38 @@ const syncCopies = async (
 	invalidateRoute(after.route);
 };
 
+/** What the model decides about a settings field: its type, whether it's required, its list, a section list's columns. */
+const modelFacts = (f: any) =>
+	JSON.stringify([
+		f?.type,
+		f?.schema?.type,
+		!!f?.schema?.isRequired,
+		(f?.schema?.options || []).map((o: any) => o?.value ?? o),
+		(f?.schema?.section?.dataModel || []).map((d: any) => [d?.name, d?.type, !!d?.isRequired, (d?.options || []).map((o: any) => o?.value ?? o)]),
+	]);
+
+/**
+ * Brings a route's published settings and config up to its model when the model changed outside the builder
+ * (scripts/upgradeBooks.js adds the books' new fields straight to the definitions): a field the published copy lacks
+ * is added, and one whose model facts drifted (a select's list, required, a section list's columns) is regenerated
+ * with the route builder's own choices kept — otherwise the published validator refuses the new field ("x is not
+ * allowed"). Run inside the model's project scope. Returns the keys it added or regenerated (`write: false`: would).
+ */
+export const syncPublishedCopies = async (def: ModelDef, { adminId = null, write = true }: { adminId?: any; write?: boolean } = {}): Promise<string[]> => {
+	const doc: any = await RouteSettings.findOne({ route: def.route }).lean();
+	const published: any[] = doc?.data?.fields;
+	if (!Array.isArray(published)) return [];
+	const saved: ModelDef[] = (await ModelDefinition.find({}).lean()) as any;
+	const gen: any[] = settingsToData(generateSettings(def, makeTargetLookup(null, saved))).fields;
+	const pubByKey = new Map(published.map(f => [f.key, f]));
+	const own = new Set((def.fields || []).map(f => f.key));
+	const missing = new Set(gen.filter(g => own.has(g.key) && !pubByKey.has(g.key)).map(g => g.key));
+	const stale = gen.filter(g => own.has(g.key) && pubByKey.has(g.key) && modelFacts(g) !== modelFacts(pubByKey.get(g.key))).map(g => g.key);
+	if (!missing.size && !stale.length) return [];
+	if (write) await syncCopies(null, { ...def, fields: def.fields.filter(f => !missing.has(f.key)) }, def, adminId, stale);
+	return [...missing, ...stale];
+};
+
 /** Gives existing records a code, oldest first, when codes are turned on. */
 const backfillCodes = async (def: ModelDef) => {
 	const Model = compiledModel(def.name);

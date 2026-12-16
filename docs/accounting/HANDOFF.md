@@ -293,6 +293,32 @@ Deploy backend + adopt the demo (`upgradeBooks.js --adopt thinkcrypt-expense-man
   with no barcode was refused since e8cd3ffa — blanks are skipped now. Checks: jest 57/57, smokes
   `accounting-engine.mjs` + new `accounting-hk-parity.mjs` all pass on a local backend. **To do on prod:** deploy
   backend, then `node scripts/upgradeBooks.js` (dry run) → `--apply`; `uniqueBarcodes.js` as before.
+- 2026-12-16 **HP-04 transactions** (backend v3 + mint-accounting, **backend NOT deployed**). New
+  `library/functions/accounting/transactions.ts` holds HK's rules, which `engine.ts` (`transactionRules` in `booksFor`) applies:
+  - **Vouchers are typed** CP / BP / CR / BR / JV / CV. CP/BP/CR/BR name a cash or bank `account` and their lines take
+    the HK account types for that kind. JV and CV must balance and drop `account`. Codes are per kind (CP-00001,
+    BR-00001…: `BooksPlan.code` → `doc.$locals.code`). Old journal/payment/receipt become JV and contra becomes CV
+    (upgradeBooks RETIRED).
+  - **Transfers** follow the withdraw / deposit / transfer / cash-out group rules. A cash-out takes the mobile account's
+    charge %, or its own `chargePercent`; charge = amount × % and posts to the Card/Mobile Banking Charge account.
+  - **Expenses / incomes**: one record with item rows.
+  - **Cheques come only from documents.** A sale's, purchase's or payment's cheque no. opens a cheque row (sourceType,
+    source, sourceCode; `syncCheques`). It is cleared or cancelled on the row; a bounce reverses to the trader. A closed
+    cheque and its source document are locked, and a hand-added cheque is refused.
+  - **Published route copies follow the model**: new `syncPublishedCopies(def)` in `builder/models.controller.ts` runs
+    from upgradeBooks. Before this, upgradeBooks changed only the ModelDefinition, so the published RouteSettings
+    validator refused the new fields on existing stores ("chargePercent is not allowed"). This also repairs fields
+    HP-01…03 added. upgradeBooks now also makes optional a field the blueprint no longer requires (cheque trader,
+    voucher line accountName).
+  - **Panel**: VoucherForm (`/voucher-new`, `/voucher-edit/<id>`), TransactionForms (`/transfer-*`, `/expense-*`,
+    `/income-*`; cash-out summary), ChequeClear (`/cheque-clear/<id>`, from the cheque row's "Clear / Cancel"), and the
+    shared `balanceGuard.tsx`. A list's Add opens its own page whenever ACCOUNTING_PAGES has `<route>/new` (also sales,
+    purchases, quotations). The cheque list has no Add.
+  - **Checks**: jest 87/87 (new `transactions.test.ts`); parity smoke (HP-04 section) and engine smoke pass; upgradeBooks
+    dry run → apply → 0 to change; panel checked headless (cash-out 1,000 @1.85% → 18.5 charge, CP-00001, cheque
+    cleared into a bank, expense with two rows, cash-out edit).
+  - **Prod after the Heroku deploy**: run `node scripts/upgradeBooks.js` (dry run), then `--apply`. Then restart the
+    dynos so the servers drop their cached route copies.
 - 2026-12-16 **HP-03 account rules** (backend v3 + mint-accounting, **backend NOT deployed**). `engine.ts`: every route's
   account save meets HK's C16 — `accountShape` (group must belong to the type, worked out when none is sent; Mobile Bank
   needs a cashout charge 0–100, cleared on other groups; type, group, opening balance/date fixed after create) and

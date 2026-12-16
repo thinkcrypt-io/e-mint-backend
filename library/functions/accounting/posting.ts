@@ -7,6 +7,7 @@
  * Accounts are DiziCashier's seeded chart, found by `systemKey` (inventory § Accounts): stock is one perpetual
  * inventory account (*Resale Items*), sales income *Sales*, cost *Cost of Goods Sold*.
  */
+import { voucherLines } from './transactions.js';
 
 export type Kind =
 	| 'sale'
@@ -459,17 +460,15 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 		}
 
 		case 'voucher': {
+			// CP / BP / CR / BR add their cash / bank account's balancing line (HK parity C15, transactions.ts).
 			let debit = 0;
 			let credit = 0;
-			for (const l of rows(doc.lines)) {
-				const d = r2(l.debit);
-				const c = r2(l.credit);
-				if (!d && !c) continue;
+			for (const l of voucherLines(doc)) {
 				const account = need(l.account, 'Choose an account for every line');
-				debit += d;
-				credit += c;
-				b.post(account, d, { note: l.note });
-				b.post(account, -c, { note: l.note });
+				debit += l.debit;
+				credit += l.credit;
+				b.post(account, l.debit, { note: l.note });
+				b.post(account, -l.credit, { note: l.note });
 			}
 			if (!(r2(debit) > 0)) throw new BooksError('Add debit and credit lines', 'voucher_empty');
 			if (r2(debit) !== r2(credit)) throw new BooksError(`Debit (${r2(debit)}) and credit (${r2(credit)}) must be equal`, 'voucher_unbalanced');
@@ -483,7 +482,8 @@ export const postingFor = (kind: Kind, doc: any, ctx: Ctx): Posting => {
 				const bank = need(doc.bankAccount, 'Choose the bank account');
 				if (received) b.pair(bank, A('cheque_clearing'), amount);
 				else b.pair(A('cheque_payable'), bank, amount);
-			} else if (doc.status === 'bounced') {
+			} else if (doc.status === 'bounced' || doc.status === 'cancelled') {
+				// Bounced or cancelled: the amount goes back on the customer's / supplier's balance (HK's Cancel Cheque).
 				const trader = need(doc.trader, 'Choose a customer or supplier');
 				if (received) b.pair(A('accounts_receivable'), A('cheque_clearing'), amount, { trader }, {});
 				else b.pair(A('cheque_payable'), A('accounts_payable'), amount, {}, { trader });

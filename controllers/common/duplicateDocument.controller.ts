@@ -52,6 +52,7 @@ const duplicateDocument = ({ model, unique = '' }: any) => {
 			const books = await booksFor(req, model, 'create', null, newDocument.toObject());
 			if (books?.error) return res.status(400).json(books.error);
 			if (books?.set) newDocument.set(books.set);
+			if (books?.code) newDocument.$locals.code = books.code;
 
 			const saved = await newDocument.save();
 			if (plan)

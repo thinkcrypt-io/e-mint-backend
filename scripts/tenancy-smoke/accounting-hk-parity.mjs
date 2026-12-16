@@ -1,4 +1,4 @@
-// HK parity HP-01 + HP-02 + HP-03 (docs/accounting/HK_PARITY.md): a fresh accounting project's built-in accounts are pre-built and
+// HK parity HP-01 + HP-02 + HP-03 + HP-04 (docs/accounting/HK_PARITY.md): a fresh accounting project's built-in accounts are pre-built and
 // fixed, and HK's hand-checked scenario figures come out the same through the real API (percent discount, VAT, cheques,
 // card charge, return VAT). Run against a scratch backend: SMOKE_ROOT=http://localhost:<port> SMOKE_MONGO=<its db>.
 import { call, ok, done } from './lib.mjs';
@@ -184,5 +184,93 @@ ok('…and can be made active again', r.status === 200 && (await one('accounts',
 r = await del('accounts', bkash._id);
 ok('unused bKash is deleted', r.status === 200 && !r.body?.deactivated, `${r.status} ${JSON.stringify(r.body)}`);
 await trial('after the account rules');
+
+// ---- HP-04 C15: vouchers, Withdraw / Deposit / Transfer / Cash Out, Pay Expense, Incomes, cheques
+const cashId = A.petty_cash;
+const rocket = await made('accounts', { name: 'Rocket', type: 'asset', group: 'mobile_bank', cashoutCharge: 2, openingBalance: 5000 }, 'Rocket (mobile bank, 2%) with 5,000');
+const rentAc = await made('accounts', { name: 'Shop Rent', type: 'expense' }, 'an expense account');
+const commission = await made('accounts', { name: 'Commission', type: 'income' }, 'an income account');
+const today = new Date().toISOString();
+let cash0 = await on(cashId);
+const bank0 = await on(bank._id);
+r = await post('transfers', { date: today, type: 'withdraw', fromAccount: cashId, toAccount: bank._id, amount: 10 });
+ok('Withdraw from Cash is refused (Bank → Cash only)', r.status === 400 && r.body?.code === 'transfer_rule', `${r.status} ${JSON.stringify(r.body)}`);
+await made('transfers', { date: today, type: 'withdraw', fromAccount: bank._id, toAccount: cashId, amount: 2000 }, 'Withdraw 2,000 Bank → Cash');
+ok('…Cash up 2,000, Bank down 2,000', (await on(cashId)) === cash0 + 2000 && (await on(bank._id)) === bank0 - 2000, `${await on(cashId)} ${await on(bank._id)}`);
+r = await post('transfers', { date: today, type: 'deposit', fromAccount: cashId, toAccount: rocket._id, amount: 10 });
+ok('Deposit into a mobile bank is refused (Cash → Bank only)', r.status === 400 && r.body?.code === 'transfer_rule', `${r.status} ${JSON.stringify(r.body)}`);
+r = await post('transfers', { date: today, type: 'transfer', fromAccount: bank._id, toAccount: rentAc._id, amount: 10 });
+ok('Transfer into an expense account is refused', r.status === 400 && r.body?.code === 'transfer_rule', `${r.status} ${JSON.stringify(r.body)}`);
+const charge0 = await on(A.card_charge);
+const co = await made('transfers', { date: today, type: 'cash_out', fromAccount: rocket._id, toAccount: cashId, amount: 1000 }, 'Cash Out 1,000 from Rocket, no charge sent');
+const coDoc = await one('transfers', co?._id);
+ok('…the charge is Rocket’s 2% = 20', coDoc?.chargePercent === 2 && coDoc?.charge === 20, JSON.stringify(coDoc).slice(0, 300));
+ok('…Rocket pays 1,020, Cash gets 1,000, 20 to Card/Mobile Banking Charge', (await on(rocket._id)) === 3980 && (await on(A.card_charge)) === charge0 + 20, `${await on(rocket._id)} ${await on(A.card_charge)}`);
+r = await put('transfers', co._id, { chargePercent: 1.5 });
+ok('…an edit to 1.5% re-works the charge to 15', r.status === 200 && (await one('transfers', co._id))?.charge === 15 && (await on(rocket._id)) === 3985, `${r.status} ${await on(rocket._id)}`);
+
+r = await post('vouchers', { date: today, voucherType: 'CP', account: bank._id, lines: [{ account: rentAc._id, accountName: 'Shop Rent', debit: 300 }] });
+ok('CP from a bank account is refused', r.status === 400 && r.body?.code === 'voucher_rule', `${r.status} ${JSON.stringify(r.body)}`);
+r = await post('vouchers', { date: today, voucherType: 'CP', account: cashId, lines: [{ account: commission._id, accountName: 'Commission', debit: 300 }] });
+ok('CP with an income line is refused', r.status === 400 && r.body?.code === 'voucher_rule', `${r.status} ${JSON.stringify(r.body)}`);
+cash0 = await on(cashId);
+const cp = await made('vouchers', { date: today, voucherType: 'CP', account: cashId, lines: [{ account: rentAc._id, accountName: 'Shop Rent', debit: 300 }] }, 'CP 300 rent from Cash');
+ok('…numbered CP-00001', cp?.code === 'CP-00001', cp?.code);
+ok('…Cash down 300, rent up 300', (await on(cashId)) === cash0 - 300 && (await on(rentAc._id)) === 300, `${await on(cashId)} ${await on(rentAc._id)}`);
+const br = await made('vouchers', { date: today, voucherType: 'BR', account: rocket._id, lines: [{ account: commission._id, accountName: 'Commission', credit: 150 }] }, 'BR 150 commission into Rocket');
+ok('…numbered BR-00001, Rocket up 150', br?.code === 'BR-00001' && (await on(rocket._id)) === 4135, `${br?.code} ${await on(rocket._id)}`);
+r = await post('vouchers', { date: today, voucherType: 'JV', lines: [{ account: rentAc._id, accountName: 'Shop Rent', debit: 50 }, { account: cashId, accountName: 'Cash', credit: 40 }] });
+ok('an unbalanced JV is refused', r.status === 400 && /must be equal/.test(r.body?.message || ''), `${r.status} ${JSON.stringify(r.body)}`);
+r = await put('vouchers', cp._id, { voucherType: 'JV', lines: [{ account: rentAc._id, accountName: 'Shop Rent', debit: 300 }, { account: cashId, accountName: 'Cash', credit: 300 }] });
+const cpNow = await one('vouchers', cp._id);
+ok('CP edited to a JV drops its cash account and still posts 300', r.status === 200 && !cpNow?.account && (await on(rentAc._id)) === 300 && (await on(cashId)) === cash0 - 300, `${r.status} ${JSON.stringify(r.body).slice(0, 200)} ${cpNow?.account}`);
+
+cash0 = await on(cashId);
+r = await post('expenses', { date: today, payFrom: rentAc._id, items: [{ account: rentAc._id, accountName: 'Shop Rent', amount: 10 }] });
+ok('Pay Expense from an expense account is refused', r.status === 400 && r.body?.code === 'rows_rule', `${r.status} ${JSON.stringify(r.body)}`);
+r = await post('expenses', { date: today, payFrom: cashId, items: [{ account: commission._id, accountName: 'Commission', amount: 10 }] });
+ok('…and a row on an income account', r.status === 400 && r.body?.code === 'rows_rule', `${r.status} ${JSON.stringify(r.body)}`);
+await made('expenses', { date: today, payFrom: cashId, items: [{ account: rentAc._id, accountName: 'Shop Rent', amount: 200 }, { account: rentAc._id, accountName: 'Shop Rent', amount: 50 }] }, 'Pay Expense 250 from Cash in two rows');
+ok('…Cash down 250, rent up 250', (await on(cashId)) === cash0 - 250 && (await on(rentAc._id)) === 550, `${await on(cashId)} ${await on(rentAc._id)}`);
+r = await post('incomes', { date: today, depositTo: bank._id, items: [{ account: rentAc._id, accountName: 'Shop Rent', amount: 10 }] });
+ok('Incomes with an expense row is refused', r.status === 400 && r.body?.code === 'rows_rule', `${r.status} ${JSON.stringify(r.body)}`);
+await made('incomes', { date: today, depositTo: bank._id, items: [{ account: commission._id, accountName: 'Commission', amount: 500 }] }, 'Incomes 500 into the bank');
+ok('…commission 650 in all', (await on(commission._id)) === -650, await on(commission._id));
+
+// Cheques: the purchase's CHQ-1 (issued, 5,000) became a Clearing Cheque row.
+r = await post('cheques', { trader: supp._id, direction: 'received', chequeNo: 'HAND-1', amount: 5, status: 'open' });
+ok('a cheque can’t be added by hand', r.status === 400 && r.body?.code === 'cheque_rule', `${r.status} ${JSON.stringify(r.body)}`);
+const chq1 = (await all('cheques')).find(c => c.chequeNo === 'CHQ-1');
+ok('the purchase’s cheque is a row: issued, 5,000, open, its invoice and supplier', chq1 && chq1.direction === 'issued' && chq1.amount === 5000 && chq1.status === 'open' && chq1.sourceType === 'purchase' && chq1.sourceCode === purchase.code && String(chq1.trader?._id || chq1.trader) === String(supp._id), JSON.stringify(chq1).slice(0, 400));
+r = await put('cheques', chq1._id, { status: 'cleared' });
+ok('clearing needs an account', r.status === 400 && r.body?.code === 'cheque_rule', `${r.status} ${JSON.stringify(r.body)}`);
+r = await put('cheques', chq1._id, { status: 'cleared', bankAccount: rentAc._id });
+ok('…a money account', r.status === 400 && r.body?.code === 'cheque_rule', `${r.status} ${JSON.stringify(r.body)}`);
+r = await put('cheques', chq1._id, { amount: 1 });
+ok('…its amount comes from the purchase', r.status === 400 && r.body?.code === 'cheque_rule', `${r.status} ${JSON.stringify(r.body)}`);
+const bankBefore = await on(bank._id);
+r = await put('cheques', chq1._id, { status: 'cleared', bankAccount: bank._id });
+ok('cleared from the bank: Cheque Payable back to 0, bank down 5,000', r.status === 200 && (await on(A.cheque_payable)) === 0 && (await on(bank._id)) === bankBefore - 5000, `${r.status} ${JSON.stringify(r.body).slice(0, 200)} payable ${await on(A.cheque_payable)}`);
+ok('…its encash date set', !!(await one('cheques', chq1._id))?.encashDate);
+r = await put('cheques', chq1._id, { status: 'open' });
+ok('a cleared cheque doesn’t change again', r.status === 400 && /already cleared/.test(r.body?.message || ''), `${r.status} ${JSON.stringify(r.body)}`);
+r = await del('cheques', chq1._id);
+ok('…nor is deleted', r.status === 400, `${r.status} ${JSON.stringify(r.body)}`);
+r = await put('purchases', purchase._id, { payments: [{ account: bank._id, accountName: 'City Bank', amount: 4000, chequeNo: 'CHQ-1' }] });
+ok('the purchase can’t change its cleared cheque', r.status === 400 && r.body?.code === 'cheque_rule', `${r.status} ${JSON.stringify(r.body)}`);
+r = await del('purchases', purchase._id);
+ok('…nor be deleted', r.status === 400 && r.body?.code === 'cheque_rule', `${r.status} ${JSON.stringify(r.body)}`);
+
+const custBal0 = (await one('traders', cust._id))?.balance;
+const pay = await made('trader-payments', { date: today, direction: 'received', trader: cust._id, account: bank._id, amount: 800, against: 'on_account', chequeNo: 'RCV-7' }, 'a customer pays 800 by cheque RCV-7');
+const chq7 = (await all('cheques')).find(c => c.chequeNo === 'RCV-7');
+ok('…a received cheque row, the money in Cheque on Clearing', chq7?.direction === 'received' && chq7?.sourceType === 'payment' && (await on(A.cheque_clearing, 'payment')) >= 800, JSON.stringify(chq7).slice(0, 300));
+ok('…the customer owes 800 less', (await one('traders', cust._id))?.balance === custBal0 - 800, `${custBal0} → ${(await one('traders', cust._id))?.balance}`);
+r = await put('cheques', chq7._id, { status: 'cancelled' });
+ok('cancelled (bounced): the customer owes the 800 again', r.status === 200 && (await one('traders', cust._id))?.balance === custBal0, `${r.status} ${(await one('traders', cust._id))?.balance}`);
+const pay2 = await made('trader-payments', { date: today, direction: 'received', trader: cust._id, account: bank._id, amount: 100, against: 'on_account', chequeNo: 'RCV-8' }, 'another 100 by cheque RCV-8');
+r = await put('trader-payments', pay2._id, { chequeNo: '' });
+ok('the payment edited to no cheque removes its open cheque row', r.status === 200 && !(await all('cheques')).some(c => c.chequeNo === 'RCV-8'), `${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+await trial('HP-04 vouchers, transfers, expenses, incomes, cheques');
 
 done();

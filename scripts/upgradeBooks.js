@@ -7,6 +7,7 @@ import { compiledByRoute, syncDynamicModels } from '../dist/library/functions/dy
 import { BOOKS_PLAN, BOOKS_VERSION } from '../dist/library/functions/accounting/blueprint.js';
 import { seedBooks } from '../dist/library/functions/accounting/seed.js';
 import { markBooks } from '../dist/library/functions/accounting/install.js';
+import { syncPublishedCopies } from '../dist/library/controllers/builder/models.controller.js';
 
 dotenv.config();
 
@@ -54,14 +55,34 @@ const insertLike = (list, plan, want, shape) => {
 	list.splice(at < 0 ? list.length : at, 0, shape);
 };
 
+/** Select values the blueprint retired (HP-04: Mint's first voucher types, all balanced free lines), → what they became. */
+const RETIRED = { 'vouchers.voucherType': { journal: 'JV', payment: 'JV', receipt: 'JV', contra: 'CV' } };
+
+/** Moves records off retired select values; returns what it moved (or would move, in a dry run). */
+const moveRetired = async moves => {
+	const out = [];
+	for (const { route, key, map } of moves) {
+		const Model = compiledByRoute(route);
+		if (!Model) continue;
+		for (const [from, to] of Object.entries(map)) {
+			const n = await Model.countDocuments({ [key]: from });
+			if (!n) continue;
+			if (apply) await Model.updateMany({ [key]: from }, { $set: { [key]: to } }, { runValidators: false, strict: false });
+			out.push(`${n} ${route} ${from} → ${to}`);
+		}
+	}
+	return out;
+};
+
 /**
  * Fields the blueprint gained or changed after a project's books were built (a quotation line's Tax %, AC-08; HK parity
  * HP-01: per-line warehouse, cheque no., return/exchange tax and discount, the purchase discount type, the exchange
- * switches; HP-03: an account's parent and cashout charge): a missing field is added where the blueprint has it — a line field shaped like the same field in another of
+ * switches; HP-03: an account's parent and cashout charge; HP-04: the voucher kinds and cash / bank account, a cash-out's
+ * charge %, a cheque's source): a missing field is added where the blueprint has it — a line field shaped like the same field in another of
  * the project's models when there is one — a formula the blueprint changed is rewritten, and a blueprint option's
  * changed label is renamed. Nothing is removed.
  */
-const addLineFields = async defs => {
+const addLineFields = async (defs, moves = []) => {
 	const added = [];
 	const full = await ModelDefinition.find({ _id: { $in: defs.map(d => d._id) } }).lean();
 	const shapeOf = (key, kind) => {
@@ -81,6 +102,26 @@ const addLineFields = async defs => {
 				added.push(`${step.route}.${f.key} formula`);
 				f = { ...f, formula: want.formula };
 			}
+			// HP-04: options the blueprint gained are added (a voucher's CP…CV) and retired ones dropped, their records moved
+			// (upgrade() moves them); the store's own options stay, after the blueprint's.
+			if (want.kind === 'select' && Array.isArray(want.options) && Array.isArray(f.options)) {
+				const retired = RETIRED[`${step.route}.${f.key}`] || {};
+				const extras = f.options.filter(o => !retired[o?.value] && !want.options.some(w => w.value === o?.value));
+				const next = [...want.options.map(w => f.options.find(o => o?.value === w.value) || w), ...extras];
+				if (JSON.stringify(next.map(o => o?.value)) !== JSON.stringify(f.options.map(o => o?.value))) {
+					changed = true;
+					added.push(`${step.route}.${f.key} options`);
+					f = { ...f, options: next, ...(retired[f.default] && { default: want.default }) };
+				}
+				if (Object.keys(retired).length) moves.push({ route: step.route, key: f.key, map: retired });
+			}
+			// HP-04: a field the blueprint no longer requires (a cheque's trader — a received one may have none; a voucher
+			// line's account name) stops being required.
+			if (f.required && !want.required) {
+				changed = true;
+				added.push(`${step.route}.${f.key} optional`);
+				f = { ...f, required: false };
+			}
 			// HP-03: a blueprint option the blueprint renamed (a payment method's "Bank" is "Card"); the store's own options stay.
 			if (want.kind === 'select' && Array.isArray(want.options) && Array.isArray(f.options)) {
 				const label = Object.fromEntries(want.options.map(o => [o.value, o.label]));
@@ -91,14 +132,20 @@ const addLineFields = async defs => {
 				}
 			}
 			if (!['sectionlist', 'section'].includes(want.kind) || !Array.isArray(f.fields)) return f;
-			const next = [...f.fields];
+			const next = f.fields.map(x => {
+				const w = (want.fields || []).find(sub => sub.key === x?.key);
+				if (!w || !x.required || w.required) return x;
+				added.push(`${step.route}.${f.key}.${x.key} optional`);
+				return { ...x, required: false };
+			});
+			const relaxed = next.some((x, i) => x !== f.fields[i]);
 			for (const sub of want.fields || []) {
 				if (next.some(x => x?.key === sub.key)) continue;
 				const shape = shapeOf(sub.key, sub.kind);
 				insertLike(next, want.fields, sub, shape ? { ...shape, label: sub.label || shape.label } : stored(sub));
 				added.push(`${step.route}.${f.key}.${sub.key}`);
 			}
-			if (next.length === f.fields.length) return f;
+			if (next.length === f.fields.length && !relaxed) return f;
 			changed = true;
 			return { ...f, fields: next };
 		});
@@ -121,9 +168,21 @@ const upgrade = async p => {
 		if (missing.length) return { missing };
 		const defs = await ModelDefinition.find({ route: { $in: BOOKS_PLAN.steps.map(s => s.route) } }, { route: 1, system: 1 }).lean();
 		const unmarked = defs.filter(d => d.system !== 'accounting').map(d => d.route);
-		const fieldsAdded = await addLineFields(defs);
+		const moves = [];
+		const fieldsAdded = await addLineFields(defs, moves);
 		if (apply) await markBooks(defs.map(d => ({ route: d.route, id: d._id })));
 		if (apply && fieldsAdded.length) await syncDynamicModels({ force: true });
+		fieldsAdded.push(...(await moveRetired(moves)));
+		// HP-04: each route's published settings / config follow its model, or the published validator refuses a new
+		// field ("chargePercent is not allowed"); this also repairs stores HP-01…03 upgraded before this step existed.
+		const full = await ModelDefinition.find({ route: { $in: BOOKS_PLAN.steps.map(s => s.route) } }).lean();
+		const copies = [];
+		// (A dry run compares the models as they are: fields this run would add are listed above, not again here.)
+		for (const def of full) {
+			const keys = await syncPublishedCopies(def, { write: apply });
+			if (keys.length) copies.push(`${def.route} copy: ${keys.join(', ')}`);
+		}
+		fieldsAdded.push(...copies);
 		const seeded = await seedBooks(route => dryable(compiledByRoute(route)), { name: p.name });
 		return { unmarked, seeded, fieldsAdded };
 	});

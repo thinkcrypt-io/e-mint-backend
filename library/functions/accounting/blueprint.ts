@@ -5,7 +5,7 @@
  * from it — change the models here, raise BOOKS_VERSION, and teach `scripts/upgradeBooks.js` what changed.
  */
 
-export const BOOKS_VERSION = 3;
+export const BOOKS_VERSION = 4;
 
 /** Fields the engine writes (docs/accounting AC-03): read-only in the plain forms. Every field of the engine's own models. */
 export const ENGINE_FIELDS: Record<string, string[] | '*'> = {
@@ -15,6 +15,7 @@ export const ENGINE_FIELDS: Record<string, string[] | '*'> = {
 	sales: ['status', 'costOfGoods', 'receivedLater'],
 	purchases: ['status', 'paidLater'],
 	productions: ['totalCost'],
+	cheques: ['sourceType', 'source', 'sourceCode'],
 	journal: '*',
 	'stock-moves': '*',
 	stocks: '*',
@@ -2972,6 +2973,14 @@ export const BOOKS_PLAN: any = {
 					"showInTable": true
 				},
 				{
+					"key": "chargePercent",
+					"label": "Cash out charge (%)",
+					"kind": "number",
+					"min": 0,
+					"max": 100,
+					"helper": "Cash Out only: a percent of the amount, the mobile account’s own unless changed. The books work out the charge."
+				},
+				{
 					"key": "charge",
 					"label": "Charge",
 					"kind": "number",
@@ -3027,26 +3036,41 @@ export const BOOKS_PLAN: any = {
 					"label": "Voucher type",
 					"kind": "select",
 					"required": true,
-					"default": "journal",
+					"default": "CP",
 					"showInTable": true,
 					"options": [
 						{
-							"value": "journal",
-							"label": "Journal"
+							"value": "CP",
+							"label": "CP - Cash Payment"
 						},
 						{
-							"value": "payment",
-							"label": "Payment"
+							"value": "BP",
+							"label": "BP - Bank Payment"
 						},
 						{
-							"value": "receipt",
-							"label": "Receipt"
+							"value": "CR",
+							"label": "CR - Cash Receive"
 						},
 						{
-							"value": "contra",
-							"label": "Contra"
+							"value": "BR",
+							"label": "BR - Bank Receive"
+						},
+						{
+							"value": "JV",
+							"label": "JV - Journal Voucher"
+						},
+						{
+							"value": "CV",
+							"label": "CV - Contra Voucher"
 						}
 					]
+				},
+				{
+					"key": "account",
+					"label": "Cash / bank account",
+					"kind": "reference",
+					"ref": "Account",
+					"helper": "CP / CR: the cash account; BP / BR: the bank or mobile bank account. It balances the lines."
 				},
 				{
 					"key": "lines",
@@ -3062,8 +3086,7 @@ export const BOOKS_PLAN: any = {
 						{
 							"key": "accountName",
 							"label": "Account",
-							"kind": "text",
-							"required": true
+							"kind": "text"
 						},
 						{
 							"key": "debit",
@@ -3128,7 +3151,7 @@ export const BOOKS_PLAN: any = {
 					"label": "Customer / supplier",
 					"kind": "reference",
 					"ref": "Trader",
-					"required": true,
+					"required": false,
 					"showInTable": true
 				},
 				{
@@ -3222,6 +3245,36 @@ export const BOOKS_PLAN: any = {
 					"key": "note",
 					"label": "Note",
 					"kind": "textarea"
+				},
+				{
+					"key": "sourceType",
+					"label": "From",
+					"kind": "select",
+					"options": [
+						{
+							"value": "sale",
+							"label": "Sale"
+						},
+						{
+							"value": "purchase",
+							"label": "Purchase"
+						},
+						{
+							"value": "payment",
+							"label": "Payment"
+						}
+					]
+				},
+				{
+					"key": "source",
+					"label": "Source id",
+					"kind": "text"
+				},
+				{
+					"key": "sourceCode",
+					"label": "Invoice",
+					"kind": "text",
+					"showInTable": true
 				}
 			],
 			"table": [
@@ -3230,6 +3283,7 @@ export const BOOKS_PLAN: any = {
 				"issueDate",
 				"encashDate",
 				"chequeNo",
+				"sourceCode",
 				"status",
 				"amount"
 			],

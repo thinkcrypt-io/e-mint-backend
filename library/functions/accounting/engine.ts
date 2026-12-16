@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
-import { compiledByRoute, routeOfModel, syncDynamicModels } from '../dynamicModels.function.js';
+import { compiledByRoute, nextCode, routeOfModel, syncDynamicModels } from '../dynamicModels.function.js';
 import { isAccountingProject } from '../accountingPanel.function.js';
 import { BooksError, JOURNAL_SOURCE, Kind, Level, MOVE_SOURCE, Move, Posting, applyMove, postingFor, r2, Ctx, SystemKey } from './posting.js';
+import { chequeClosed, chequeRules, chequesOf, checkVoucher, keepClosedCheques, rowsRules, transferRules, VOUCHER_RULES, voucherKind } from './transactions.js';
 
 /**
  * The accounting engine (docs/accounting D3, D4; WORK_ORDERS AC-03). Runs beside Linked Relationships in the generic
@@ -224,7 +225,8 @@ const repost = async (books: Books, Model: mongoose.Model<any>, kind: Kind, sour
 		if (doc) {
 			const ctx = await contextFor(books, kind, doc, sourceId);
 			posting = postingFor(kind, doc, ctx);
-			const date = doc.date || doc.openingDate || doc.createdAt || new Date();
+			// A cheque posts on its encash (deposit) date.
+			const date = (kind === 'cheque' ? doc.encashDate : doc.date) || doc.openingDate || doc.createdAt || new Date();
 			const voucherNo = doc.code || '';
 			if (posting.lines.length) await J.insertMany(posting.lines.map(l => ({ ...l, date, voucherNo, sourceType: JOURNAL_SOURCE[kind], sourceId })));
 			await applyMoves(books, posting.moves);
@@ -252,11 +254,107 @@ const repost = async (books: Books, Model: mongoose.Model<any>, kind: Kind, sour
 		traders: uniq(lines.map(l => l.trader)),
 		products: uniq([...moves.map(m => m.product), ...(posting?.products || []).map(p => p.id)]),
 	});
+	await syncCheques(books, kind, doc, sourceId);
 	if (kind === 'payment') {
 		const docs = [before, doc].filter(Boolean);
 		await refreshSlips(books, uniq(docs.map(d => d.sale)), uniq(docs.map(d => d.purchase)));
 	}
 	return posting;
+};
+
+/** The cheque kinds: documents whose cheque rows the books keep (HK parity C15). */
+const CHEQUE_SOURCES: Kind[] = ['sale', 'purchase', 'payment'];
+const traderOf = (kind: Kind, doc: any) => (kind === 'sale' ? doc?.customer : kind === 'purchase' ? doc?.supplier : doc?.trader);
+/** The cheques model, once upgradeBooks has given it its source fields (before that the books keep no cheque rows). */
+const chequeModel = (books: Books) => {
+	if (!books.has('cheques')) return null;
+	const C = books.M('cheques');
+	return C.schema.path('source') ? C : null;
+};
+
+/**
+ * Keeps the Clearing Cheque rows of one sale / purchase / payment in step with it (HK's syncCheques): a new cheque no.
+ * opens a row, an open row follows its amount and customer / supplier, an open row whose cheque is gone is removed.
+ * Cleared and cancelled rows are left alone (the engine refuses edits that would change them).
+ */
+const syncCheques = async (books: Books, kind: Kind, doc: any | null, sourceId: string) => {
+	if (!CHEQUE_SOURCES.includes(kind)) return;
+	const C = chequeModel(books);
+	if (!C) return;
+	const want = doc ? chequesOf(kind as any, doc) : [];
+	const have: any[] = await C.find({ source: sourceId }).lean();
+	const trader = sid(traderOf(kind, doc));
+	const received = kind === 'sale' || (kind === 'payment' && doc?.direction !== 'given');
+	for (const c of want) {
+		const found = have.find(h => String(h.chequeNo) === c.chequeNo);
+		if (found) {
+			if (!chequeClosed(found.status) && (r2(found.amount) !== c.amount || sid(found.trader) !== trader))
+				await C.updateOne({ _id: found._id }, { $set: { amount: c.amount, ...(isId(trader) && { trader: oid(trader) }) } });
+			continue;
+		}
+		if (!isId(trader)) continue;
+		await C.create({
+			trader: oid(trader),
+			direction: received ? 'received' : 'issued',
+			chequeNo: c.chequeNo,
+			amount: c.amount,
+			status: 'open',
+			issueDate: doc.chequeDate || doc.date || new Date(),
+			sourceType: kind,
+			source: sourceId,
+			sourceCode: doc.code || '',
+			...(kind === 'payment' && { payment: oid(sourceId) }),
+		});
+	}
+	for (const h of have) if (!chequeClosed(h.status) && !want.some(w => w.chequeNo === String(h.chequeNo))) await C.deleteOne({ _id: h._id });
+};
+
+/** Accounts by id, for the rules. */
+const accountsById = async (books: Books, ids: any[]) => {
+	const list = uniq(ids);
+	const found: any[] = list.length ? await books.M('accounts').find({ _id: { $in: list.map(oid) } }).lean() : [];
+	return new Map<string, any>(found.map(a => [String(a._id), a]));
+};
+
+/**
+ * HK parity C15 (transactions.ts): the money screens' rules before a save, and the fields the books set — a voucher
+ * without a cash / bank side drops its account, a cash-out's charge from its percent, a cleared cheque's encash date.
+ */
+const transactionRules = async (books: Books, kind: Kind, action: 'create' | 'update', before: any, after: any, sourceId: string) => {
+	const set: Record<string, any> = {};
+	if (kind === 'voucher') {
+		const k = voucherKind(after?.voucherType);
+		const side = k ? VOUCHER_RULES[k].side : undefined;
+		const by = await accountsById(books, [...(Array.isArray(after?.lines) ? after.lines : []).map((l: any) => l?.account), side ? after?.account : null]);
+		checkVoucher(after, side && isId(after?.account) ? by.get(sid(after.account)) || null : null, by);
+		if (!side && sid(after?.account)) set.account = null;
+	}
+	if (kind === 'transfer') {
+		const by = await accountsById(books, [after?.fromAccount, after?.toAccount]);
+		const r = transferRules(after, by.get(sid(after?.fromAccount)) || null, by.get(sid(after?.toAccount)) || null);
+		set.charge = r.charge;
+		if (books.M('transfers').schema.path('chargePercent')) set.chargePercent = r.chargePercent;
+	}
+	if (kind === 'expense' || kind === 'income') {
+		const key = kind === 'expense' ? 'payFrom' : 'depositTo';
+		const by = await accountsById(books, [after?.[key], ...(Array.isArray(after?.items) ? after.items : []).map((r: any) => r?.account)]);
+		rowsRules(kind, after, by.get(sid(after?.[key])) || null, by);
+	}
+	if (kind === 'cheque') {
+		const bank = isId(after?.bankAccount) ? (await accountsById(books, [after.bankAccount])).get(sid(after.bankAccount)) || null : null;
+		chequeRules(action === 'create' ? null : before, after, bank);
+		if (after?.status === 'cleared' && before?.status !== 'cleared' && !after?.encashDate) set.encashDate = new Date();
+	}
+	if (CHEQUE_SOURCES.includes(kind) && chequeModel(books)) {
+		const cheques = chequesOf(kind as any, after);
+		if (cheques.length && !isId(traderOf(kind, after)))
+			throw new BooksError(`Choose the ${kind === 'purchase' ? 'supplier' : 'customer'}: a cheque is cleared or bounced against them.`, 'cheque_rule');
+		if (action === 'update') {
+			const closed: any[] = await chequeModel(books)!.find({ source: sourceId, status: { $in: ['cleared', 'bounced', 'cancelled'] } }).lean();
+			keepClosedCheques(kind as any, after, closed);
+		}
+	}
+	return set;
 };
 
 /** Records the books won't let go: system accounts, and anything other documents have posted to. */
@@ -266,6 +364,13 @@ const checkDelete = async (books: Books, kind: Kind, doc: any) => {
 	if (kind === 'account_opening') {
 		if (doc.systemKey) throw new BooksError('This is one of the books’ own accounts; it can’t be deleted', 'books_system_account');
 		if (await books.M('journal').exists({ account: oid(id), sourceId: { $ne: id } })) throw new BooksError('This account has transactions; it can’t be deleted', 'books_in_use');
+	}
+	if (kind === 'cheque' && doc.source)
+		throw new BooksError(`This cheque comes from ${doc.sourceCode || 'a sale, purchase or payment'}: remove it there, or cancel it here.`, 'cheque_rule');
+	if (kind === 'cheque' && chequeClosed(doc.status)) throw new BooksError('A cleared or cancelled cheque can’t be deleted.', 'cheque_rule');
+	if (CHEQUE_SOURCES.includes(kind) && chequeModel(books)) {
+		const closed: any = await chequeModel(books)!.findOne({ source: id, status: { $in: ['cleared', 'bounced', 'cancelled'] } }).lean();
+		if (closed) throw new BooksError(`Cheque ${closed.chequeNo} on it is already ${closed.status}: it can’t be deleted.`, 'cheque_rule');
 	}
 	if (kind === 'trader_opening' && (await books.M('journal').exists({ trader: oid(id), sourceId: { $ne: id } })))
 		throw new BooksError('This customer / supplier has transactions; they can’t be deleted', 'books_in_use');
@@ -322,6 +427,8 @@ export type BooksPlan = {
 	set?: Record<string, any>;
 	/** A delete that marks the record inactive instead (a used account keeps its history): the answer's words. */
 	deactivate?: string;
+	/** The new record's code, when the books number it (a voucher's CP-00001, per kind as DiziCashier numbers them). */
+	code?: string;
 };
 
 /**
@@ -496,6 +603,11 @@ export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'cr
 		}
 		if (action === 'delete') await checkDelete(books, kind, before);
 		else {
+			const more = await transactionRules(books, kind, action, before, after, sourceId);
+			if (Object.keys(more).length) {
+				set = { ...(set || {}), ...more };
+				after = { ...after, ...more };
+			}
 			const ctx = await contextFor(books, kind, after, sourceId);
 			const posting = postingFor(kind, after, ctx);
 			await guardBalances(books, posting.lines, sourceId, (await settingsOf(books)).allowNegativeBalance);
@@ -504,8 +616,12 @@ export const booksFor = async (req: any, Model: mongoose.Model<any>, action: 'cr
 		if (e instanceof BooksError) return { error: { message: e.message, code: e.code } };
 		throw e;
 	}
+	// Vouchers are numbered per kind: CP-00001, BP-00001 … (HK, DiziCashier).
+	const vk = kind === 'voucher' && action === 'create' ? String(after?.voucherType || '') : '';
+	const code = (VOUCHER_RULES as any)[vk] ? await nextCode({ name: `Voucher${vk}`, code: { prefix: vk, padding: 5 } }) : undefined;
 	return {
 		...(set && Object.keys(set).length && { set }),
+		...(code && { code }),
 		apply: async (saved: any) => {
 			const doc = action === 'delete' ? null : typeof saved?.toObject === 'function' ? saved.toObject() : saved;
 			return repost(books, Model, kind, sourceId, doc, before);
