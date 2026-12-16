@@ -34,6 +34,10 @@ Keep this current after every change (Handoff + Status).
   their own `hades-countries` collection, offered at Hades sign-up; super admin pages Hades → Countries and Sign-ups.
   After the Heroku deploy run `node scripts/seedHadesAdmin.js` once against prod for the permissions and sidebar.
   Until then the panel shows the old 11 countries.
+- **Credits designed 2026-12-16** (user: basic fee for all; own key = no credits; Hades credits must cover 15 % VAT on
+  the Anthropic bill and our overhead): [CREDITS.md](CREDITS.md). Meter by real tokens; 1 credit = $0.01; defaults
+  VAT 0.15, overhead 0.20, gateway 0.03, markup 2.5 → $1 of Anthropic cost = 355.7 credits. Built in HD-23…26.
+  Open: the basic fee's amount and period, VAT on our own sales, packs, expiry.
 - Next: HD-05 (step 2 Meet your Hades: presets → instructions, `PUT hades/agent`).
 - Terms and Privacy pages (`src/app/terms`, `src/app/privacy-policy`) still say MINT: legal wording, the user's to change.
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades

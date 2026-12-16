@@ -59,10 +59,10 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
-| HD-23 | `HadesWallet` + `HadesLedger`; trial on register; charge per reply on provider `hades`; out of credits → fallback line + email; low-balance email; **Power & credits** page (balance, usage by day, ledger) | backend + mint-hades | M | todo |
-| HD-24 | Buy credits: packs and checkout (gateway: question 3), receipts | backend + mint-hades | L | waits for questions 1 and 3 |
-| HD-25 | Plans (Trial, Solo, Growth, Agency): limits on Hades count, channels, knowledge size, teammates, included credits; enforced; upgrade screen | backend + mint-hades | M | waits for question 1 |
-| HD-26 | Super admin: Oversight → Hades accounts (list, credits ± with a reason, plan, suspend) | admin + backend | S | todo (list and suspend: done in HD-30) |
+| HD-23 | `HadesWallet` + `HadesLedger` (milli-credits); `HadesPricing` settings (VAT, overhead, gateway, markup, credit price, Anthropic prices); trial on register; meter each reply on provider `hades` by its tokens of each kind ([CREDITS.md](CREDITS.md)); Haiku prompts kept under 100K tokens; out of credits → fallback line + email; low-balance email; **Power & credits** page (balance, replies left, burn rate, days left, usage by day, rate card, ledger) | backend + mint-hades | M | todo |
+| HD-24 | Buy credits: packs and checkout (gateway: question 3), receipts, VAT on our own sales if it applies | backend + mint-hades | L | waits for question 3 |
+| HD-25 | Basic fee + plans (Trial, Solo, Growth, Agency): the fee, limits on Hades count, channels, knowledge size, teammates, included credits; enforced; upgrade screen | backend + mint-hades | M | waits for the basic fee's amount and period |
+| HD-26 | Super admin: Oversight → Hades accounts (list, credits ± with a reason, plan, suspend; credits sold, Anthropic cost, VAT, margin) and **Hades → Pricing** (the `HadesPricing` settings with the rate card worked out live) | admin + backend | S | todo (list and suspend: done in HD-30) |
 
 ### Phase 5: launch
 
