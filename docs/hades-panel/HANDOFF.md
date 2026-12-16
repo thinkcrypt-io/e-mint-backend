@@ -5,7 +5,7 @@ Keep this current after every change (Handoff + Status).
 ## Where things are
 
 - Plan and decisions: `README.md` (D3: mint-hades is a mint-tenant copy with the Hades theme).
-- Work orders: `WORK_ORDERS.md` (HD-01…HD-32).
+- Work orders: `WORK_ORDERS.md` (HD-01…HD-33).
 - App: `e-mint/mint-hades` → github `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`
   (prj_v43S1OIdAn7pP2L5G1p7Lib9567o), **https://hades.mintapp.dev**. Push to `main` = deploy. Port 3800 locally
   (`mint-hades` in e-mint/.claude/launch.json). No node_modules of its own yet: `npm install` before `npm run dev`
@@ -42,6 +42,11 @@ Keep this current after every change (Handoff + Status).
   then Hades AI answers on RunPod. The panel also works against the old backend. **Cost:** every Hades AI reply is
   billed to that key with no platform cap (each agent's daily limit is the owner's to raise, demo chats aren't
   counted) until HD-23.
+- **HD-33 done, backend not deployed** (2026-12-16): the website is learnt word for word (free) or by an AI analysis
+  priced up front as a range (`POST /tenant/api/p/:id/hades/site-estimate`, `PUT …/hades/site-mode`); the dialog is
+  mint-hades `setup/_components/SiteLearnDialog.tsx` (step 1 after save + Teach step status line, which hides
+  against a server without HD-33). The analysis charge is stored on `hades.siteAnalysis` but not taken: HD-23 must
+  take `milliCredits` from the wallet (and refuse when short) when it builds the wallet.
 - **HD-32 done, backend not deployed** (user asked 2026-12-16: "create 2/3 pages for hades configuration. in super
   admin. 1) pricing. 2) token pricing. 3) which ai to use for hades and to input the keys and model"): admin
   `/hades-ai` now chooses Anthropic / OpenAI / Gemini / RunPod (a chosen AI with no key answers on RunPod),

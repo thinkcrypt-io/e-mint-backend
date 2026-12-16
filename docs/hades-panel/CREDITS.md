@@ -113,6 +113,14 @@ credits), `refund`, `adjust` (the super admin, with a reason).
 - **Most expensive chats**, so the owner can see what uses the credits.
 - **Own key**: no balance. They see tokens by day and an estimate of what their AI provider will bill.
 
+## Website analysis (HD-33)
+
+An AI reading of the business's website is charged like replies: by the tokens the AI used, through `creditsFor` on the
+Hades AI model, at the pricing version saved with it. Before it runs the owner sees a range (`site-estimate`), because
+the token count of the pages (3–4.5 characters a token) and the length of the notes are only known afterwards. On the
+owner's own key it costs no credits (shown in $, their provider bills it); on Hades's own model it is free. HD-23 takes
+the stored `hades.siteAnalysis.milliCredits` when the wallet exists.
+
 ## What the super admin sees
 
 Built in HD-32 (2026-12-16): admin **Hades → Plans & fees** and **Hades → Token pricing** edit the `hades-pricing`

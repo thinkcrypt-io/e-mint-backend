@@ -200,6 +200,61 @@ const askHades = async (a: AskInput): Promise<AskResult> => {
 	}
 };
 
+/* ---------------------------------------------------------------- one long write, with its token use */
+
+export type WriteUsage = { input: number; output: number; cacheRead: number; cacheWrite5m: number };
+export type WriteResult = { text: string; usage: WriteUsage; provider: string; model: string };
+const ZERO: WriteUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0 };
+
+/**
+ * One piece of writing from one long text — no tools, no chat: the website analysis (HD-33). Returns the tokens the
+ * provider counted, so the work can be charged by what it used. `hades` runs on the AI the super admin chose.
+ */
+export const write = async (a: { provider: string; model: string; apiKey: string; system: string; text: string; maxTokens: number }): Promise<WriteResult> => {
+	let { provider, model, apiKey } = a;
+	if (provider === HADES_AI) ({ provider, model, apiKey } = await hadesAiConfig());
+	if (provider === 'runpod') model = MODEL_CHOICES.runpod?.[0]?.value || model;
+	if (provider !== 'runpod' && !apiKey) throw new AiError(400, 'Add the AI’s API key on the Chatbot page first.');
+	const timeout = 170_000;
+	if (provider === 'anthropic') {
+		const client = new Anthropic({ apiKey, maxRetries: 1, timeout });
+		let res: any;
+		try {
+			res = await client.messages.create({ model, max_tokens: a.maxTokens, system: a.system, messages: [{ role: 'user', content: a.text }] } as any);
+		} catch (e: any) {
+			throw explain('anthropic', e?.status || 0, e?.error?.error?.message || '');
+		}
+		const u = res.usage || {};
+		const text = (res.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
+		return { text, provider, model, usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite5m: u.cache_creation_input_tokens || 0 } };
+	}
+	if (provider === 'gemini') {
+		const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+		const out = await post('gemini', url, { 'x-goog-api-key': apiKey }, { systemInstruction: { parts: [{ text: a.system }] }, contents: [{ role: 'user', parts: [{ text: a.text }] }], generationConfig: { maxOutputTokens: a.maxTokens } }, timeout);
+		const u = out?.usageMetadata || {};
+		const text = (out?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('').trim();
+		return { text, provider, model, usage: { ...ZERO, input: (u.promptTokenCount || 0) - (u.cachedContentTokenCount || 0), cacheRead: u.cachedContentTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+	}
+	// OpenAI and RunPod's OpenAI-compatible route
+	const runpod = provider === 'runpod';
+	if (runpod && (!process.env.RUNPOD_API_KEY || !process.env.RUNPOD_ENDPOINT_ID)) throw new AiError(500, 'RunPod isn’t set up on the server (RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID).');
+	const out = await post(
+		provider,
+		runpod ? `https://api.runpod.ai/v2/${process.env.RUNPOD_ENDPOINT_ID}/openai/v1/chat/completions` : 'https://api.openai.com/v1/chat/completions',
+		{ Authorization: `Bearer ${runpod ? process.env.RUNPOD_API_KEY : apiKey}` },
+		{
+			model,
+			messages: [{ role: 'system', content: a.system }, { role: 'user', content: a.text }],
+			...(runpod ? { max_tokens: a.maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } } : { max_completion_tokens: a.maxTokens }),
+		},
+		timeout
+	);
+	const u = out?.usage || {};
+	const cached = u.prompt_tokens_details?.cached_tokens || 0;
+	const text = String(out?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+	return { text, provider, model, usage: { ...ZERO, input: (u.prompt_tokens || 0) - cached, cacheRead: cached, output: u.completion_tokens || 0 } };
+};
+
 export const ask = (a: AskInput): Promise<AskResult> => {
 	if (a.provider === HADES_AI) return askHades(a);
 	if (a.provider === 'runpod') return askRunpod(a);

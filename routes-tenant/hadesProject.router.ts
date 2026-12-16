@@ -8,6 +8,7 @@ import { recordProjectEvent } from '../library/functions/recordHistory.function.
 import { siteBase } from '../library/functions/chatbot/websites.js';
 import { hadesDefaults } from '../library/functions/hades.function.js';
 import { SiteReadError, readBusinessSite } from '../library/functions/hadesSite.function.js';
+import { analysisView, estimateSiteAnalysis, isRunning, runSiteAnalysis, useSitePages } from '../library/functions/hadesSiteAnalysis.function.js';
 
 /**
  * /tenant/api/p/:projectId/hades — the Hades panel's own calls (docs/hades-panel D5), for what the chatbot API
@@ -19,6 +20,8 @@ import { SiteReadError, readBusinessSite } from '../library/functions/hadesSite.
  *   POST /site-read   { url } → what the website says about the business (nothing saved) — HD-04
  *   PUT  /business    step 1's answers: name, about, website or noWebsite, emails, phones, address, hours,
  *                     languages, pages. The website joins the chatbot's websites; step 1 is marked done.
+ *   POST /site-estimate { url? } → what an AI analysis of the website will cost (reads its pages) — HD-33
+ *   PUT  /site-mode   { mode: 'pages' | 'analysis' } → 'analysis' starts the AI reading the site in the background
  */
 const router = express.Router({ mergeParams: true });
 
@@ -48,6 +51,8 @@ const state = (req: any, s: any) => ({
 	name: s?.name || 'Hades',
 	live: !!s?.live,
 	websites: s?.websites || [],
+	siteMode: s?.hades?.siteMode || 'pages',
+	siteAnalysis: analysisView(s?.hades?.siteAnalysis),
 });
 
 /** Writes `set` on the settings, making them with Hades's defaults first if the project has none. */
@@ -98,6 +103,47 @@ router.post(
 			if (e instanceof SiteReadError) throw new TenancyError(422, e.message, 'site_unreadable');
 			throw e;
 		}
+	})
+);
+
+/** The website to analyse: the one asked about, else step 1's. Public addresses only. */
+const websiteOf = async (url?: string) => {
+	const s: any = await ChatbotSettings.findOne({}, { 'hades.business.website': 1, websites: 1 }).lean();
+	const base = siteBase(url || s?.hades?.business?.website || s?.websites?.[0] || '');
+	if (!base) throw new TenancyError(400, 'Add the website on step 1 first.');
+	if (/^https?:\/\/(localhost|127\.|10\.|192\.168\.|169\.254\.|0\.)/i.test(base)) throw new TenancyError(400, 'Hades can only read public websites.');
+	return base;
+};
+
+router.post(
+	'/site-estimate',
+	rateLimit({ name: 'hades-site-estimate', windowMs: 60 * 1000, max: 6 }),
+	handle(async (req: any) => {
+		may(req);
+		const { url } = check(Joi.object({ url: Joi.string().trim().max(300).allow('') }), req.body);
+		const s: any = await ChatbotSettings.findOne({}, { 'hades.business.pages': 1 }).lean();
+		const estimate = await estimateSiteAnalysis(await websiteOf(url), s?.hades?.business?.pages || 0);
+		if (!estimate.pages) throw new TenancyError(422, 'Hades couldn’t read any page of that website.', 'site_unreadable');
+		return { estimate };
+	})
+);
+
+router.put(
+	'/site-mode',
+	rateLimit({ name: 'hades-site-mode', windowMs: 60 * 60 * 1000, max: 10 }),
+	handle(async (req: any) => {
+		unlocked(req);
+		const { mode } = check(Joi.object({ mode: Joi.valid('pages', 'analysis').required() }), req.body);
+		const s: any = await ChatbotSettings.findOne({}, { hades: 1 }).lean();
+		if (mode === 'pages') await useSitePages();
+		else {
+			if (isRunning(s?.hades?.siteAnalysis)) throw new TenancyError(409, 'Hades is already reading the website.');
+			const website = await websiteOf();
+			if (!(await ChatbotSettings.exists({}))) await write(req, {});
+			await runSiteAnalysis(website, req.user?._id);
+			recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: s?._id, name: 'Hades', text: `asked the AI to read ${website}` });
+		}
+		return state(req, await ChatbotSettings.findOne({}).lean());
 	})
 );
 

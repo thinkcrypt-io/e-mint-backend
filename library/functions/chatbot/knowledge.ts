@@ -5,7 +5,7 @@ import { compiledModel, syncDynamicModels } from '../dynamicModels.function.js';
 import { currentScope } from '../tenantScope.function.js';
 import { liveFind } from '../drafts.function.js';
 import { CHAT_ROUTES } from './kit.js';
-import { websitesText } from './websites.js';
+import { siteBase, websitesText } from './websites.js';
 
 /**
  * What a project's chatbot knows (docs/chatbot D5), as one text for the AI's instructions:
@@ -138,14 +138,18 @@ export const buildKnowledge = async (project: any, settings: any, { fresh = fals
 		records += r.count;
 	}
 
-	const sites = settings?.websites?.length ? await websitesText(settings.websites).catch(() => null) : null;
+	// HD-33: a website the AI has analysed is read from its notes, not page by page
+	const notes = settings?.hades?.siteMode === 'analysis' && settings?.hades?.siteAnalysis?.status === 'done' && settings.hades.siteAnalysis.text ? settings.hades.siteAnalysis : null;
+	if (notes) parts.push(`# The website ${notes.website}, as read by AI on ${new Date(notes.doneAt).toISOString().slice(0, 10)}\nIf these notes and the facts above disagree, go by the facts above.\n\n${notes.text}`);
+	const raw = (settings?.websites || []).filter((w: string) => !notes || siteBase(w) !== siteBase(notes.website));
+	const sites = raw.length ? await websitesText(raw).catch(() => null) : null;
 	if (sites?.text) parts.push(`# Websites, word for word\nIf a page here and the facts above disagree, go by the facts above.\n\n${sites.text}`);
 
 	const max = maxFor(settings?.provider);
 	let text = parts.join('\n\n');
 	const trimmed = text.length > max;
 	if (trimmed) text = `${text.slice(0, max)}\n[…the rest didn’t fit]`;
-	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records, pages: sites?.pages || 0 } };
+	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records, pages: (sites?.pages || 0) + (notes?.pages || 0) } };
 	if (cache.size > 500) cache.delete(cache.keys().next().value as string);
 	// A website still being read: ask again on the next message
 	if (!sites || sites.complete) cache.set(key, { at: Date.now(), out });

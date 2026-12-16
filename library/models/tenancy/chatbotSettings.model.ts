@@ -180,6 +180,11 @@ const schema = new Schema<any>(
 				pages: { type: Number, min: 0, default: 0 },
 				readAt: { type: Date },
 			},
+			/** How Hades learns the website (HD-33): its pages word for word, or the AI's notes on them. */
+			siteMode: { type: String, enum: ['pages', 'analysis'], default: 'pages' },
+			/** The last AI analysis: { status running|done|failed, website, startedAt, doneAt, pages, progress, provider,
+			 *  model, billing credits|own|free, usage, apiCostUsd, credits, milliCredits, pricingVersion, text, error }. */
+			siteAnalysis: { type: Schema.Types.Mixed },
 		},
 		updatedBy: { type: Schema.Types.ObjectId, ref: 'TenantUser' },
 	},
