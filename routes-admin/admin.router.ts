@@ -292,6 +292,7 @@ import {
 } from '../library/models/tenancy/oversight.settings.js';
 import { accessUsersRouter, notificationsRouter } from '../library/controllers/notifications/_index.js';
 import HadesCountry from '../library/models/tenancy/hadesCountry.model.js';
+import hadesAiRouter from './hadesAi.router.js';
 import { hadesCountryConfig, hadesCountrySettings, hadesSignupConfig, hadesSignupSettings } from '../library/models/tenancy/hadesAdmin.settings.js';
 import { getHadesSignup, listHadesSignups, oneHadesSignup, onlyHadesSignups } from '../library/functions/hadesSignups.function.js';
 
@@ -1611,6 +1612,9 @@ router.use(
 		injectMiddleware: { getAll: [onlyHadesSignups], getById: [oneHadesSignup], update: [oneHadesSignup] },
 	}),
 );
+
+// The key and model Hades AI answers with (HD-31).
+router.use('/hades-ai', hadesAiRouter);
 
 // The signed-in admin's notifications, and who a record can be shared with.
 router.use('/notifications', notificationsRouter);

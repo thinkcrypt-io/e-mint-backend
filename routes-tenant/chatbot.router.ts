@@ -6,6 +6,7 @@ import ChatbotSettings, { CHATBOT_PROVIDERS } from '../library/models/tenancy/ch
 import { TenancyError, handle } from '../library/functions/tenancy.function.js';
 import { grants } from '../library/functions/tenantPermissions.function.js';
 import { seal, last4 } from '../lib/crypto/secret.js';
+import { aiOf, HADES_AI } from '../library/functions/chatbot/hadesAi.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { botName } from '../library/functions/chatbot/persona.js';
 import { CHAT_ROUTES, chatModels, ensureViaField, chatModelsStatus, ensureChatModels } from '../library/functions/chatbot/kit.js';
@@ -108,7 +109,7 @@ const SOURCE = Joi.object({
 const SETTINGS = Joi.object({
 	live: Joi.boolean(),
 	provider: Joi.string().valid(...CHATBOT_PROVIDERS),
-	model: Joi.string().trim().max(120).pattern(/^[A-Za-z0-9._:\-/]+$/).message('That model name has characters a model name doesn’t have'),
+	model: Joi.string().trim().max(120).pattern(/^[A-Za-z0-9._:\-/]+$/).allow('').message('That model name has characters a model name doesn’t have'),
 	/** A new key; '' or missing keeps the saved one. */
 	apiKey: Joi.string().trim().max(400).allow(''),
 	clearKey: Joi.boolean(),
@@ -141,6 +142,17 @@ const check = (schema: Joi.Schema, body: any) => {
 const view = (s: any) => {
 	const { apiKey, metaAppSecret, metaPageToken, cloudflare, __v, organization, project, ...rest } = s || {};
 	return { ...rest, hasKey: !!s?.apiKeyLast4, apiKeyLast4: s?.apiKeyLast4 || '' };
+};
+
+/** The settings as the panel reads them: Hades AI's model is the platform's business, not the project's. */
+const settingsView = (req: any, s: any) => {
+	const provider = aiOf(req.project, s.provider);
+	return view({ ...s, provider, ...(provider === HADES_AI && { model: '' }) });
+};
+
+/** Hades AI is paid for by the platform: only a Hades project may pick it. */
+const checkAi = (req: any, provider?: string) => {
+	if (provider === HADES_AI && req.project?.edition !== 'hades') throw new TenancyError(400, 'That AI is for Hades only.');
 };
 
 /** The Voice tab's state: the switch, the pickers, each provider's key status (never the key), and what's ready. */
@@ -251,13 +263,13 @@ router.get(
 			: null;
 		return {
 			locked: !req.project.chatbotEnabled,
-			settings: s ? view(s) : null,
+			settings: s ? settingsView(req, s) : null,
 			social: s ? socialView(req, s) : null,
 			whatsapp: s ? waOwnView(req, s) : null,
 			voice: voiceView(s ? await settingsWithKeys() : null),
 			models,
 			counts,
-			choices: { providers: CHATBOT_PROVIDERS, models: MODEL_CHOICES },
+			choices: { providers: CHATBOT_PROVIDERS.filter(p => p !== (req.project.edition === 'hades' ? 'runpod' : HADES_AI)), models: MODEL_CHOICES },
 			routes: CHAT_ROUTES,
 		};
 	})
@@ -268,6 +280,7 @@ router.put(
 	handle(async (req: any) => {
 		unlocked(req);
 		const body = check(SETTINGS, req.body);
+		checkAi(req, body.provider);
 		if (body.sources) await checkSources(body.sources);
 		if (body.websites) body.websites = checkWebsites(body.websites);
 		const { apiKey, clearKey, bubble, ...rest } = body;
@@ -288,7 +301,7 @@ router.put(
 		});
 		forgetKnowledge();
 		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: s._id, name: 'Chatbot', text: apiKey ? 'changed the chatbot’s settings and API key' : 'changed the chatbot’s settings' });
-		return { settings: view(s), models: await chatModelsStatus(), built: built.built };
+		return { settings: settingsView(req, s), models: await chatModelsStatus(), built: built.built };
 	})
 );
 
@@ -816,6 +829,7 @@ router.post(
 	handle(async (req: any) => {
 		unlocked(req);
 		const draft = req.body?.draft ? check(SETTINGS, req.body.draft) : {};
+		checkAi(req, draft.provider);
 		if (draft.sources) await checkSources(draft.sources);
 		if (draft.websites) draft.websites = checkWebsites(draft.websites);
 		delete draft.clearKey;

@@ -1,8 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { HADES_AI, hadesAiConfig } from './hadesAi.js';
 
 /**
- * One chatbot answer from the AI the project picked (docs/chatbot D3), with the project's own key: Claude through the
- * Anthropic SDK, OpenAI and Gemini through their REST APIs. Each runs the same small tool loop (at most 3 rounds):
+ * One chatbot answer from the AI the project picked (docs/chatbot D3), with the project's own key (`hades` and
+ * `runpod` use the platform's): Claude through the Anthropic SDK, OpenAI and Gemini through their REST APIs. Each runs the same small tool loop (at most 3 rounds):
  * the AI may call a tool (save_lead), we run it and send back what happened, then it writes the reply.
  */
 
@@ -182,7 +183,24 @@ const askGemini = async (a: AskInput): Promise<AskResult> => {
 	return { text: '' };
 };
 
+/**
+ * Hades AI (docs/hades-panel HD-31): Claude with the super admin's key and model, whatever the project has saved.
+ * What Anthropic says about that key is for the log, not for the customer. Until a key is saved it answers on the
+ * RunPod model, as Hades agents did before.
+ */
+const askHades = async (a: AskInput): Promise<AskResult> => {
+	const { apiKey, model } = await hadesAiConfig();
+	if (!apiKey) return askRunpod({ ...a, model: MODEL_CHOICES.runpod?.[0]?.value || '' });
+	try {
+		return await askAnthropic({ ...a, provider: 'anthropic', apiKey, model });
+	} catch (e: any) {
+		console.error('hades ai:', e?.message);
+		throw new AiError(e?.status === 429 ? 429 : 502, 'Hades AI couldn’t answer just now. Try again in a moment.');
+	}
+};
+
 export const ask = (a: AskInput): Promise<AskResult> => {
+	if (a.provider === HADES_AI) return askHades(a);
 	if (a.provider === 'runpod') return askRunpod(a);
 	if (!a.apiKey) throw new AiError(400, 'Add the AI’s API key on the Chatbot page first.');
 	if (!a.model) throw new AiError(400, 'Pick a model on the Chatbot page first.');

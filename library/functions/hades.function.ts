@@ -1,7 +1,7 @@
 import ChatbotSettings from '../models/tenancy/chatbotSettings.model.js';
 import TenantProject from '../models/tenancy/tenantProject.model.js';
 import OrganizationMember from '../models/tenancy/organizationMember.model.js';
-import { MODEL_CHOICES } from './chatbot/providers.js';
+import { HADES_AI } from './chatbot/hadesAi.js';
 import { esc } from './mail.function.js';
 import { projectHooks } from './projectHooks.function.js';
 import { runInScope, runUnscoped } from './tenantScope.function.js';
@@ -23,10 +23,10 @@ export const HADES_PROJECT = { type: 'app', edition: 'hades' } as const;
 export const hadesExtra = (edition?: string) => (edition === 'hades' ? { chatbotEnabled: true } : {});
 
 /** Hades's settings before anything is chosen: named Hades, on the built-in AI, not live. */
-export const hadesDefaults = () => ({ name: 'Hades', provider: 'runpod', model: MODEL_CHOICES.runpod?.[0]?.value || '', live: false });
+export const hadesDefaults = () => ({ name: 'Hades', provider: HADES_AI, model: '', live: false });
 
 /**
- * Hades's first settings (projectHooks.created): named Hades, on the built-in AI (runpod, no key), not live. The chat
+ * Hades's first settings (projectHooks.created): named Hades, on Hades AI (no key to paste), not live. The chat
  * models are built by the first save, as for any chatbot. A problem is logged — the project still opens.
  */
 const seedHades = async (_req: any, project: any) => {

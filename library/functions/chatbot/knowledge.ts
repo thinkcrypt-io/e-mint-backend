@@ -20,7 +20,7 @@ const TTL = 2 * 60 * 1000;
 export const MAX = 150_000;
 /** Claude, GPT and Gemini read far more (about 120k tokens here); Mint AI (a small model) keeps MAX. */
 export const MAX_LARGE = 480_000;
-export const maxFor = (provider?: string) => (provider && provider !== 'runpod' ? MAX_LARGE : MAX);
+export const maxFor = (provider?: string) => (provider && !['runpod', 'hades'].includes(provider) ? MAX_LARGE : MAX);
 const PER_RECORD = 1500;
 const cache = new Map<string, { at: number; out: Knowledge }>();
 

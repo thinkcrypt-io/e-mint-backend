@@ -3,7 +3,8 @@ import { tenantScoped } from '../../functions/tenantScope.function.js';
 
 /** The AIs a chatbot can run on (docs/chatbot D3). */
 /** `runpod` is Mint's own Qwen on RunPod serverless (providers.ts): no project key, it uses the server's RUNPOD_API_KEY. */
-export const CHATBOT_PROVIDERS = ['anthropic', 'openai', 'gemini', 'runpod'] as const;
+/** `hades` = Hades AI, Hades projects only (library/functions/chatbot/hadesAi). */
+export const CHATBOT_PROVIDERS = ['anthropic', 'openai', 'gemini', 'runpod', 'hades'] as const;
 
 /**
  * A project's chatbot (docs/chatbot): which AI and model, the project's own API key, how the bot behaves and what it

@@ -32,7 +32,7 @@ ok('hades/me needs a sign-in', r.status === 401, `${r.status}`);
 const C = (path = '') => `/tenant/api/p/${project?._id}/chatbot${path}`;
 r = await call('GET', C(), null, T);
 ok('the chatbot is on from the start', r.status === 200 && r.body.locked === false, `${r.status} locked=${r.body?.locked}`);
-ok('Hades’s first settings: named Hades, built-in AI, not live', r.body.settings?.name === 'Hades' && r.body.settings?.provider === 'runpod' && r.body.settings?.live === false, JSON.stringify(r.body.settings).slice(0, 200));
+ok('Hades’s first settings: named Hades, Hades AI, not live', r.body.settings?.name === 'Hades' && r.body.settings?.provider === 'hades' && r.body.settings?.live === false, JSON.stringify(r.body.settings).slice(0, 200));
 r = await call('PUT', C(), { greeting: 'Hi, I’m Hades. How can I help?', instructions: 'A dental clinic in Dhaka.' }, T);
 ok('the first save builds the chat models', r.status === 200 && Object.values(r.body.models || {}).every(Boolean), `${r.status} ${JSON.stringify(r.body?.built || r.body?.message)}`);
 

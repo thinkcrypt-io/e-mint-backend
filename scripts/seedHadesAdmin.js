@@ -14,6 +14,7 @@ await mongoose.connect(uri);
 
 const permissions = [
 	{ key: 'hades-countries', label: 'Hades countries', description: 'The countries Hades’s sign-up offers, with flags and phone extensions', options: { create: false, view: true, edit: true, delete: false } },
+	{ key: 'hades-ai', label: 'Hades AI', description: 'The Anthropic key and model Hades AI answers with', options: { create: false, view: true, edit: true, delete: false } },
 	{ key: 'hades-signups', label: 'Hades sign-ups', description: 'Everyone who has a Hades', options: { create: false, view: true, edit: true, delete: false } },
 ];
 for (const p of permissions) await Permission.findOneAndUpdate({ key: p.key }, { ...p, isActive: true }, { upsert: true, setDefaultsOnInsert: true });
@@ -26,6 +27,7 @@ if (!category) {
 const items = [
 	{ name: 'Sign-ups', href: 'hades-signups', icon: 'users', priority: 1, tooltip: 'Everyone who has a Hades' },
 	{ name: 'Countries', href: 'hades-countries', icon: 'globe', priority: 2, tooltip: 'Countries, flags and phone extensions' },
+	{ name: 'Hades AI', href: 'hades-ai', icon: 'sparkles', priority: 3, tooltip: 'The Anthropic key and model Hades AI uses' },
 ];
 for (const item of items)
 	await SidebarItem.findOneAndUpdate(

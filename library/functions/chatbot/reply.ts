@@ -1,6 +1,7 @@
 import ChatbotSettings from '../../models/tenancy/chatbotSettings.model.js';
 import { open, isSealed } from '../../../lib/crypto/secret.js';
 import { fireAutomations } from '../automations.function.js';
+import { aiOf } from './hadesAi.js';
 import { buildKnowledge } from './knowledge.js';
 import { CHAT_ROUTES, chatModels } from './kit.js';
 import { botName } from './persona.js';
@@ -105,7 +106,8 @@ export type ReplyInput = { project: any; channel: string; externalId: string; te
  * Without the super admin's switch, the bot turned off, a key or the models: the fallback, nothing saved.
  */
 export const reply = async ({ project, channel, externalId, text, name, phone, page, onAnswering, via }: ReplyInput): Promise<{ reply: string; conversation?: string; messageId?: string }> => {
-	const s = await settingsOf({ withKey: true });
+	const found: any = await settingsOf({ withKey: true });
+	const s = found && { ...found, provider: aiOf(project, found.provider) };
 	const fallback = s?.fallback || 'Thanks for your message! Our team will get back to you soon.';
 	const message = String(text || '').trim().slice(0, 2000);
 	if (!message) return { reply: '' };
@@ -214,6 +216,7 @@ export const staffMessage = async ({ channel, externalId, text }: { channel: str
 export const tryChat = async (project: any, draft: any, messages: { role: string; text: string }[]) => {
 	const saved = (await settingsOf({ withKey: true })) || {};
 	const s = { ...saved, ...draft, apiKey: draft?.apiKey || saved.apiKey || '', updatedAt: new Date() };
+	s.provider = aiOf(project, s.provider);
 	const turns = toTurns((messages || []).slice(-30).map(m => ({ role: m.role, text: String(m.text || '').slice(0, 2000) })));
 	if (!turns.length || turns[turns.length - 1].role !== 'user') throw new AiError(400, 'Write a message first.');
 	const { system, knowledge } = await systemFor(project, s, 'the Chatbot page’s demo chat');
