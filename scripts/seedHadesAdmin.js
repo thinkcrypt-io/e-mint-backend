@@ -1,4 +1,4 @@
-// The super admin's Hades pages (docs/hades-panel HD-30): their permissions and sidebar links. Safe to run again.
+// The super admin's Hades pages (docs/hades-panel HD-30, HD-31, pricing): their permissions and sidebar links. Safe to run again.
 // Usage: npm run build && node scripts/seedHadesAdmin.js
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
@@ -14,7 +14,9 @@ await mongoose.connect(uri);
 
 const permissions = [
 	{ key: 'hades-countries', label: 'Hades countries', description: 'The countries Hades’s sign-up offers, with flags and phone extensions', options: { create: false, view: true, edit: true, delete: false } },
-	{ key: 'hades-ai', label: 'Hades AI', description: 'The Anthropic key and model Hades AI answers with', options: { create: false, view: true, edit: true, delete: false } },
+	{ key: 'hades-ai', label: 'Hades AI', description: 'Which AI Hades AI answers with, and its key and model', options: { create: false, view: true, edit: true, delete: false } },
+	{ key: 'hades-plans', label: 'Hades plans & fees', description: 'Hades plans (the basic fee), credit packs and how long credits last', options: { create: false, view: true, edit: true, delete: false } },
+	{ key: 'hades-token-pricing', label: 'Hades token pricing', description: 'VAT, overhead, markup, the credit’s price and each model’s token prices', options: { create: false, view: true, edit: true, delete: false } },
 	{ key: 'hades-signups', label: 'Hades sign-ups', description: 'Everyone who has a Hades', options: { create: false, view: true, edit: true, delete: false } },
 ];
 for (const p of permissions) await Permission.findOneAndUpdate({ key: p.key }, { ...p, isActive: true }, { upsert: true, setDefaultsOnInsert: true });
@@ -27,7 +29,9 @@ if (!category) {
 const items = [
 	{ name: 'Sign-ups', href: 'hades-signups', icon: 'users', priority: 1, tooltip: 'Everyone who has a Hades' },
 	{ name: 'Countries', href: 'hades-countries', icon: 'globe', priority: 2, tooltip: 'Countries, flags and phone extensions' },
-	{ name: 'Hades AI', href: 'hades-ai', icon: 'sparkles', priority: 3, tooltip: 'The Anthropic key and model Hades AI uses' },
+	{ name: 'Hades AI', href: 'hades-ai', icon: 'sparkles', priority: 3, tooltip: 'Which AI Hades AI uses, with its key and model' },
+	{ name: 'Plans & fees', href: 'hades-plans', icon: 'badge-dollar-sign', priority: 4, tooltip: 'Plans, credit packs and credit expiry' },
+	{ name: 'Token pricing', href: 'hades-token-pricing', icon: 'coins', priority: 5, tooltip: 'How replies turn into credits' },
 ];
 for (const item of items)
 	await SidebarItem.findOneAndUpdate(

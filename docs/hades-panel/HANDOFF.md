@@ -5,7 +5,7 @@ Keep this current after every change (Handoff + Status).
 ## Where things are
 
 - Plan and decisions: `README.md` (D3: mint-hades is a mint-tenant copy with the Hades theme).
-- Work orders: `WORK_ORDERS.md` (HD-01…HD-31).
+- Work orders: `WORK_ORDERS.md` (HD-01…HD-32).
 - App: `e-mint/mint-hades` → github `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`
   (prj_v43S1OIdAn7pP2L5G1p7Lib9567o), **https://hades.mintapp.dev**. Push to `main` = deploy. Port 3800 locally
   (`mint-hades` in e-mint/.claude/launch.json). No node_modules of its own yet: `npm install` before `npm run dev`
@@ -42,6 +42,13 @@ Keep this current after every change (Handoff + Status).
   then Hades AI answers on RunPod. The panel also works against the old backend. **Cost:** every Hades AI reply is
   billed to that key with no platform cap (each agent's daily limit is the owner's to raise, demo chats aren't
   counted) until HD-23.
+- **HD-32 done, backend not deployed** (user asked 2026-12-16: "create 2/3 pages for hades configuration. in super
+  admin. 1) pricing. 2) token pricing. 3) which ai to use for hades and to input the keys and model"): admin
+  `/hades-ai` now chooses Anthropic / OpenAI / Gemini / RunPod (a chosen AI with no key answers on RunPod),
+  `/hades-plans`, `/hades-token-pricing`, guide `/docs/hades-pricing`. Nothing charges credits yet (HD-23 reads
+  `hadesPricing()` and `creditsFor()`). After the Heroku deploy run `node scripts/seedHadesAdmin.js` again for the two
+  new sidebar items and permissions. The admin copy of the formula is `admin/src/app/hades-token-pricing/_components/pricing.ts`:
+  change both together.
 - **Credits designed 2026-12-16** (user: basic fee for all; own key = no credits; Hades credits must cover 15 % VAT on
   the Anthropic bill and our overhead): [CREDITS.md](CREDITS.md). Meter by real tokens; 1 credit = $0.01; defaults
   VAT 0.15, overhead 0.20, gateway 0.03, markup 2.5 → $1 of Anthropic cost = 355.7 credits. Built in HD-23…26.

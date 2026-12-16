@@ -184,17 +184,18 @@ const askGemini = async (a: AskInput): Promise<AskResult> => {
 };
 
 /**
- * Hades AI (docs/hades-panel HD-31): Claude with the super admin's key and model, whatever the project has saved.
- * What Anthropic says about that key is for the log, not for the customer. Until a key is saved it answers on the
- * RunPod model, as Hades agents did before.
+ * Hades AI (docs/hades-panel HD-31): the AI, key and model the super admin chose (Anthropic, OpenAI, Gemini or the
+ * RunPod model), whatever the project has saved. What the provider says about that key is for the log, not for the
+ * customer. A chosen AI with no key answers on the RunPod model, as Hades agents did before.
  */
 const askHades = async (a: AskInput): Promise<AskResult> => {
-	const { apiKey, model } = await hadesAiConfig();
-	if (!apiKey) return askRunpod({ ...a, model: MODEL_CHOICES.runpod?.[0]?.value || '' });
+	const { provider, apiKey, model } = await hadesAiConfig();
+	if (provider === 'runpod') return askRunpod({ ...a, provider: 'runpod', model: MODEL_CHOICES.runpod?.[0]?.value || '' });
+	const run = provider === 'openai' ? askOpenAi : provider === 'gemini' ? askGemini : askAnthropic;
 	try {
-		return await askAnthropic({ ...a, provider: 'anthropic', apiKey, model });
+		return await run({ ...a, provider, apiKey, model });
 	} catch (e: any) {
-		console.error('hades ai:', e?.message);
+		console.error(`hades ai (${provider}):`, e?.message);
 		throw new AiError(e?.status === 429 ? 429 : 502, 'Hades AI couldn’t answer just now. Try again in a moment.');
 	}
 };

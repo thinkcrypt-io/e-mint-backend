@@ -115,6 +115,10 @@ credits), `refund`, `adjust` (the super admin, with a reason).
 
 ## What the super admin sees
 
+Built in HD-32 (2026-12-16): admin **Hades → Plans & fees** and **Hades → Token pricing** edit the `hades-pricing`
+document; **Hades → Hades AI** picks the AI. Still to come with HD-23/26: credits sold, provider cost, VAT and margin.
+
+
 - **Hades → Pricing**: the settings above, with the rate card worked out live and a "per reply" example.
 - **Hades accounts**: per account, credits sold, Anthropic cost, VAT, and margin; plus credits ± with a reason.
 
