@@ -62,7 +62,7 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 | HD-23 | `HadesWallet` + `HadesLedger`; trial on register; charge per reply on provider `hades`; out of credits → fallback line + email; low-balance email; **Power & credits** page (balance, usage by day, ledger) | backend + mint-hades | M | todo |
 | HD-24 | Buy credits: packs and checkout (gateway: question 3), receipts | backend + mint-hades | L | waits for questions 1 and 3 |
 | HD-25 | Plans (Trial, Solo, Growth, Agency): limits on Hades count, channels, knowledge size, teammates, included credits; enforced; upgrade screen | backend + mint-hades | M | waits for question 1 |
-| HD-26 | Super admin: Oversight → Hades accounts (list, credits ± with a reason, plan, suspend) | admin + backend | S | todo |
+| HD-26 | Super admin: Oversight → Hades accounts (list, credits ± with a reason, plan, suspend) | admin + backend | S | todo (list and suspend: done in HD-30) |
 
 ### Phase 5: launch
 
@@ -71,6 +71,7 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 | HD-27 | Hades website: "Hire Hades" and "Sign in" go to hades.mintapp.dev; the docs get a "Set up in the panel" section per wizard step (the help links' targets); `chatbot-knowledge` updated | mint-ai-website + Mint project "mint ai" | S | todo |
 | HD-28 | Hades sells Hades: the "mint ai" project hires its own Hades (its knowledge already exists) and the site runs it | mint-ai-website | S | todo |
 | HD-29 | A demo login (view only, 1-hour link like DL-01…06) into a filled Hades, linked from the site | backend + mint-ai-website | S | todo |
+| HD-30 | **Every country** (`hades-countries`: flag, phone extension) in the sign-up, New organization and organization settings; super admin **Hades → Countries** (edit, switch off) and **Hades → Sign-ups** (business, country, Hades, setup, live, suspend) | backend + mint-hades | S | done 2026-12-16 (backend not deployed) |
 
 Order: HD-01 → 02 → 03 → 04 to 11 (the wizard, in step order) → 13 → 17 → 18 → 19 → 23 → 27. Then the rest by the
 user's pick. HD-24 and HD-25 wait for answers to questions 1 and 3.
@@ -162,3 +163,17 @@ Mounted at `/tenant/api/p/:projectId/hades`, for the owner and project members:
 | `GET /overview` | HD-17 |
 | `GET /unanswered` | HD-20 |
 | `GET /wallet`, `GET /ledger` | HD-23 |
+
+### HD-30: countries and sign-ups (done 2026-12-16, as built)
+
+- Its own collection `hades-countries` (model `HadesCountry`), apart from `countries`, which stays the list of where
+  Mint sells and decides currency and payment providers. Built-in: ISO 3166-1 plus XK (250), added at boot when
+  missing; edits are kept; switch a country off (`active`) rather than delete it. Flag pictures are flagcdn.com links.
+- `GET /public/hades-countries` → `{ doc }`, Bangladesh first, then by name. The panel falls back to
+  `/public/countries` when the backend doesn't have it.
+- `checkCountry(code, { hades })`: a Hades sign-up, a Hades account, or a request from the panel's origin may use any
+  of them. Other accounts keep the short list. An organization outside it is offered Stripe only and priced in USD.
+- Super admin: `/admin/api/hades-countries` and `/admin/api/hades-signups` (accounts marked `product: 'hades'` plus
+  owners of an organization with a Hades), shown by the admin's generic table page. Seed permissions and sidebar
+  once: `npm run build && node scripts/seedHadesAdmin.js`.
+- Smoke `scripts/tenancy-smoke/hades-countries.mjs`.

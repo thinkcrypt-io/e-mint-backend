@@ -5,7 +5,7 @@ Keep this current after every change (Handoff + Status).
 ## Where things are
 
 - Plan and decisions: `README.md` (D3: mint-hades is a mint-tenant copy with the Hades theme).
-- Work orders: `WORK_ORDERS.md` (HD-01…HD-29).
+- Work orders: `WORK_ORDERS.md` (HD-01…HD-30).
 - App: `e-mint/mint-hades` → github `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`
   (prj_v43S1OIdAn7pP2L5G1p7Lib9567o), **https://hades.mintapp.dev**. Push to `main` = deploy. Port 3800 locally
   (`mint-hades` in e-mint/.claude/launch.json). No node_modules of its own yet: `npm install` before `npm run dev`
@@ -30,6 +30,10 @@ Keep this current after every change (Handoff + Status).
   panel was walked through locally against it (sign-up → step 1 → read circle.tcrypt.site → save → step 2; no-website
   save; phone width). Until the deploy the live panel keeps the old behaviour (progress in the browser, step 1 shows
   just the project name).
+- **HD-30 done, backend not deployed** (user asked 2026-12-16): all 250 countries with flags and phone extensions in
+  their own `hades-countries` collection, offered at Hades sign-up; super admin pages Hades → Countries and Sign-ups.
+  After the Heroku deploy run `node scripts/seedHadesAdmin.js` once against prod for the permissions and sidebar.
+  Until then the panel shows the old 11 countries.
 - Next: HD-05 (step 2 Meet your Hades: presets → instructions, `PUT hades/agent`).
 - Terms and Privacy pages (`src/app/terms`, `src/app/privacy-policy`) still say MINT: legal wording, the user's to change.
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades
