@@ -427,7 +427,7 @@ Renderer (`mint-sites`)
 | SB-19 | Developers' own components (register React components via an SDK) | mint-sites | L | later |
 | SB-20 | Preview images: draft page → screenshot (1280 + 390), backend endpoint, MCP image content, used by SB-11/12 (D20) | mint-sites + backend | M | open (after SB-04) |
 | SB-21 | Token budget: two-level manifest, presets by key, compact trees, budget tests (D21) | backend + mint-sites | M | open (after SB-03; before SB-11/12) |
-| SB-22 | Motion and hover style keys (D23) | mint-sites + backend + admin | M | open (after SB-07) |
+| SB-22 | Motion and hover style keys (D23) | mint-sites + backend + admin | M | superseded by MOTION.md (MO-01…12, 2026-12-17) |
 | SB-23 | Preset library v2: ≥ 60 presets, ≥ 3 variants per section type, ≥ 8 themes, design review (D22) | mint-sites | L | open (after SB-08, SB-22) |
 | SB-24 | Brand to theme: logo/colours/words → theme + tokens + fonts (D24) | backend + admin | M | open (after SB-07, SB-11) |
 | SB-26 | The editor as its own app `mint-builder` (builder.mintapp.shop) in the AGS editor's look; panel → builder sign-in handoff; proxy (D26) | mint-builder + admin | L | done 2026-10-07 (mint-builder `76b58f5` on GitHub; admin `266cbfd`, mint-docs `d82881a`, mint-webpage `3bc895d`) |
@@ -1084,7 +1084,7 @@ backend `library/siteBuilder/{catalogue,compact,ops}.ts`, MCP tools from SB-12.
 **Done when:** the budget tests pass and run in the smoke suite; SB-11 and
 SB-12 use the catalogue + compact trees.
 
-## SB-22 — Motion and hover style keys (M)
+## SB-22 — Motion and hover style keys (M) — superseded by `MOTION.md` (2026-12-17)
 
 **Why:** D23 — polish without raw CSS.
 
