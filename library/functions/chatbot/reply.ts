@@ -1,7 +1,7 @@
 import ChatbotSettings from '../../models/tenancy/chatbotSettings.model.js';
 import { open, isSealed } from '../../../lib/crypto/secret.js';
 import { fireAutomations } from '../automations.function.js';
-import { aiOf } from './hadesAi.js';
+import { aiOf, HADES_AI, hadesDailyCap } from './hadesAi.js';
 import { buildKnowledge } from './knowledge.js';
 import { CHAT_ROUTES, chatModels } from './kit.js';
 import { botName } from './persona.js';
@@ -156,7 +156,9 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 
 	let answer = '';
 	const today = await m.messages.countDocuments({ role: 'assistant', createdAt: { $gte: startOfDay() } });
-	if (today < (s.dailyLimit || 500)) {
+	// On Hades AI the platform pays, so the owner's own limit can only go below the super admin's cap (HD-34)
+	const limit = s.provider === HADES_AI ? Math.min(s.dailyLimit || 500, await hadesDailyCap()) : s.dailyLimit || 500;
+	if (today < limit) {
 		try {
 			const { system } = await systemFor(project, s, page);
 			const out = await ask({

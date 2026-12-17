@@ -58,6 +58,10 @@ Keep this current after every change (Handoff + Status).
   the Anthropic bill and our overhead): [CREDITS.md](CREDITS.md). Meter by real tokens; 1 credit = $0.01; defaults
   VAT 0.15, overhead 0.20, gateway 0.03, markup 2.5 → $1 of Anthropic cost = 355.7 credits. Built in HD-23…26.
   Open: the basic fee's amount and period, VAT on our own sales, packs, expiry.
+- **HD-34 done, backend not deployed** (user asked 2026-12-17, after the cost note on HD-31): the super admin sets Replies
+  a day on Hades → Hades AI (500 until set); an agent on Hades AI never answers more than that, whatever its owner sets
+  (they can only go lower). Replaces the "no platform cap" warning in HD-31 above. Test chats aren't counted. Smoke
+  `hades-ai-cap.mjs` (needs a stand-in Anthropic via ANTHROPIC_BASE_URL) passes on a scratch server.
 - Next: HD-05 (step 2 Meet your Hades: presets → instructions, `PUT hades/agent`).
 - Terms and Privacy pages (`src/app/terms`, `src/app/privacy-policy`) still say MINT: legal wording, the user's to change.
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades

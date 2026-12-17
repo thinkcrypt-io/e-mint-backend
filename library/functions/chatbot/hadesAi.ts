@@ -10,6 +10,8 @@ import { isSealed, last4, open, seal } from '../../../lib/crypto/secret.js';
 
 export const HADES_AI = 'hades';
 export const HADES_AI_MODEL = 'claude-haiku-5-5';
+/** Replies a day per agent on Hades AI until the super admin sets another (HD-34). */
+export const HADES_DAILY_CAP = 500;
 
 /** The AIs Hades AI can be, and where each one's model and sealed key live on the document. */
 export const HADES_AIS = ['anthropic', 'openai', 'gemini', 'runpod'] as const;
@@ -61,6 +63,15 @@ export const hadesAiConfig = async (ai?: string): Promise<{ provider: HadesAiNam
 	return { provider: want, apiKey, model: doc?.[f.model] || f.fallback };
 };
 
+/**
+ * The most replies one agent on Hades AI gives a day (HD-34). The platform pays for each, so an owner's own
+ * "replies a day" can only go lower than this, never higher.
+ */
+export const hadesDailyCap = async (): Promise<number> => {
+	const doc: any = await HadesAi.findOne({ key: HADES_AI }, { dailyCap: 1 }).lean();
+	return doc?.dailyCap || HADES_DAILY_CAP;
+};
+
 /** What the super admin sees: the chosen AI, and each one's model and key as its last four characters. */
 export const hadesAiView = async () => {
 	const doc: any = await HadesAi.findOne({ key: HADES_AI }).lean();
@@ -73,13 +84,14 @@ export const hadesAiView = async () => {
 	) as Record<KeyedAi, { model: string; hasKey: boolean; apiKeyLast4: string }>;
 	/** What actually answers: the chosen AI, or the RunPod model while it has no key. */
 	const answering: HadesAiName = keyed(provider) && !ais[provider].hasKey ? 'runpod' : provider;
-	return { provider, answering, ais, updatedAt: doc?.updatedAt || null };
+	return { provider, answering, ais, dailyCap: doc?.dailyCap || HADES_DAILY_CAP, updatedAt: doc?.updatedAt || null };
 };
 
 /** `provider` picks the AI that answers; `ai` names whose key or model `apiKey` / `model` / `clearKey` change. */
-export const saveHadesAi = async ({ provider, ai, model, apiKey, clearKey, by }: { provider?: string; ai?: string; model?: string; apiKey?: string; clearKey?: boolean; by?: any }) => {
+export const saveHadesAi = async ({ provider, ai, model, apiKey, clearKey, dailyCap, by }: { provider?: string; ai?: string; model?: string; apiKey?: string; clearKey?: boolean; dailyCap?: number; by?: any }) => {
 	const set: any = { updatedBy: by };
 	if (provider) set.provider = provider;
+	if (dailyCap) set.dailyCap = dailyCap;
 	if (keyed(ai)) {
 		const f = FIELDS[ai];
 		if (model) set[f.model] = model;

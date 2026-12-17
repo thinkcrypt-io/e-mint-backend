@@ -20,6 +20,8 @@ const schema = new Schema<any>(
 		geminiModel: { type: String, trim: true, maxlength: 120, default: '' },
 		geminiKey: { type: String, select: false, default: '' },
 		geminiKeyLast4: { type: String, default: '' },
+		/** The most replies one Hades agent gives a day on Hades AI, whatever its own "replies a day" says (HD-34). */
+		dailyCap: { type: Number, min: 1, max: 1000000, default: 500 },
 		updatedBy: { type: Schema.Types.ObjectId },
 	},
 	{ timestamps: true }

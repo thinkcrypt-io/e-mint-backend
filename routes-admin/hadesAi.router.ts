@@ -21,6 +21,8 @@ const BODY = Joi.object({
 	/** A new key; '' or missing keeps the saved one. */
 	apiKey: Joi.string().trim().max(400).allow(''),
 	clearKey: Joi.boolean(),
+	/** Replies a day per agent on Hades AI, the most an owner can set for theirs. */
+	dailyCap: Joi.number().integer().min(1).max(1000000),
 });
 
 /** Anthropic's models to pick from; OpenAI's and Google's are typed. */

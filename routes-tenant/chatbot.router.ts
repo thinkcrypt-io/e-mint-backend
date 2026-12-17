@@ -6,7 +6,7 @@ import ChatbotSettings, { CHATBOT_PROVIDERS } from '../library/models/tenancy/ch
 import { TenancyError, handle } from '../library/functions/tenancy.function.js';
 import { grants } from '../library/functions/tenantPermissions.function.js';
 import { seal, last4 } from '../lib/crypto/secret.js';
-import { aiOf, HADES_AI } from '../library/functions/chatbot/hadesAi.js';
+import { aiOf, HADES_AI, hadesDailyCap } from '../library/functions/chatbot/hadesAi.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { botName } from '../library/functions/chatbot/persona.js';
 import { CHAT_ROUTES, chatModels, ensureViaField, chatModelsStatus, ensureChatModels } from '../library/functions/chatbot/kit.js';
@@ -270,6 +270,8 @@ router.get(
 			models,
 			counts,
 			choices: { providers: CHATBOT_PROVIDERS.filter(p => p !== (req.project.edition === 'hades' ? 'runpod' : HADES_AI)), models: MODEL_CHOICES },
+			/** Replies a day Hades AI stops at, whatever the owner sets (HD-34); null outside Hades. */
+			hadesCap: req.project.edition === 'hades' ? await hadesDailyCap() : null,
 			routes: CHAT_ROUTES,
 		};
 	})
