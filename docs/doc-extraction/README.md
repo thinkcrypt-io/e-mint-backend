@@ -117,7 +117,8 @@ and a long scan isn't held to Heroku's 30-second request limit.
 - Memory (fixed 2026-12-20): pdf.js kept every decoded page until the document was destroyed, ≈ 30 MB a scanned
   PDF for good (512 MB on Heroku after two files). Each PDF is now destroyed after reading and each page freed
   after drawing; the worker also restarts Tesseract after every job. Twelve files in a row now stay at
-  ≈ 330–400 MB (were 340 → 635 MB). Safety net: over 450 MB after a job (`DOC_WORKER_MAX_MB`), the worker exits
+  ≈ 330–400 MB (were 340 → 635 MB). On Heroku (Linux) freed memory stayed with glibc's per-thread pools
+  (370–540 MB); `MALLOC_ARENA_MAX=2` on the app holds it at ≈ 410 MB, same speed. Safety net: over 450 MB after a job (`DOC_WORKER_MAX_MB`), the worker exits
   cleanly and Heroku starts a fresh one. Cost: one more
   Basic dyno; `heroku ps:scale worker=0` turns it off (jobs wait in the queue).
 
