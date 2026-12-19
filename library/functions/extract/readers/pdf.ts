@@ -49,6 +49,7 @@ export const readPdf = async (file: InputFile, opts: ExtractOptions): Promise<Re
 	const scanned: number[] = [];
 	for (let i = 0; i < max; i++) {
 		const n = i + 1;
+		opts.onProgress?.(i, max, 'pages');
 		const text = String(pages[i] || '');
 		const look = inspection?.pages?.[i];
 		const visible = look ? look.textLength - look.invisibleTextLength : text.replace(/\s/g, '').length;
@@ -73,6 +74,7 @@ export const readPdf = async (file: InputFile, opts: ExtractOptions): Promise<Re
 		if (isScan) warnings.push({ code: 'ocr_skipped', page: n, message: `Page ${n} is a scan and OCR is off, so it wasn’t read.` });
 		blocks.push(...textBlocks(text, n));
 	}
+	opts.onProgress?.(max, max, 'pages');
 	if (scanned.length)
 		warnings.push({ code: 'scanned_page', message: `${scanned.length === 1 ? `Page ${scanned[0]} is a scan` : `${scanned.length} pages are scans`}, read with OCR (pages ${compact(scanned)}).` });
 	return { blocks, meta, warnings, ocrPages, ocrMs };

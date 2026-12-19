@@ -97,8 +97,25 @@ check in DX-01).
 - **One worker per language set**, made on first use, closed after 5 quiet minutes.
 - **Measured on the test files** (MacBook): an English page ≈ 1.3–3.3 s at 94–96 % confidence, a Bangla page
   ≈ 1.9 s at 85–95 % (one conjunct misread: রেষ্টুরেন্ট for রেস্টুরেন্ট). Memory while OCR runs ≈ 370–470 MB for
-  the process. **That is too close to the 512 MB Basic dyno**: on prod either run with `DOC_OCR=off` or move to a
-  Standard-2X dyno (the same blocker as `SEARCH_SEMANTIC`).
+  the process. Too close to the web dyno's 512 MB, so OCR runs on its own worker dyno (DX-01c).
+
+## Jobs and the worker dyno (DX-01c)
+
+OCR runs on its **own worker dyno**, not the web dyno (the user's call, 2026-12-19): its memory can't touch the API,
+and a long scan isn't held to Heroku's 30-second request limit.
+
+- The web process stores the upload in GridFS (bucket `doc-extraction`) and a `DocExtraction` (`queued`), and
+  answers at once. The page polls the run and shows `progress` ("page 7 of 20").
+- `workers/extract.worker.ts` (Procfile `worker: node dist/workers/extract.worker.js`) loads only the database and
+  the engine, claims the oldest queued job in one atomic update (two workers never take the same one), writes the
+  `Extraction` JSON to GridFS and the headline stats on the run.
+- A file the engine refuses (damaged, password, unsupported) fails at once; any other error is retried, up to 3
+  tries. A job left `running` 15 minutes (the worker died) goes back in the queue. On SIGTERM (restarts, deploys)
+  the worker stops and its job is re-queued.
+- `DOC_EXTRACT_MODE=worker` on prod's web dyno: then only the worker runs jobs. Unset (local development) the web
+  process runs each job itself right after answering.
+- Measured: the worker idles at ≈ 370 MB with English + Bangla loaded, inside a Basic dyno's 512 MB. Cost: one more
+  Basic dyno; `heroku ps:scale worker=0` turns it off (jobs wait in the queue).
 
 ## Chunks (Phase 1, still no AI)
 
@@ -151,7 +168,7 @@ so mint-tenant's Chatbot page gets the better reading too.
 
 ## Open questions
 
-- **Q1 OCR on prod**: `DOC_OCR=off` on the Basic dyno, or a bigger dyno? (The user's call.)
+- ~~Q1 OCR on prod~~: answered, a worker dyno (DX-01c).
 - **Q2 Keep the files?** Proposed: the super admin's test files are kept in S3; tenants' files are kept only if they
   ask (otherwise only the result).
 - **Q3 PPTX and HTML files** in Phase 1, or later?

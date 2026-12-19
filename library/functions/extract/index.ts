@@ -72,7 +72,7 @@ export const extract = async (file: InputFile, opts: ExtractOptions = {}): Promi
 	if (!type) throw new ExtractError('Upload a PDF, Word, Excel, CSV, JSON, text or image file.');
 	// DOC_OCR=off turns OCR off on a server without the memory for it (≈ 300–400 MB while it runs).
 	const ocrOff = String(process.env.DOC_OCR || '').toLowerCase() === 'off';
-	const options: ExtractOptions = { ocr: ocrOff ? 'off' : opts.ocr || 'auto', langs: cleanLangs(opts.langs), maxPages: opts.maxPages };
+	const options: ExtractOptions = { ocr: ocrOff ? 'off' : opts.ocr || 'auto', langs: cleanLangs(opts.langs), maxPages: opts.maxPages, onProgress: opts.onProgress };
 
 	let r: ReaderResult;
 	if (type === 'pdf') r = await readPdf(file, options);

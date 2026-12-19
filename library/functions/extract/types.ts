@@ -42,6 +42,8 @@ export type ExtractOptions = {
 	ocr?: OcrMode;
 	langs?: OcrLangs;
 	maxPages?: number;
+	/** Called as pages are read (the job worker shows it as "page 7 of 20"). */
+	onProgress?: (done: number, of: number, stage: string) => void;
 };
 
 export type Extraction = {

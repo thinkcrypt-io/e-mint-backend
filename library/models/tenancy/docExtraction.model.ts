@@ -1,0 +1,41 @@
+import mongoose, { Schema } from 'mongoose';
+
+/**
+ * One document extraction run (docs/doc-extraction D6, DX-01c): the uploaded file and its `Extraction` (both in
+ * GridFS, bucket `doc-extraction`, so neither meets Mongo's 16 MB document limit), and the job state the worker
+ * dyno moves along. Platform data: the super admin's runs now; tenants' runs later carry `project`.
+ */
+const schema = new Schema<any>(
+	{
+		name: { type: String, required: true, trim: true, maxlength: 300 },
+		type: { type: String, default: '' },
+		bytes: { type: Number, default: 0 },
+		sha256: { type: String, default: '' },
+		fileId: { type: Schema.Types.ObjectId, required: true },
+		resultId: { type: Schema.Types.ObjectId },
+		options: {
+			ocr: { type: String, enum: ['auto', 'always', 'off'], default: 'auto' },
+			langs: { type: String, default: 'eng+ben' },
+		},
+		status: { type: String, enum: ['queued', 'running', 'done', 'failed'], default: 'queued', index: true },
+		progress: { done: { type: Number, default: 0 }, of: { type: Number, default: 0 }, stage: { type: String, default: '' } },
+		/** The result's headline numbers, so lists need no GridFS read. */
+		stats: { type: Schema.Types.Mixed },
+		warnings: { type: [Schema.Types.Mixed], default: [] },
+		engine: { type: String, default: '' },
+		error: { type: String, default: '' },
+		attempts: { type: Number, default: 0 },
+		lockedBy: { type: String, default: '' },
+		lockedAt: { type: Date },
+		startedAt: { type: Date },
+		finishedAt: { type: Date },
+		/** Where it was started: the super admin's /doc-extraction now, a project later. */
+		scope: { type: String, enum: ['admin', 'project'], default: 'admin' },
+		project: { type: Schema.Types.ObjectId },
+		createdBy: { type: Schema.Types.ObjectId },
+	},
+	{ timestamps: true }
+);
+schema.index({ status: 1, createdAt: 1 });
+
+export default mongoose.model<any>('DocExtraction', schema, 'doc-extractions');
