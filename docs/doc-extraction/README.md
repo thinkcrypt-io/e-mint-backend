@@ -1,0 +1,157 @@
+# Document extraction (Hades knowledge from files)
+
+Drafted 2026-12-19. Work orders: [WORK_ORDERS.md](WORK_ORDERS.md).
+
+A business hands Hades its files: a price list in Excel, a brochure PDF, a policy in Word, a product export in CSV or
+JSON. Hades must know what is in them.
+
+- **Phase 1: read the file without AI.** Every supported file becomes the same structured result: headings,
+  paragraphs, lists, tables and key–value pairs, plus clean Markdown and ready-to-use knowledge chunks. It is
+  deterministic: the same file always gives the same output, at no token cost.
+- **Phase 2: build the knowledge base with AI.** An AI model reads Phase 1's output and writes knowledge articles
+  and Q&As. Hades AI, priced in credits, or the business's own key.
+
+It is built and tested on the super admin first (`/doc-extraction` in `admin`). It reaches the Hades panel only
+after Phase 1 passes there.
+
+## What exists today
+
+`library/functions/chatbot/documents.ts` (the Chatbot page's `POST /documents`) flattens a PDF (unpdf) or a .docx
+(mammoth) to one plain string, or reads txt/md/csv/json/html as-is. It has no structure, no tables, no Excel and no
+old .doc, and it cuts at 60,000 characters. The new engine replaces it, and `/documents` is moved onto the engine
+in DX-09.
+
+## Decisions (proposed, the user to confirm)
+
+| # | Decision |
+|---|---|
+| D1 | One engine, `library/functions/extract/`, with one reader per format and one output shape (`Extraction`, below). Callers never see a format's library. |
+| D2 | Phase 1 uses no AI and no network: pure Node libraries on the dyno. |
+| D3 | Formats in Phase 1: PDF, DOCX, DOC, XLSX, XLS, CSV/TSV, JSON, TXT/MD and images (PNG, JPG, WebP, TIFF, BMP, GIF). HTML and PPTX are later. |
+| D4 | **OCR is in Phase 1** (the user's call, 2026-12-19): scanned PDF pages and image files are read with tesseract.js, English + Bangla, no AI. A PDF page is OCR'd only when it has no text layer (`ocr: 'auto'`); `'always'` and `'off'` exist for testing. `DOC_OCR=off` turns it off on a server without the memory (see OCR below). |
+| D5 | Limits: 20 MB a file, 500 PDF pages, 50 sheets, 100,000 spreadsheet rows. Past a limit: stop, keep what was read, add a warning. |
+| D6 | The super admin keeps each run (`DocExtraction`: file name, type, size, time taken, result, warnings) so results can be compared across engine versions. The file itself goes to S3 under `doc-extraction/` so a run can be re-run; tenants' files later follow the project's own media rules. |
+| D7 | Every result carries `engine: 'dx@<version>'`, so a later engine change can re-run old files and show what changed. |
+| D8 | Phase 2 never reads the raw file, only Phase 1's `Extraction`. That keeps AI cost down and lets AI and non-AI results be compared side by side. |
+
+## The output (`Extraction`)
+
+```ts
+type Extraction = {
+	engine: string;                 // 'dx@1.0.0'
+	file: { name: string; type: 'pdf' | 'docx' | 'doc' | 'xlsx' | 'xls' | 'csv' | 'json' | 'text'; bytes: number; sha256: string };
+	meta: { title?: string; author?: string; created?: string; pages?: number; sheets?: string[]; language?: string };
+	blocks: Block[];                // the document in reading order
+	markdown: string;               // the blocks as Markdown (the human-readable result)
+	text: string;                   // the blocks as plain text
+	chunks: Chunk[];                // knowledge-ready pieces (DX-07)
+	stats: { chars: number; words: number; blocks: number; tables: number; rows: number; ms: number };
+	warnings: { code: string; message: string; page?: number; sheet?: string }[];
+};
+type Block =
+	| { type: 'heading'; level: 1 | 2 | 3 | 4; text: string; page?: number }
+	| { type: 'paragraph'; text: string; page?: number }
+	| { type: 'list'; ordered: boolean; items: string[]; page?: number }
+	| { type: 'table'; header: string[]; rows: string[][]; caption?: string; page?: number; sheet?: string }
+	| { type: 'kv'; pairs: { key: string; value: string }[]; page?: number }   // "Phone: 017…", JSON objects
+	| { type: 'pagebreak'; page: number };
+type Chunk = { id: string; heading: string[]; text: string; chars: number; source: { page?: number; sheet?: string; rows?: [number, number] } };
+```
+
+Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `encrypted`, `truncated_pages`, `truncated_rows`, `encoding_guessed`,
+`bijoy_converted`, `formula_without_value`, `merged_cells`, `password_protected`.
+
+## How each format is read (Phase 1)
+
+| Format | Library | How |
+|---|---|---|
+| PDF | **unpdf** (pdf.js), already installed | Per page `getTextContent()` gives each text run with its position and font size. Lines are rebuilt from y-positions. **Headings** are lines in a font clearly bigger than the body (the body size is the page's most common size) or bold short lines. **Lists** are lines starting with •, –, 1., a). **Tables** are runs of lines whose words line up in the same x-columns. Repeated top and bottom lines (headers, footers, page numbers) are removed. A page with no text but with images = `scanned_page`. Metadata via `getMetadata()`. |
+| DOCX | **mammoth**, already installed | `convertToHtml` (not raw text) keeps headings, lists and tables; the HTML is walked into blocks with **cheerio**. |
+| DOC (Word 97–2003) | **word-extractor** (new, MIT, pure JS) | Body text, headers and footers; paragraphs split on blank lines, with the same heading/list rules as plain text. |
+| XLSX | **exceljs**, already installed | Each sheet → one `table` block (`sheet` set). The header row is the first non-empty row. Merged cells are filled across. A formula's cached value is used (`formula_without_value` when there is none). Dates are formatted as ISO dates. Hidden sheets are skipped, with a warning. |
+| XLS (Excel 97–2003) | **SheetJS** `xlsx` (new, Apache-2.0, installed from cdn.sheetjs.com, not the stale npm copy) | The same table rules as XLSX. |
+| CSV / TSV | **papaparse** (new, MIT) | Delimiter detected; the encoding detected with **chardet** + **iconv-lite** (new, MIT), for Windows-1252 and UTF-16 exports from Excel. |
+| JSON | built in | An array of flat objects → a `table`. One object → `kv` blocks, nested objects → headings named by their key path. Big arrays of objects → a table plus `truncated_rows`. |
+| TXT / MD | built in | Markdown headings and lists are kept; plain text is split into paragraphs. |
+| Images, scanned pages | **tesseract.js** + **@napi-rs/canvas** + **sharp** | See OCR below. |
+| Bangla (Bijoy) | own converter (port of the Bijoy→Unicode map used on 2026-12-02) | Text in SutonnyMJ-style ASCII Bangla is detected and converted to Unicode, with `bijoy_converted`. |
+
+New dependencies, all pure JS (nothing native, so no Heroku build trouble): `word-extractor`, `xlsx` (SheetJS),
+`papaparse`, `chardet`, `iconv-lite` (likely already there through another package), `cheerio` (already used by the site readers?
+check in DX-01).
+
+## OCR (built first, DX-01b)
+
+- **tesseract.js 7** (Tesseract's LSTM engine in WebAssembly) with **@tesseract.js-data/eng** and
+  **@tesseract.js-data/ben** (`best_int` data, 2.9 MB + 1.4 MB) shipped in node_modules: no download at run time.
+  Both are copied once into one temp folder because a worker takes a single `langPath`.
+- **PDF pages are drawn** with unpdf's `renderPageAsImage` on **@napi-rs/canvas** (prebuilt binary, Linux x64 in the
+  lockfile) at about 2,000 px wide. unpdf's `inspectPages` tells a scan (images, fewer than 20 visible characters)
+  from a text page; a scan with a hidden OCR layer keeps that text and isn't OCR'd again.
+- **Images are cleaned with sharp**: EXIF rotation, white background, grey, scaled to 1,600–3,000 px, contrast
+  stretched from the darkest to the lightest pixel. (Not sharp's default 1–99 % stretch: on a mostly blank page
+  the text is under 1 % of the pixels and the paper turned black.)
+- **Layout**: Tesseract's paragraphs, re-cut by row height. A line over 1.3× the page's usual row height is a
+  heading (level 1 for the tallest size). Wrapped lines are joined. Each paragraph keeps its confidence; under 60 %
+  gives `ocr_low_confidence`.
+- **One worker per language set**, made on first use, closed after 5 quiet minutes.
+- **Measured on the test files** (MacBook): an English page ≈ 1.3–3.3 s at 94–96 % confidence, a Bangla page
+  ≈ 1.9 s at 85–95 % (one conjunct misread: রেষ্টুরেন্ট for রেস্টুরেন্ট). Memory while OCR runs ≈ 370–470 MB for
+  the process. **That is too close to the 512 MB Basic dyno**: on prod either run with `DOC_OCR=off` or move to a
+  Standard-2X dyno (the same blocker as `SEARCH_SEMANTIC`).
+
+## Chunks (Phase 1, still no AI)
+
+Chunks are what the bot reads, so they are cut by structure, not by length alone:
+
+- A chunk never crosses a heading: each one carries its heading trail (`["Pricing", "Delivery"]`) so it makes sense
+  on its own.
+- Target 800–1,500 characters; long sections are split at paragraph ends with one paragraph of overlap.
+- Tables: about 25 rows a chunk, the header row repeated in every chunk, rendered as `Header: value` lines, which
+  bots answer from better than pipe tables.
+- `kv` blocks stay whole.
+
+## The super admin page: `/doc-extraction` (admin)
+
+- **Upload** (drag and drop, several files) → each runs at once and shows its time, size and warnings.
+- **Result** tabs: **Preview** (the blocks drawn as a document: headings, tables as tables), **Markdown**, **Tables**
+  (each table with its page or sheet, download as CSV), **Chunks** (as the bot will see them, with counts), **JSON**
+  (the whole `Extraction`, copy/download), **Warnings**.
+- **Runs** table: every past run, filter by type and by "has warnings", **Re-run** with the current engine and see
+  what changed (block and character counts before/after).
+- **Test files**: a fixed set of sample files (`backend/test/fixtures/doc-extraction/`) with their expected output,
+  and a **Run all** button showing pass/fail per file. The same check runs from the command line
+  (`npm run test:extract`).
+- A `/docs/doc-extraction` guide and help links on each panel (the admin rule).
+
+## Phase 2: the knowledge base, with AI
+
+The input is the `Extraction` (its chunks and tables), never the file.
+
+1. **Plan the cost first.** The token count of the chunks is known before any call, so the page shows "about X to Y
+   credits" (the HD-33 way) and asks before it runs.
+2. **Write articles.** One article per section, in plain sentences, with the facts kept exactly (prices, phone
+   numbers, hours). The prompt forbids adding anything not in the text.
+3. **Q&As.** The questions a customer would ask, each answered from the text, with the chunk it came from.
+4. **Tables → facts.** Price lists and product sheets become short lines ("Delivery inside Dhaka: 60 BDT"),
+   or are kept as records when the project has a matching model.
+5. **Check.** Every number, email, phone and URL in an AI article must appear in the source text; anything that
+   doesn't is flagged for review instead of saved.
+6. **Review and save.** The articles and Q&As are shown side by side with their source; ticked ones are saved to
+   `chatbot-knowledge` with `topic: 'document'` and a link to the run.
+
+The model: Hades AI (the super admin's provider and key from HD-31/32, charged in credits once the HD-23 wallet
+exists) or the business's own key. Long files are processed in batches of chunks so no single call is huge.
+
+## Phase 3: on the Hades panel
+
+The Knowledge tab and setup step 3 (HD-06) get **Upload files** on the engine: Phase 1's result shows at once
+(free), and **Let Hades write it up** runs Phase 2 for credits. The old `/documents` endpoint moves onto the engine
+so mint-tenant's Chatbot page gets the better reading too.
+
+## Open questions
+
+- **Q1 OCR on prod**: `DOC_OCR=off` on the Basic dyno, or a bigger dyno? (The user's call.)
+- **Q2 Keep the files?** Proposed: the super admin's test files are kept in S3; tenants' files are kept only if they
+  ask (otherwise only the result).
+- **Q3 PPTX and HTML files** in Phase 1, or later?

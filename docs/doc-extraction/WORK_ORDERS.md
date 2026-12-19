@@ -1,0 +1,42 @@
+# Document extraction: work orders
+
+Plan: [README.md](README.md). Drafted 2026-12-19.
+
+When a WO is done: commit and push it (backend → `mint` v3, admin → main), add the help link on each new panel,
+and write the status and hashes here. The backend deploy to Heroku is manual (the user).
+
+## Phase 1: read files without AI (super admin)
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| DX-01 | Engine skeleton: `library/functions/extract/` with the `Extraction` types, format detection (extension + magic bytes), limits, warnings, `toMarkdown` / `toText`, first-cut chunker, engine version; PDF text layer read as paragraphs and text/Markdown files (layout waits for DX-02) | backend | S | done 2026-12-19 |
+| DX-01b | **OCR first** (the user's call): tesseract.js eng+ben, scanned PDF pages drawn with @napi-rs/canvas, image files, sharp clean-up, headings from row height, confidence warnings, `DOC_OCR=off`; test files in `test/fixtures/doc-extraction/` (`make-fixtures.mjs` regenerates them) | backend | M | done 2026-12-19 |
+| DX-02 | PDF reader on unpdf: lines from positions, headings by font size, lists, repeated header/footer removal, column tables, metadata, scanned/encrypted detection | backend | L | todo |
+| DX-03 | Word readers: DOCX via mammoth HTML → blocks (headings, lists, tables); DOC via word-extractor | backend | M | todo |
+| DX-04 | Spreadsheet readers: XLSX (exceljs) and XLS (SheetJS): header row, merged cells, cached formula values, dates, hidden sheets | backend | M | todo |
+| DX-05 | CSV/TSV (papaparse + encoding detection), JSON (tables / kv / nested headings), TXT/MD | backend | S | todo |
+| DX-06 | Bijoy → Unicode detection and conversion for Bangla text in any format | backend | S | todo |
+| DX-07 | Chunker: heading trails, 800–1,500 chars with overlap, tables in 25-row chunks as `Header: value` lines | backend | S | todo |
+| DX-08 | Super admin API + model: `DocExtraction` runs, `POST /admin/api/doc-extraction` (upload → run), list/get, re-run with diff, S3 keep; permissions + sidebar seed | backend | M | todo |
+| DX-09 | Test files + expected outputs in `test/fixtures/doc-extraction/`, `npm run test:extract`, `POST …/test-all` | backend | M | todo |
+| DX-10 | Admin `/doc-extraction` page: upload, result tabs (Preview, Markdown, Tables, Chunks, JSON, Warnings), runs table, re-run + diff, Run all tests; `/docs/doc-extraction` guide | admin | L | todo |
+| DX-11 | Move the Chatbot page's `POST /documents` onto the engine (keeps its response shape) | backend | S | todo |
+
+**Gate:** the user tests Phase 1 on the super admin with real files before Phase 2 starts.
+
+## Phase 2: build the knowledge base with AI
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| DX-20 | Cost estimate from the chunks' tokens (credits range, HD-33 formula) | backend + admin | S | todo |
+| DX-21 | Article writer and Q&A writer over batches of chunks, on the Hades AI provider or an own key | backend | M | todo |
+| DX-22 | Tables → facts (and → records when a model matches) | backend | M | todo |
+| DX-23 | Fact check: numbers, emails, phones, URLs must be in the source; flag the rest | backend | S | todo |
+| DX-24 | Super admin: run Phase 2 on a run, side-by-side review, save ticked items to a test project's `chatbot-knowledge` | admin | M | todo |
+
+## Phase 3: on the Hades panel
+
+| WO | Title | Repo | Size | Status |
+|---|---|---|---|---|
+| DX-30 | Hades Knowledge tab + setup step 3: Upload files (Phase 1 result at once), "Let Hades write it up" (Phase 2, credits) | backend + mint-hades | M | todo |
+| DX-31 | Hades docs + website: the file upload help article and feature copy | mint-ai-website | S | todo |
