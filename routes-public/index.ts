@@ -14,6 +14,7 @@ import { joinWaitlist } from '../controllers/waitlist/joinWaitlist.controller.js
 import { rateLimit } from '../library/functions/rateLimit.function.js';
 import { countryByCode, countryPicture, listCountries } from '../library/functions/countries.function.js';
 import { listHadesCountries } from '../library/functions/hadesCountries.function.js';
+import { publicHadesPlans } from '../library/functions/hadesPricing.function.js';
 import { apiOrigin } from '../library/controllers/mcp/website.tools.js';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
 import { bySlug } from '../library/functions/spaces.function.js';
@@ -39,6 +40,17 @@ const router = express.Router();
 router.use((_req, res, next) => {
 	res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
 	next();
+});
+
+// The Hades website's pricing page: the plans the super admin offers (Hades → Plans & fees).
+router.get('/hades-plans', async (_req, res) => {
+	try {
+		res.setHeader('Cache-Control', 'public, max-age=60');
+		return res.status(200).json({ plans: await publicHadesPlans() });
+	} catch (e: any) {
+		console.error('hades plans:', e?.message);
+		return res.status(500).json({ message: 'Something went wrong. Try again.' });
+	}
 });
 
 router.get('/widget.js', (_req, res) => {

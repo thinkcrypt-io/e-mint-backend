@@ -30,10 +30,10 @@ export const DEFAULT_MODELS = [
 
 /** The website's plans (mint-ai-website content/plans.json) until the super admin saves their own. */
 export const DEFAULT_PLANS = [
-	{ slug: 'trial', name: '7-day trial', tagline: 'Every skill, free for 7 days', period: 'trial', priceUsd: 0, priceBdt: 0, trialDays: 7, agents: 1, websites: 1, seats: 2, includedCredits: 100, features: [], active: true },
-	{ slug: 'lifetime-solo', name: 'Lifetime Solo', tagline: 'One business, one website', period: 'once', priceUsd: 199, priceBdt: 0, trialDays: 0, agents: 1, websites: 1, seats: 2, includedCredits: 0, features: [], active: true },
-	{ slug: 'lifetime-growth', name: 'Lifetime Growth', tagline: 'More brands, more people', period: 'once', priceUsd: 399, priceBdt: 0, trialDays: 0, agents: 3, websites: 3, seats: 5, includedCredits: 0, features: [], active: true },
-	{ slug: 'lifetime-agency', name: 'Lifetime Agency', tagline: 'Agents for your clients', period: 'once', priceUsd: 899, priceBdt: 0, trialDays: 0, agents: 10, websites: 10, seats: 15, includedCredits: 0, features: [], active: true },
+	{ slug: 'trial', name: '7-day trial', tagline: 'Every skill, free for 7 days', period: 'trial', priceUsd: 0, priceBdt: 0, trialDays: 7, agents: 1, websites: 1, seats: 2, includedCredits: 100, features: ['Every skill unlocked', 'Runs on Hades credits — no key needed', 'Website chat, Messenger & Instagram', 'Onboarding with our team', 'No card needed'], active: true },
+	{ slug: 'lifetime-solo', name: 'Lifetime Solo', tagline: 'One business, one website', period: 'once', priceUsd: 199, priceBdt: 0, trialDays: 0, agents: 1, websites: 1, seats: 2, includedCredits: 0, features: ['All six skills', 'Credits or your own AI key', 'Knowledge from documents, websites & records', 'Website chat, Messenger & Instagram', 'One-click install', 'Lead inbox & team hand-over', 'Updates for life'], active: true },
+	{ slug: 'lifetime-growth', name: 'Lifetime Growth', tagline: 'More brands, more people', period: 'once', priceUsd: 399, priceBdt: 0, trialDays: 0, agents: 3, websites: 3, seats: 5, includedCredits: 0, features: ['Everything in Solo', '3 Hades agents for 3 brands or sites', '5 team seats', 'Priority support'], active: true },
+	{ slug: 'lifetime-agency', name: 'Lifetime Agency', tagline: 'Agents for your clients', period: 'once', priceUsd: 899, priceBdt: 0, trialDays: 0, agents: 10, websites: 10, seats: 15, includedCredits: 0, features: ['Everything in Growth', '10 Hades agents for 10 clients', '15 team seats', 'Onboarding call with our team', 'Priority support'], active: true },
 ];
 
 export const DEFAULT_PACKS = [
@@ -96,6 +96,25 @@ export const saveHadesTokens = async ({ by, ...set }: any) => {
 	);
 	return hadesPricing();
 };
+
+/** What the Hades website shows (GET /public/hades-plans): the offered plans only, never the costs or the markup. */
+export const publicHadesPlans = async () =>
+	(await hadesPricing()).plans
+		.filter((p: any) => p.active !== false)
+		.map(({ slug, name, tagline, period, priceUsd, priceBdt, trialDays, agents, websites, seats, includedCredits, features }: any) => ({
+			slug,
+			name,
+			tagline,
+			period,
+			priceUsd,
+			priceBdt,
+			trialDays,
+			agents,
+			websites,
+			seats,
+			includedCredits,
+			features,
+		}));
 
 /** What one US dollar of provider cost is charged as, in dollars, before turning into credits. */
 export const chargeFactor = (p: { vatRate: number; overheadRate: number; gatewayRate: number; markup: number }) =>
