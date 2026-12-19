@@ -23,6 +23,16 @@ export const readPdf = async (file: InputFile, opts: ExtractOptions): Promise<Re
 		if (/password/i.test(String(e?.name || e?.message))) throw new ExtractError('That PDF is password-protected. Remove the password and upload it again.');
 		throw new ExtractError('That PDF couldn’t be opened. It may be damaged.');
 	}
+	// Always closed after: pdf.js keeps every decoded page image until the document is destroyed (≈ 30 MB a scanned
+	// PDF that never came back, so a long-running worker grew past its dyno's memory).
+	try {
+		return await readOpen(unpdf, pdf, opts);
+	} finally {
+		await Promise.resolve(pdf.destroy?.()).catch(() => {});
+	}
+};
+
+const readOpen = async (unpdf: any, pdf: any, opts: ExtractOptions): Promise<ReaderResult> => {
 	const warnings: Warning[] = [];
 	const mode = opts.ocr || 'auto';
 	const total: number = pdf.numPages;
@@ -61,8 +71,10 @@ export const readPdf = async (file: InputFile, opts: ExtractOptions): Promise<Re
 			const page = await pdf.getPage(n);
 			const width = page.getViewport({ scale: 1 }).width || 595;
 			const scale = Math.min(4, Math.max(1, RENDER_WIDTH / width));
-			const png: Uint8Array = await unpdf.renderPageAsImage(pdf, n, { canvasImport: () => import('@napi-rs/canvas' as string), scale });
-			const r = await ocrImage(png, opts.langs);
+			let png: Uint8Array | null = await unpdf.renderPageAsImage(pdf, n, { canvasImport: () => import('@napi-rs/canvas' as string), scale });
+			page.cleanup?.();
+			const r = await ocrImage(png!, opts.langs);
+			png = null;
 			ocrPages += 1;
 			ocrMs += r.ms;
 			blocks.push(...ocrBlocks(r.paragraphs, n));

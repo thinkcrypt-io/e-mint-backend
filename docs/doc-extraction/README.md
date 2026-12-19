@@ -114,7 +114,11 @@ and a long scan isn't held to Heroku's 30-second request limit.
   the worker stops and its job is re-queued.
 - `DOC_EXTRACT_MODE=worker` on prod's web dyno: then only the worker runs jobs. Unset (local development) the web
   process runs each job itself right after answering.
-- Measured: the worker idles at ≈ 370 MB with English + Bangla loaded, inside a Basic dyno's 512 MB. Cost: one more
+- Memory (fixed 2026-12-20): pdf.js kept every decoded page until the document was destroyed, ≈ 30 MB a scanned
+  PDF for good (512 MB on Heroku after two files). Each PDF is now destroyed after reading and each page freed
+  after drawing; the worker also restarts Tesseract after every job. Twelve files in a row now stay at
+  ≈ 330–400 MB (were 340 → 635 MB). Safety net: over 450 MB after a job (`DOC_WORKER_MAX_MB`), the worker exits
+  cleanly and Heroku starts a fresh one. Cost: one more
   Basic dyno; `heroku ps:scale worker=0` turns it off (jobs wait in the queue).
 
 ## Chunks (Phase 1, still no AI)

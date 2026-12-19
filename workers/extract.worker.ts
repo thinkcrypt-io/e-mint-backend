@@ -14,6 +14,8 @@ dotenv.config();
 
 const IDLE_MS = 2000;
 const STALE_EVERY_MS = 60 * 1000;
+/** Over this after a job (MB), the worker restarts itself. DOC_WORKER_MAX_MB changes it (a bigger dyno). */
+const MAX_RSS_MB = Number(process.env.DOC_WORKER_MAX_MB) || 450;
 const name = workerName();
 let stopping = false;
 
@@ -28,7 +30,19 @@ const main = async () => {
 				await requeueStale();
 			}
 			const worked = await runNext(name);
-			if (!worked) await new Promise(r => setTimeout(r, IDLE_MS));
+			if (!worked) {
+				await new Promise(r => setTimeout(r, IDLE_MS));
+				continue;
+			}
+			// Tesseract's WebAssembly memory only grows, so it starts fresh for each job (≈ 1 s, ≈ 50 MB less).
+			await closeOcr().catch(() => {});
+			// A safety net under the Basic dyno's 512 MB: still high after a job → exit cleanly; Heroku starts a
+			// fresh worker and the queue waits for it.
+			const rss = Math.round(process.memoryUsage().rss / 1048576);
+			if (rss > MAX_RSS_MB) {
+				console.log(`Doc extraction worker ${name} at ${rss} MB after a job: restarting to free memory`);
+				return stop();
+			}
 		} catch (e: any) {
 			console.error(`Doc extraction worker: ${e.message}`);
 			await new Promise(r => setTimeout(r, IDLE_MS));
