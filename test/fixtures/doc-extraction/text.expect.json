@@ -1,0 +1,58 @@
+{
+	"broken.json": {
+		"error": "That JSON file has a mistake at line 3, column 3, so it couldn’t be read. Check it in a JSON validator and upload it again."
+	},
+	"events.jsonl": {
+		"type": "json",
+		"warnings": [],
+		"meta": {},
+		"markdown": "| time | event | user | total |\n| --- | --- | --- | --- |\n| 2026-12-01T10:00:00Z | signup | u1 |  |\n| 2026-12-01T10:05:00Z | order | u1 | 1250 |"
+	},
+	"guide.md": {
+		"type": "text",
+		"warnings": [],
+		"meta": {
+			"title": "Delivery guide",
+			"author": "Green Leaf"
+		},
+		"markdown": "**author:** Green Leaf\n**version:** 2\n\n# Delivery guide\n\nWe deliver every day across Dhaka (https://greenleaf.com.bd/delivery).\n\n## Charges\n\n| Area | Charge | Time |\n| --- | --- | --- |\n| Inside Dhaka | 60 | Same day |\n| Outside Dhaka | 150 | 3 to 5 days |\n\n## Steps\n\n1. Place the order\n2. Pay on delivery\n3. Rate the rider\n\ncurl https://greenleaf.com.bd/api/track?order=WEB-00001\n\nOrders after 10 pm go out the next morning."
+	},
+	"notes.txt": {
+		"type": "text",
+		"warnings": [],
+		"meta": {},
+		"markdown": "Kitchen notes for the new menu. Every dish is cooked fresh in the morning and nothing is kept for the next day.\n\nBefore opening:\n\n- check the gas line\n- count the cash box\n- switch on the freezer alarm"
+	},
+	"orders.csv": {
+		"type": "csv",
+		"warnings": [],
+		"meta": {},
+		"markdown": "| Order | Customer | Address | Total |\n| --- | --- | --- | --- |\n| WEB-00001 | রহিম উদ্দিন | House 12, Road 5, Dhanmondi | 1250 |\n| WEB-00002 | Karim Ahmed | Flat 3B Gulshan 2 | 800 |\n| WEB-00003 | Nasrin Akter | Mirpur 10 | 2,400 |"
+	},
+	"report.csv": {
+		"type": "csv",
+		"warnings": [],
+		"meta": {},
+		"markdown": "# Green Leaf Restaurant - Sales December 2026\n\n| Day | Orders | Sales |\n| --- | --- | --- |\n| 2026-12-01 | 42 | 18,400 |\n| 2026-12-02 | 38 | 16,950 |\n| Total | 80 | 35,350 |"
+	},
+	"restaurant.json": {
+		"type": "json",
+		"warnings": [],
+		"meta": {},
+		"markdown": "**name:** Green Leaf Restaurant\n**open:** Yes\n**rating:** 4.6\n**tags:** biryani, kebab, family\n\n# address\n\n**street:** House 12, Road 5\n**area:** Dhanmondi\n**city:** Dhaka\n\n# menu\n\n| item | price | size.small | size.large | spicy |\n| --- | --- | --- | --- | --- |\n| Chicken biryani | 350 | 250 | 450 |  |\n| Borhani | 80 |  |  | No |\n\n# about\n\nGreen Leaf started in 2012 as a small biryani shop in Dhanmondi. Today it seats eighty people and delivers across Dhaka every day of the week, from eleven in the morning until eleven at night. Every dish is cooked fresh in the morning; nothing is kept for the next day. Large orders for weddings and office events need two days’ notice."
+	},
+	"stock.tsv": {
+		"type": "csv",
+		"warnings": [],
+		"meta": {},
+		"markdown": "| Item | In stock | Price |\n| --- | --- | --- |\n| Rice 5kg | 40 | ৳450 |\n| Lentils 1kg | 12 | ৳140 |"
+	},
+	"suppliers.csv": {
+		"type": "csv",
+		"warnings": [
+			"encoding_guessed"
+		],
+		"meta": {},
+		"markdown": "| Supplier | City | Note |\n| --- | --- | --- |\n| Café Rouge | Paris | Prices in € |\n| Brontë & Sons | Leeds | Pays in £ |"
+	}
+}

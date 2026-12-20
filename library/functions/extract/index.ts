@@ -2,8 +2,8 @@
  * The document extraction engine (docs/doc-extraction). `extract(file)` reads any supported file into one
  * `Extraction` without AI: blocks, Markdown, text, knowledge chunks, stats and warnings.
  *
- * Readers so far: PDF (layout from the text layer, OCR for scans), images (OCR), Word (.docx, .doc), Excel (.xlsx,
- * .xls), text/Markdown. DX-05 adds CSV and JSON.
+ * Readers: PDF (layout from the text layer, OCR for scans), images (OCR), Word (.docx, .doc), Excel (.xlsx, .xls),
+ * CSV / TSV, JSON / JSON Lines, text / Markdown.
  */
 import crypto from 'crypto';
 import { cleanLangs } from './ocr.js';
@@ -11,8 +11,8 @@ import { toChunks, toMarkdown, toText } from './output.js';
 import { readImage } from './readers/image.js';
 import { readPdf } from './readers/pdf.js';
 import { readSheet } from './readers/sheet.js';
+import { readCsv, readJson, readText } from './readers/text.js';
 import { readDoc, readDocx, readWordHtml } from './readers/word.js';
-import { textBlocks } from './readers/paragraphs.js';
 import type { ExtractOptions, Extraction, FileType, InputFile, ReaderResult } from './types.js';
 import { ENGINE, ExtractError, LIMITS } from './types.js';
 
@@ -29,6 +29,8 @@ const EXT: Record<string, FileType> = {
 	csv: 'csv',
 	tsv: 'csv',
 	json: 'json',
+	jsonl: 'json',
+	ndjson: 'json',
 	txt: 'text',
 	md: 'text',
 	markdown: 'text',
@@ -62,11 +64,6 @@ export const detectType = (file: InputFile): FileType | null => {
 	return byExt;
 };
 
-const NOT_YET: Partial<Record<FileType, string>> = {
-	csv: 'CSV files are read from DX-05.',
-	json: 'JSON files are read from DX-05.',
-};
-
 /** HTML (Word's "Save as Web Page", many systems' exports) named .doc. */
 const isHtml = (b: Buffer) => /^(?:\ufeff)?\s*(?:<!doctype html|<html|<\?xml[^>]*>\s*<html|<meta)/i.test(b.subarray(0, 512).toString('utf8'));
 
@@ -86,8 +83,10 @@ export const extract = async (file: InputFile, opts: ExtractOptions = {}): Promi
 	else if (type === 'docx') r = await readDocx(file);
 	else if (type === 'doc') r = isHtml(file.buffer) ? await readWordHtml(file) : await readDoc(file);
 	else if (type === 'xlsx' || type === 'xls') r = await readSheet(file);
-	else if (type === 'text') r = { blocks: textBlocks(file.buffer.toString('utf8'), undefined, true) };
-	else throw new ExtractError(NOT_YET[type] || 'That file type isn’t read yet.');
+	else if (type === 'csv') r = await readCsv(file);
+	else if (type === 'json') r = await readJson(file);
+	else if (type === 'text') r = await readText(file);
+	else throw new ExtractError('That file type isn’t read yet.');
 
 	const blocks = r.blocks;
 	const warnings = [...(r.warnings || [])];

@@ -1,0 +1,32 @@
+{
+  "name": "Green Leaf Restaurant",
+  "open": true,
+  "rating": 4.6,
+  "tags": [
+    "biryani",
+    "kebab",
+    "family"
+  ],
+  "address": {
+    "street": "House 12, Road 5",
+    "area": "Dhanmondi",
+    "city": "Dhaka"
+  },
+  "menu": [
+    {
+      "item": "Chicken biryani",
+      "price": 350,
+      "size": {
+        "small": 250,
+        "large": 450
+      }
+    },
+    {
+      "item": "Borhani",
+      "price": 80,
+      "spicy": false
+    }
+  ],
+  "about": "Green Leaf started in 2012 as a small biryani shop in Dhanmondi. Today it seats eighty people and delivers across Dhaka every day of the week, from eleven in the morning until eleven at night. Every dish is cooked fresh in the morning; nothing is kept for the next day. Large orders for weddings and office events need two days’ notice.",
+  "empty": {}
+}

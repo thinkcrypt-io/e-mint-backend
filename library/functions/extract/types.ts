@@ -3,7 +3,7 @@
  * Phase 1 reads files without AI; Phase 2 (AI knowledge) reads only this shape, never the file.
  */
 
-export const ENGINE = 'dx@0.3.0';
+export const ENGINE = 'dx@0.4.0';
 
 export type FileType = 'pdf' | 'docx' | 'doc' | 'xlsx' | 'xls' | 'csv' | 'json' | 'text' | 'image';
 

@@ -70,16 +70,17 @@ Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `
 | DOC (Word 97–2003) | **word-extractor** (new, MIT, pure JS) | Body text without styles: table rows, list items and guessed headings, footnotes at the end. Headers and footers left out. See § Word (DX-03). |
 | XLSX | **SheetJS** `xlsx` (new, Apache-2.0, installed from cdn.sheetjs.com, not the stale npm copy) | Read one sheet at a time; see § Spreadsheets (DX-04). exceljs stays only to write the test fixture. |
 | XLS (Excel 97–2003) | **SheetJS** | The same rules as XLSX; also the HTML and XML 2003 files many systems export with an .xls name. |
-| CSV / TSV | **papaparse** (new, MIT) | Delimiter detected; the encoding detected with **chardet** + **iconv-lite** (new, MIT), for Windows-1252 and UTF-16 exports from Excel. |
-| JSON | built in | An array of flat objects → a `table`. One object → `kv` blocks, nested objects → headings named by their key path. Big arrays of objects → a table plus `truncated_rows`. |
-| TXT / MD | built in | Markdown headings and lists are kept; plain text is split into paragraphs. |
+| CSV / TSV | **papaparse** (new, MIT) + **iconv-lite** (already there) | Delimiter guessed; encoding from the byte-order mark, UTF-16 zero bytes, a UTF-8 check, else Windows-1252 (no chardet: those four cover Excel's exports). Rows go through the spreadsheet rules. See § Text formats (DX-05). |
+| JSON | built in | An array of objects → a `table` (nested objects one level deep → `a.b` columns). One object → `kv` blocks, nested objects and arrays → headings named by their key. Big arrays → a table plus `truncated_rows`. JSON Lines too. |
+| TXT / MD | built in | Markdown headings (# and underlined), lists, pipe tables, code blocks and front matter are kept; links, emphasis and images become plain words; plain text is split into paragraphs. |
 | Images, scanned pages | **tesseract.js** + **@napi-rs/canvas** + **sharp** | See OCR below. |
 | Bangla (Bijoy) | own converter (port of the Bijoy→Unicode map used on 2026-12-02) | Text in SutonnyMJ-style ASCII Bangla is detected and converted to Unicode, with `bijoy_converted`. |
 
 New dependencies, all pure JS (nothing native, so no Heroku build trouble): `word-extractor`, `xlsx` (SheetJS),
-`papaparse`, `chardet`, `iconv-lite` (likely already there through another package). DX-03 added `word-extractor`,
+`papaparse`, `iconv-lite` (already there through another package). DX-03 added `word-extractor`,
 `htmlparser2` and `jszip` (jszip was already there through mammoth). DX-04 added SheetJS `xlsx` 0.20.3 from
-cdn.sheetjs.com (the lockfile pins its URL and hash).
+cdn.sheetjs.com (the lockfile pins its URL and hash). DX-05 added `papaparse` (+ `@types/papaparse`); chardet was
+left out (see CSV above).
 
 ## PDF layout (DX-02)
 
@@ -183,6 +184,36 @@ Checked on `test/fixtures/doc-extraction/layout.pdf` (made by `make-layout.mjs`,
 28-page bank statement (one 6-column table a page, headings kept on each), an invoice, a quotation with a centred
 timeline table, work orders and guides exported from the docs, a Google Docs checklist, and a Bangla bank receipt
 whose fonts have no character map (OCR). About 10 ms a page.
+
+## Text formats (DX-05)
+
+`readers/text.ts`: CSV / TSV, JSON / JSON Lines (.jsonl, .ndjson), text / Markdown. Test: the files in
+`test/fixtures/doc-extraction/text/` (made by `make-text.mjs`), checked by `check-text.mjs` against
+`text.expect.json` (each file's Markdown, warnings and metadata, or the error it is refused with).
+
+1. **Encoding** (all three): a byte-order mark says UTF-8 or UTF-16; without one, every other byte being zero is
+   UTF-16; valid UTF-8 is UTF-8; anything else is read as Windows-1252, what Excel on Windows saves as "CSV", with
+   `encoding_guessed` ("save it as CSV UTF-8 if letters look wrong"). Bijoy text is DX-06.
+2. **CSV**: papaparse guesses comma, tab, semicolon (Excel in Europe) or pipe; a .tsv is tab. Quoted commas and line
+   breaks inside quotes are kept (a line break becomes a space). The rows then go through the spreadsheet rules
+   (`sheetBlocks` from readers/sheet.ts), so an exported report keeps its title as a heading, its table, and its
+   total row. At most 100,000 rows (`truncated_rows`). A file with a quote left open is refused.
+3. **JSON**: an array of objects is a table, columns in first-seen order, a nested object one level deep as
+   `address.city` columns, deeper values as short JSON. An object's plain values (and short lists of them) are
+   `kv` pairs; nested objects, arrays of objects, and long text (over 300 characters) get a heading named by the key,
+   and their contents under it (six levels at most). Arrays of plain values are lists. `true`/`false` read as Yes/No,
+   like spreadsheets. Not valid JSON → refused with where the mistake is ("line 3, column 3"); one value a line is
+   JSON Lines. At most 100,000 items.
+4. **Markdown** (.md, or a .txt that looks like it): front matter's `title` and `author` go to `meta`, its other
+   keys a `kv` block; # and underlined (=== / ---) headings; lists; pipe tables become `table` blocks; fenced code is
+   one paragraph with its line breaks; quotes lose their `>`; rules and HTML comments go; `[words](url)` becomes
+   "words (url)", images go, emphasis and code marks go. **Plain text**: paragraphs (a wrapped line joins the one
+   before), lists, # headings.
+
+Memory, measured: a 19 MB CSV (230,000 rows, 100,000 read) ~320 MB peak, 1.1 s; an 18 MB JSON array (125,000
+objects) ~380 MB, 1.2 s, the most of any format so far (the whole file is parsed at once). Real files: order and
+lead exports, survey data of 23,000 and 58,000 rows (0.5–0.6 s), product lists, a checklist, Markdown docs of up to
+150 KB.
 
 ## OCR (built first, DX-01b)
 

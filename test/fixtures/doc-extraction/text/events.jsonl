@@ -1,0 +1,2 @@
+{"time":"2026-12-01T10:00:00Z","event":"signup","user":"u1"}
+{"time":"2026-12-01T10:05:00Z","event":"order","user":"u1","total":1250}

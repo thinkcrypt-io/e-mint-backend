@@ -17,7 +17,7 @@ import type { Block, InputFile, ReaderResult, Warning } from '../types.js';
 import { ExtractError, LIMITS } from '../types.js';
 
 type Cell = { t?: string; v?: any; w?: string; f?: string; l?: { Target?: string } } | null | undefined;
-type Row = { r: number; cells: string[]; present: boolean[] };
+export type Row = { r: number; cells: string[]; present: boolean[] };
 
 const SENTENCE_END = /[.!?।]["'’”)\]]?$/u;
 const NUMERIC = /^[-+(]?[৳$€£¥₹]?\s?[\d০-৯][\d০-৯,.\s]*%?\)?$|^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/;
@@ -242,7 +242,8 @@ const headerLike = (row: Row) => {
 };
 
 /** Rows → headings, tables and key-value blocks. */
-const sheetBlocks = (rows: Row[], across: Set<string>, sheet: string, top: 1 | 2): Block[] => {
+/** Rows of a grid → headings, tables, kv, lists. Shared with CSV (readers/text.ts), where `sheet` is empty. */
+export const sheetBlocks = (rows: Row[], across: Set<string>, sheet: string, top: 1 | 2): Block[] => {
 	const out: Block[] = [];
 	const width = Math.max(...rows.map(r => r.cells.length));
 	let table: Row[] = [];
@@ -292,7 +293,7 @@ const sheetBlocks = (rows: Row[], across: Set<string>, sheet: string, top: 1 | 2
 			out.push({ type: 'paragraph', text: head.filter(Boolean).join(' · ') });
 			return;
 		}
-		out.push({ type: 'table', header: head, rows: data, sheet });
+		out.push({ type: 'table', header: head, rows: data, ...(sheet && { sheet }) });
 		header = head;
 		headerCols = cols;
 	};
