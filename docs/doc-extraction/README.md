@@ -55,7 +55,7 @@ type Block =
 	| { type: 'table'; header: string[]; rows: string[][]; caption?: string; page?: number; sheet?: string }
 	| { type: 'kv'; pairs: { key: string; value: string }[]; page?: number }   // "Phone: 017…", JSON objects
 	| { type: 'pagebreak'; page: number };
-type Chunk = { id: string; heading: string[]; text: string; chars: number; source: { page?: number; sheet?: string; rows?: [number, number] } };
+type Chunk = { id: string; heading: string[]; text: string; chars: number; source: { page?: number; pages?: [number, number]; sheet?: string; rows?: [number, number] } };
 ```
 
 Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `encrypted`, `truncated_pages`, `truncated_rows`, `encoding_guessed`,
@@ -290,16 +290,32 @@ and a long scan isn't held to Heroku's 30-second request limit.
   cleanly and Heroku starts a fresh one. Cost: one more
   Basic dyno; `heroku ps:scale worker=0` turns it off (jobs wait in the queue).
 
-## Chunks (Phase 1, still no AI)
+## Chunks (Phase 1, still no AI; built in DX-07)
 
-Chunks are what the bot reads, so they are cut by structure, not by length alone:
+Chunks are what the bot reads, so they are cut by structure, not by length alone (`toChunks` in `output.ts`):
 
-- A chunk never crosses a heading: each one carries its heading trail (`["Pricing", "Delivery"]`) so it makes sense
-  on its own.
-- Target 800–1,500 characters; long sections are split at paragraph ends with one paragraph of overlap.
-- Tables: about 25 rows a chunk, the header row repeated in every chunk, rendered as `Header: value` lines, which
-  bots answer from better than pipe tables.
-- `kv` blocks stay whole.
+- **A chunk never crosses a heading**, and carries its heading trail (`["Pricing", "Delivery"]`) so it makes sense
+  on its own. Skipped levels (H1 → H3) leave no gaps in the trail.
+- **Size**: a chunk closes once it reaches 1,200 characters and never goes past **1,500**. Long sections split at
+  paragraph, list-item and pair ends; a split paragraph section repeats its last short paragraph at the top of the
+  next chunk (one paragraph of overlap). A paragraph longer than 1,500 is cut at sentence ends (. ! ? । or a line
+  break), then at spaces, then anywhere. A short lead-in ("Notes:") takes the first sentences of a long paragraph
+  instead of standing alone.
+- **Tables**: a small one (up to 750 characters) stays with the text around it ("We are open:" + its rows). Bigger
+  ones go in chunks of **at most 25 rows and 1,500 characters**, as `Header: value; Header: value` lines (empty
+  cells left out), the caption on every chunk and `source.rows` = `[first, last]`. Wide rows are cut to fit.
+- **Lists and key-value blocks** split at item ends; numbered items keep their numbers.
+- **Small pieces join**: a piece under 300 characters joins the one before it when the two sit together in the
+  outline (same section, siblings, parent and child) and fit in 1,500; the headings below their shared trail are
+  written into the text ("Phone\n017…"). Table chunks and different sheets never join.
+- **Nothing is lost**: a heading with nothing under it (two headings in a row, a heading at the end of a page) is
+  kept as a line of text in its parent's section.
+- `source.page` is the first page; `source.pages` = `[first, last]` when a chunk runs over a page end.
+
+Test: `check-chunks.mjs` (rules on made-up blocks + every fixture: none over 1,500, no trail gaps, every word of
+the text in some chunk). Real files (157 office/text/PDF files from 2026-12-02, 27,000 chunks): before DX-07 3,501
+chunks were over 3,000 characters (one 91,430) and 351 had gaps in the trail; now none are over 1,500, none have
+gaps, and no word is missing from the chunks except header names of columns that are empty in every row.
 
 ## The super admin page: `/doc-extraction` (admin)
 

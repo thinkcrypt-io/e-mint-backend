@@ -3,7 +3,7 @@
  * Phase 1 reads files without AI; Phase 2 (AI knowledge) reads only this shape, never the file.
  */
 
-export const ENGINE = 'dx@0.5.0';
+export const ENGINE = 'dx@0.6.0';
 
 export type FileType = 'pdf' | 'docx' | 'doc' | 'xlsx' | 'xls' | 'csv' | 'json' | 'text' | 'image';
 
@@ -35,7 +35,8 @@ export type WarningCode =
 
 export type Warning = { code: WarningCode; message: string; page?: number; sheet?: string };
 
-export type Chunk = { id: string; heading: string[]; text: string; chars: number; source: { page?: number; sheet?: string; rows?: [number, number] } };
+// source.pages: first and last page when the chunk runs over a page end.
+export type Chunk = { id: string; heading: string[]; text: string; chars: number; source: { page?: number; pages?: [number, number]; sheet?: string; rows?: [number, number] } };
 
 export type OcrMode = 'auto' | 'always' | 'off';
 /** Tesseract language codes joined with '+': 'eng', 'ben', 'eng+ben'. */
