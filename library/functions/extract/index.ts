@@ -2,14 +2,15 @@
  * The document extraction engine (docs/doc-extraction). `extract(file)` reads any supported file into one
  * `Extraction` without AI: blocks, Markdown, text, knowledge chunks, stats and warnings.
  *
- * Readers so far: PDF (layout from the text layer, OCR for scans), images (OCR), Word (.docx, .doc), text/Markdown.
- * DX-04…05 add Excel, CSV and JSON.
+ * Readers so far: PDF (layout from the text layer, OCR for scans), images (OCR), Word (.docx, .doc), Excel (.xlsx,
+ * .xls), text/Markdown. DX-05 adds CSV and JSON.
  */
 import crypto from 'crypto';
 import { cleanLangs } from './ocr.js';
 import { toChunks, toMarkdown, toText } from './output.js';
 import { readImage } from './readers/image.js';
 import { readPdf } from './readers/pdf.js';
+import { readSheet } from './readers/sheet.js';
 import { readDoc, readDocx, readWordHtml } from './readers/word.js';
 import { textBlocks } from './readers/paragraphs.js';
 import type { ExtractOptions, Extraction, FileType, InputFile, ReaderResult } from './types.js';
@@ -62,8 +63,6 @@ export const detectType = (file: InputFile): FileType | null => {
 };
 
 const NOT_YET: Partial<Record<FileType, string>> = {
-	xlsx: 'Excel files are read from DX-04.',
-	xls: 'Excel files are read from DX-04.',
 	csv: 'CSV files are read from DX-05.',
 	json: 'JSON files are read from DX-05.',
 };
@@ -86,6 +85,7 @@ export const extract = async (file: InputFile, opts: ExtractOptions = {}): Promi
 	else if (type === 'image') r = await readImage(file, options);
 	else if (type === 'docx') r = await readDocx(file);
 	else if (type === 'doc') r = isHtml(file.buffer) ? await readWordHtml(file) : await readDoc(file);
+	else if (type === 'xlsx' || type === 'xls') r = await readSheet(file);
 	else if (type === 'text') r = { blocks: textBlocks(file.buffer.toString('utf8'), undefined, true) };
 	else throw new ExtractError(NOT_YET[type] || 'That file type isn’t read yet.');
 

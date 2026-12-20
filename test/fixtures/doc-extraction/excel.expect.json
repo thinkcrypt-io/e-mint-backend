@@ -1,0 +1,27 @@
+{
+	"headings": [[1, "Price list"], [2, "Green Leaf Restaurant – Price list 2026"], [3, "Delivery charges"], [1, "Contacts"]],
+	"tables": [
+		{
+			"header": ["Item", "Category", "Price", "On the menu since"],
+			"rows": [
+				["Chicken biryani", "Rice", "350", "2024-01-15"],
+				["Beef tehari", "Rice", "320", "2024-03-01"],
+				["Borhani", "Drinks", "80", "2025-06-10"],
+				["Mango lassi", "Drinks", "120", "2025-06-10"],
+				["Family platter", "Platters", "1,200", "2026-11-01"],
+				["Average price", "", "414", ""],
+				["Price with VAT", "", "", ""]
+			],
+			"sheet": "Price list"
+		},
+		{
+			"header": ["Area", "Charge", "Time"],
+			"rows": [["Inside Dhaka", "60", "Same day"], ["Outside Dhaka", "150", "3 to 5 days"], ["Map", "Delivery map (https://greenleaf.com.bd/delivery)", ""]],
+			"sheet": "Price list"
+		}
+	],
+	"kv": [["Manager", "Rafiq Hasan"], ["Phone", "01712-345678"], ["Email", "hello@greenleaf.com.bd"]],
+	"absent": ["secret cost", "Supplier", "Sheet4"],
+	"meta": { "sheets": ["Price list", "Contacts"], "title": "Green Leaf prices", "author": "Green Leaf" },
+	"warnings": { "xlsx": ["hidden_sheets", "formula_without_value", "merged_cells"], "xls": ["hidden_sheets", "merged_cells"] }
+}

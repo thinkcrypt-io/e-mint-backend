@@ -68,8 +68,8 @@ Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `
 | PDF | **unpdf** (pdf.js), already installed | Per page `getTextContent()` gives each text run with its position and font size. Lines are rebuilt from y-positions. **Headings** are lines in a font clearly bigger than the body (the body size is the page's most common size) or bold short lines. **Lists** are lines starting with •, –, 1., a). **Tables** are runs of lines whose words line up in the same x-columns. Repeated top and bottom lines (headers, footers, page numbers) are removed. A page with no text but with images = `scanned_page`. Metadata via `getMetadata()`. |
 | DOCX | **mammoth**, already installed | `convertToHtml` (not raw text) keeps headings, lists and tables; the HTML is walked into blocks with **htmlparser2** (lighter than cheerio, which isn't needed). See § Word (DX-03). |
 | DOC (Word 97–2003) | **word-extractor** (new, MIT, pure JS) | Body text without styles: table rows, list items and guessed headings, footnotes at the end. Headers and footers left out. See § Word (DX-03). |
-| XLSX | **exceljs**, already installed | Each sheet → one `table` block (`sheet` set). The header row is the first non-empty row. Merged cells are filled across. A formula's cached value is used (`formula_without_value` when there is none). Dates are formatted as ISO dates. Hidden sheets are skipped, with a warning. |
-| XLS (Excel 97–2003) | **SheetJS** `xlsx` (new, Apache-2.0, installed from cdn.sheetjs.com, not the stale npm copy) | The same table rules as XLSX. |
+| XLSX | **SheetJS** `xlsx` (new, Apache-2.0, installed from cdn.sheetjs.com, not the stale npm copy) | Read one sheet at a time; see § Spreadsheets (DX-04). exceljs stays only to write the test fixture. |
+| XLS (Excel 97–2003) | **SheetJS** | The same rules as XLSX; also the HTML and XML 2003 files many systems export with an .xls name. |
 | CSV / TSV | **papaparse** (new, MIT) | Delimiter detected; the encoding detected with **chardet** + **iconv-lite** (new, MIT), for Windows-1252 and UTF-16 exports from Excel. |
 | JSON | built in | An array of flat objects → a `table`. One object → `kv` blocks, nested objects → headings named by their key path. Big arrays of objects → a table plus `truncated_rows`. |
 | TXT / MD | built in | Markdown headings and lists are kept; plain text is split into paragraphs. |
@@ -78,7 +78,8 @@ Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `
 
 New dependencies, all pure JS (nothing native, so no Heroku build trouble): `word-extractor`, `xlsx` (SheetJS),
 `papaparse`, `chardet`, `iconv-lite` (likely already there through another package). DX-03 added `word-extractor`,
-`htmlparser2` and `jszip` (jszip was already there through mammoth).
+`htmlparser2` and `jszip` (jszip was already there through mammoth). DX-04 added SheetJS `xlsx` 0.20.3 from
+cdn.sheetjs.com (the lockfile pins its URL and hash).
 
 ## PDF layout (DX-02)
 
@@ -142,6 +143,40 @@ A .docx renamed .doc is still read as .docx.
 
 Tried on 11 real files (contracts, NDAs, forms, a CV, an SRS template, a 9,000-word encryption spec, a sponsorship
 proposal with 13 tables): 30–550 ms each, headings and tables where the files have them.
+
+## Spreadsheets (DX-04)
+
+`readers/sheet.ts`, SheetJS for .xlsx, .xlsm, .xls and HTML / XML 2003 named .xls. Test: `excel.xlsx` (written by
+exceljs, so the reader is checked against another library's file) + `excel.xls` (SheetJS BIFF8), made by
+`make-excel.mjs`, checked by `check-excel.mjs` against `excel.expect.json`.
+
+1. **Cells** read as Excel shows them ("1,200", "৳60", "12%"); dates as ISO dates (`2026-11-01`, with the time when
+   there is one); TRUE/FALSE as Yes/No; errors (#N/A) empty. A formula gives its saved value; one never calculated
+   is empty (warning `formula_without_value`). Links keep their address: "Delivery map (https://…)".
+2. **Sheets**: each visible sheet with anything in it; with several, each starts with its name as a level-1 heading
+   and the table blocks carry `sheet`. Hidden sheets are left out (warning `hidden_sheets`, names listed); empty
+   sheets silently. At most 50 sheets (`truncated_sheets`) and 100,000 rows in all (`truncated_rows`).
+3. **Lone lines** (one cell in the row): one or two at a time are titles: the first is a heading, a line right above a
+   table is a heading (the table's title), others paragraphs. Five or more in back-to-back rows (three in a
+   one-column sheet) are a list. Under a table, a lone number, or a label with nothing below it, is a table row
+   (a total, a part-filled row), not a heading.
+4. **Tables** start at a row with two or more cells. The first row is the header when it's all text; otherwise the
+   columns are named A, B, C. A blank row ends a table only when a text row over other rows follows (a new table);
+   blank rows inside data are skipped. Rows after a group label that carry on the same columns keep the header.
+   Columns empty all down the table are dropped. Two columns with "Label:" first cells are `kv` pairs.
+5. **Merged cells**: merged down repeats in each row ("Drinks" for both drinks); merged across fills a header row,
+   and two header rows under a merged heading join ("Price Small", "Price Large"). Warning `merged_cells`.
+6. **Memory**: SheetJS parses a sheet's whole XML (about 9 bytes of memory per byte). An .xlsx is read one sheet at a
+   time, so only the biggest sheet is in memory. A sheet whose XML is over 16 MB (`DOC_SHEET_XML_MB`) is read up to
+   the share of its rows that fits, with a `truncated_rows` warning naming it ("first 9,190 of 13,616 rows"). A
+   workbook that unpacks past 200 MB is refused (also a guard against zip bombs). A real 7.5 MB salary workbook (37
+   MB sheet XML, pivot caches): ~280 MB peak, 10 s.
+7. **Metadata**: title, author, created from the workbook properties; `sheets` lists the sheets read.
+
+Refused with a clear message: password-protected workbooks (an encrypted .xlsx is an OLE file) and damaged files.
+
+Tried on 10 real workbooks (drug registers of 280–30,000 rows, a 4,000-row Bangla member list, a vendor form, budgets,
+an 11-sheet salary workbook, a grant topsheet): 5 ms–2 s each, except the 7.5 MB salary file.
 
 Checked on `test/fixtures/doc-extraction/layout.pdf` (made by `make-layout.mjs`, expected results in
 `layout.expect.json`, `node test/fixtures/doc-extraction/check-layout.mjs` after a build) and on real files: a
