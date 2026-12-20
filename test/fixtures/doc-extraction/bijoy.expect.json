@@ -1,0 +1,37 @@
+{
+	"card.pdf": {
+		"warnings": [
+			"bijoy_converted"
+		],
+		"markdown": "# Member card\n\nSkills: Rhythm, tsk-free typing. নাম: আব্দুল করিম ঠিকানা: শান্তিনগর, ঢাকা Phone: 01711-000001"
+	},
+	"english.md": {
+		"warnings": [],
+		"markdown": "# Spring “Fresh” Menu — 2026\n\nDon’t miss our café’s crème brûlée… it’s served at 4°C. Brand™ coffee from £5 · naïve résumé jalapeño.\n\n| Item | Price |\n| --- | --- |\n| Piña colada | £7 |\n| Bánh mì – classic | £6 |\n\nJavaScript and YouTube on an iPhone at McDonald’s; Calvin Klein, Steadfast and bKash."
+	},
+	"letter.docx": {
+		"warnings": [
+			"bijoy_converted"
+		],
+		"markdown": "# সদস্য তালিকা\n\nআমাদের সমিতির সদস্যদের নাম ও ঠিকানা নিচে দেওয়া হলো।\n\nPrepared for the “Annual Meeting” – 2026, Café Room.\n\n| Name | District | Phone |\n| --- | --- | --- |\n| আব্দুল করিম | রাজশাহী | 01711-000001 |\n| ফাতিমা খাতুন | ঢাকা | 01811-000002 |\n| মোঃ রহিম উদ্দিন | চট্টগ্রাম | 01911-000003 |"
+	},
+	"members.csv": {
+		"warnings": [
+			"encoding_guessed",
+			"bijoy_converted"
+		],
+		"markdown": "| Member | Father | Village | Amount |\n| --- | --- | --- | --- |\n| আব্দুল করিম | পিতা: মোঃ রহিম | শান্তিনগর | 500 |\n| ফাতিমা বেগম | আব্দুল মালেক | নতুনপাড়া | 750 |\n| সালমা খাতুন | রফিকুল ইসলাম | পুরাতন বাজার | 1000 |\n| Rahim Uddin | Karim Uddin | Mirpur | 250 |"
+	},
+	"members.xlsx": {
+		"warnings": [
+			"bijoy_converted"
+		],
+		"markdown": "| Member | Father | Village | Amount |\n| --- | --- | --- | --- |\n| আব্দুল করিম | পিতা: মোঃ রহিম | শান্তিনগর | 500 |\n| ফাতিমা বেগম | আব্দুল মালেক | নতুনপাড়া | 750 |\n| সালমা খাতুন | রফিকুল ইসলাম | পুরাতন বাজার | 1000 |\n| Rahim Uddin | Karim Uddin | Mirpur | 250 |"
+	},
+	"note.txt": {
+		"warnings": [
+			"bijoy_converted"
+		],
+		"markdown": "The NID card of মোঃ রহিম উদ্দিন was checked on 2 March.\n\nPlease call Rahim Uddin about the delivery."
+	}
+}

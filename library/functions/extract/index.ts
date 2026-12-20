@@ -6,6 +6,7 @@
  * CSV / TSV, JSON / JSON Lines, text / Markdown.
  */
 import crypto from 'crypto';
+import { bijoyFontHint, fixBijoy } from './bijoy.js';
 import { cleanLangs } from './ocr.js';
 import { toChunks, toMarkdown, toText } from './output.js';
 import { readImage } from './readers/image.js';
@@ -88,8 +89,23 @@ export const extract = async (file: InputFile, opts: ExtractOptions = {}): Promi
 	else if (type === 'text') r = await readText(file);
 	else throw new ExtractError('That file type isn’t read yet.');
 
-	const blocks = r.blocks;
 	const warnings = [...(r.warnings || [])];
+	// Bangla typed in Bijoy (SutonnyMJ) → Unicode. OCR output is Unicode already. PDFs convert span by span as they
+	// are read (by each span's font); Word and Excel name their fonts once for the whole file, so for them a Bijoy
+	// font lets weak words convert too. Text files carry no fonts (and a name like Bijoy is just a name).
+	let blocks = r.blocks;
+	if (type !== 'image') {
+		const hint = ['docx', 'doc', 'xlsx', 'xls'].includes(type) && (await bijoyFontHint(file.buffer));
+		const fixed = fixBijoy(blocks, hint);
+		const places = fixed.converted + (r.bijoy || 0);
+		if (fixed.converted) {
+			blocks = fixed.blocks;
+			if (r.meta?.title) r.meta.title = (fixBijoy([{ type: 'paragraph', text: r.meta.title }], hint).blocks[0] as { text: string }).text;
+		}
+		if (places)
+			warnings.push({ code: 'bijoy_converted', message: `Bangla typed in Bijoy (SutonnyMJ) was converted to Unicode in ${places.toLocaleString('en')} ${places === 1 ? 'place' : 'places'}. Old Bijoy files sometimes carry typing quirks: check names.` });
+	}
+
 	if (ocrOff && warnings.some(w => w.code === 'ocr_skipped')) warnings.push({ code: 'ocr_skipped', message: 'OCR is turned off on this server (DOC_OCR=off).' });
 	const text = toText(blocks);
 	if (!text && !warnings.some(w => w.code === 'ocr_skipped')) warnings.push({ code: 'no_text', message: 'No text was found in this file.' });

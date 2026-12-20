@@ -121,7 +121,8 @@ const readOpen = async (unpdf: any, pdf: any, opts: ExtractOptions): Promise<Rea
 	opts.onProgress?.(max, max, 'pages');
 	if (scanned.length)
 		warnings.push({ code: 'scanned_page', message: `${scanned.length === 1 ? `Page ${scanned[0]} is a scan` : `${scanned.length} pages are scans`}, read with OCR (pages ${compact(scanned)}).` });
-	return { blocks, meta, warnings, ocrPages, ocrMs };
+	const bijoy = pages.reduce((n, p) => n + (p.bijoy || 0), 0);
+	return { blocks, meta, warnings, ocrPages, ocrMs, ...(bijoy && { bijoy }) };
 };
 
 /** The last block that isn't a page break. */

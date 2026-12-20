@@ -12,11 +12,12 @@
  * Rotated text (watermarks, side notes) is left out.
  */
 import type { Block } from '../types.js';
+import { bijoyFontNamed, convert } from '../bijoy.js';
 
 type Item = { str: string; x0: number; x1: number; y: number; size: number; bold: boolean; i: number };
 export type Cell = { text: string; x0: number; x1: number; bold: boolean };
 export type Line = { cells: Cell[]; text: string; x0: number; x1: number; y: number; size: number; bold: boolean };
-export type PageLines = { page: number; width: number; height: number; lines: Line[]; chars: number };
+export type PageLines = { page: number; width: number; height: number; lines: Line[]; chars: number; bijoy?: number };
 
 /** A line starting with a bullet or a number/letter and a dot or bracket. Symbol fonts' bullets live in U+F0xx. */
 const BULLET = /^\s*(?:[•●▪◦‣∙·■□▫➢➤►✓✔\-–—*\uF0A7\uF0B7\uF076\uF0D8\uF0FC]|\(?\d{1,3}[.)]|\(?[a-zA-Z][.)]|\(?[০-৯]{1,3}[.)।])\s+/;
@@ -46,19 +47,28 @@ export const readPageLines = async (pdf: any, n: number): Promise<PageLines> => 
 		const tc = await page.getTextContent();
 		// Bold is only known once the page's fonts are loaded, which parsing its drawing instructions does.
 		const bold: Record<string, boolean> = {};
+		// Text drawn in a Bijoy font (SutonnyMJ…) is Bangla typed in Bijoy: converted span by span, so English set
+		// in other fonts on the same page is never touched.
+		const bijoyFont: Record<string, boolean> = {};
 		try {
 			await page.getOperatorList();
 			for (const k of Object.keys(tc.styles || {})) {
 				const f = page.commonObjs.get(k);
 				bold[k] = !!f?.bold || !!f?.black || /bold|black|heavy|semibold|demi/i.test(String(f?.loadedName || f?.name || ''));
+				bijoyFont[k] = bijoyFontNamed(`${f?.name || ''} ${f?.loadedName || ''}`);
 			}
 		} catch {
 			/* fonts unknown: no bold */
 		}
 		const items: Item[] = [];
 		let chars = 0;
+		let bijoy = 0;
 		(tc.items || []).forEach((it: any, i: number) => {
-			const str = unspace(typeof it?.str === 'string' ? it.str : '');
+			let str = unspace(typeof it?.str === 'string' ? it.str : '');
+			if (bijoyFont[it.fontName] && /[A-Za-z\u0080-\u2122]/.test(str)) {
+				const u = convert(str);
+				if (u !== str) (str = u), bijoy++;
+			}
 			if (!str.trim()) return;
 			const m = mult(vp.transform, it.transform);
 			const size = Math.hypot(m[2], m[3]);
@@ -69,7 +79,7 @@ export const readPageLines = async (pdf: any, n: number): Promise<PageLines> => 
 			items.push({ str, x0, x1: x0 + Math.max(0, Number(it.width) || 0), y: m[5], size, bold: !!bold[it.fontName], i });
 			chars += str.replace(/\s/g, '').length;
 		});
-		return { page: n, width: vp.width, height: vp.height, lines: toLines(items), chars };
+		return { page: n, width: vp.width, height: vp.height, lines: toLines(items), chars, ...(bijoy && { bijoy }) };
 	} finally {
 		page.cleanup?.();
 	}

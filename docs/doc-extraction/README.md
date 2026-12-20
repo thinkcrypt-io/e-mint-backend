@@ -74,13 +74,13 @@ Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `
 | JSON | built in | An array of objects → a `table` (nested objects one level deep → `a.b` columns). One object → `kv` blocks, nested objects and arrays → headings named by their key. Big arrays → a table plus `truncated_rows`. JSON Lines too. |
 | TXT / MD | built in | Markdown headings (# and underlined), lists, pipe tables, code blocks and front matter are kept; links, emphasis and images become plain words; plain text is split into paragraphs. |
 | Images, scanned pages | **tesseract.js** + **@napi-rs/canvas** + **sharp** | See OCR below. |
-| Bangla (Bijoy) | own converter (port of the Bijoy→Unicode map used on 2026-12-02) | Text in SutonnyMJ-style ASCII Bangla is detected and converted to Unicode, with `bijoy_converted`. |
+| Bangla (Bijoy) | **bijoy2unicode** (new, MIT, pure TS) for the letters + our own detector (`bijoy.ts`) | Bangla typed in SutonnyMJ-style ASCII is found word by word and converted to Unicode, with `bijoy_converted`. The package instead of our own map: it covers more conjuncts than the 2026-12-02 script. See § Bangla Bijoy (DX-06). |
 
 New dependencies, all pure JS (nothing native, so no Heroku build trouble): `word-extractor`, `xlsx` (SheetJS),
 `papaparse`, `iconv-lite` (already there through another package). DX-03 added `word-extractor`,
 `htmlparser2` and `jszip` (jszip was already there through mammoth). DX-04 added SheetJS `xlsx` 0.20.3 from
 cdn.sheetjs.com (the lockfile pins its URL and hash). DX-05 added `papaparse` (+ `@types/papaparse`); chardet was
-left out (see CSV above).
+left out (see CSV above). DX-06 added `bijoy2unicode` (no dependencies).
 
 ## PDF layout (DX-02)
 
@@ -193,7 +193,7 @@ whose fonts have no character map (OCR). About 10 ms a page.
 
 1. **Encoding** (all three): a byte-order mark says UTF-8 or UTF-16; without one, every other byte being zero is
    UTF-16; valid UTF-8 is UTF-8; anything else is read as Windows-1252, what Excel on Windows saves as "CSV", with
-   `encoding_guessed` ("save it as CSV UTF-8 if letters look wrong"). Bijoy text is DX-06.
+   `encoding_guessed` ("save it as CSV UTF-8 if letters look wrong"). Bijoy text is then converted (DX-06).
 2. **CSV**: papaparse guesses comma, tab, semicolon (Excel in Europe) or pipe; a .tsv is tab. Quoted commas and line
    breaks inside quotes are kept (a line break becomes a space). The rows then go through the spreadsheet rules
    (`sheetBlocks` from readers/sheet.ts), so an exported report keeps its title as a heading, its table, and its
@@ -214,6 +214,39 @@ Memory, measured: a 19 MB CSV (230,000 rows, 100,000 read) ~320 MB peak, 1.1 s; 
 objects) ~380 MB, 1.2 s, the most of any format so far (the whole file is parsed at once). Real files: order and
 lead exports, survey data of 23,000 and 58,000 rows (0.5–0.6 s), product lists, a checklist, Markdown docs of up to
 150 KB.
+
+## Bangla Bijoy (DX-06)
+
+`bijoy.ts`, run on every format's blocks after its reader (not on OCR, which gives Unicode). Old Bangladeshi files
+are typed in Bijoy: ASCII letters that show as Bangla only in SutonnyMJ ("Avgvi †mvbvi evsjv" = আমার সোনার বাংলা).
+Test: the files in `test/fixtures/doc-extraction/bijoy/` (made by `make-bijoy.mjs`), checked by `check-bijoy.mjs`
+against `bijoy.expect.json`; `english.md` (curly quotes, dashes, accents, ™ £ °) must come back unchanged.
+
+1. **Words, not texts.** Each word is *strong* Bijoy (a Bijoy symbol next to a letter: e¨w³MZ; a word opening with
+   † ‡ ˆ ‰, the vowel signs Bijoy types first: †gvt; ` or ~ inside a word; Bijoy's inner capitals with few vowels:
+   wcZvi; a v (া) in a pair English never writes: bvg, ivRkvnx), *English* (a common word, a Bangladeshi place or
+   form word, an all-caps short word, a link, an email, or a code: a digit straight after a letter, digits on both
+   sides, `/ = % : @ # ( ) + *`, snake_case), *Latin-looking* (enough vowels: Rahim, but also Bijoy's Avey = আবু) or
+   *weak* (anything else: Kwig = করিম). Symbols English puts next to letters (Don’t, well—known, 25°C, Brand™, £5,
+   Café) don't count, and accented letters are weak on their own.
+2. **The file decides how loose to be.** Word and Excel files name their fonts: a SutonnyMJ (or other …MJ) font in
+   the font table or styles makes weak words convert too, and Latin-looking words in a text with a Bijoy word. Text
+   files have no fonts ("Bijoy" in a CSV is a customer's name), so there the file must show it: a †-word somewhere,
+   or a fifth of its texts in Bijoy. **PDFs convert span by span** while they are read: text drawn in a font named
+   …MJ / Sutonny is converted, English set in other fonts on the same page is never touched.
+3. **Mixed texts** split at English words; each stretch between them that holds a Bijoy word converts whole (weak
+   words, numbers and single letters such as I = ও go with it). "The NID card of †gvt iwng DwÏb was checked" → "The
+   NID card of মোঃ রহিম উদ্দিন was checked". A text that is one lone letter (B, C: options, columns) stays.
+4. **Converting**: `convertBijoyToUnicode` from bijoy2unicode, then our fixes: ø is ্ল and œ is ন্ন (the package
+   maps them to স্ন and ্ন; a hand-checked file agrees with ours in 101/111 and 63/66 cells), Bangla digits back to
+   ASCII (numbers stay numbers for search and sums), stray control bytes dropped, NFC.
+5. `bijoy_converted` says in how many places, and to check names (old files carry typing quirks).
+
+Real files: the 2026-12-02 member sheet (72,000 cells, 6,774 in Bangla) converts 6,766 places, 1.8 s, 165 MB;
+6,658 Bangla cells match the hand-checked Unicode copy exactly, and of the 116 others some are the copy's mistakes
+(রবব্বানী) and some keys whose reading is open (Û as ন্ড or ণ্ড: both spellings are used). 157 other real files
+(order exports, reports, CVs, sheets with Unicode Bangla, PDFs with an MJ font for one heading) convert nothing,
+and a real Bijoy PDF converts its 4 Bijoy spans.
 
 ## OCR (built first, DX-01b)
 

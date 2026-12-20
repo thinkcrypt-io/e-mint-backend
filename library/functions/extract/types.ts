@@ -3,7 +3,7 @@
  * Phase 1 reads files without AI; Phase 2 (AI knowledge) reads only this shape, never the file.
  */
 
-export const ENGINE = 'dx@0.4.0';
+export const ENGINE = 'dx@0.5.0';
 
 export type FileType = 'pdf' | 'docx' | 'doc' | 'xlsx' | 'xls' | 'csv' | 'json' | 'text' | 'image';
 
@@ -63,7 +63,8 @@ export type Extraction = {
 };
 
 /** What a reader hands back; index.ts adds the rest. */
-export type ReaderResult = { blocks: Block[]; meta?: Extraction['meta']; warnings?: Warning[]; ocrPages?: number; ocrMs?: number };
+// bijoy: spans a reader already converted from Bijoy (PDF text drawn in SutonnyMJ).
+export type ReaderResult = { blocks: Block[]; meta?: Extraction['meta']; warnings?: Warning[]; ocrPages?: number; ocrMs?: number; bijoy?: number };
 
 export type InputFile = { buffer: Buffer; originalname: string; mimetype?: string };
 
