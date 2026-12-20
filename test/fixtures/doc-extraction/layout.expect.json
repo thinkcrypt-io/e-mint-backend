@@ -1,0 +1,10 @@
+{
+	"headings": [[1, "Staff handbook"], [2, "1. Opening hours"], [2, "2. Delivery charges"], [3, "Notes"], [2, "3. Menu stories"], [2, "4. Closing the restaurant"], [2, "5. Contacts"]],
+	"absent": ["Staff handbook ·", "Page 1 of 3", "Page 2 of 3", "DRAFT"],
+	"table": { "header": ["Area", "Charge", "Time"], "rows": [["Inside Dhaka", "60", "Same day"], ["Dhaka suburbs", "100", "Next day"], ["Outside Dhaka", "150", "3 to 5 days"]] },
+	"lists": [[false, 3], [true, 3]],
+	"listItem": "Wear the green apron and keep your name badge on where guests can see it, even when the kitchen is busy and it gets in the way.",
+	"kv": [["Manager", "Rafiq Hasan, 01712-345678"], ["Kitchen", "01812-000111"], ["Email", "hello@greenleaf.com.bd"]],
+	"order": ["sealed with dough", "first dish on the menu", "Borhani is made fresh", "only when it rains"],
+	"paragraph": "Last of all, the dessert menu changes with the season and the market, so the waiters tell guests what is on the day, which may be firni, shahi tukra or doi, and sometimes the cook’s own pitha in winter."
+}

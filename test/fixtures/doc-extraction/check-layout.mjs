@@ -1,0 +1,25 @@
+import fs from 'fs';
+// Checks the DX-02 layout reader: `npx tsc` first, then `node test/fixtures/doc-extraction/check-layout.mjs [md]`.
+const { extract, closeOcr } = await import('../../../dist/library/functions/extract/index.js');
+const F = new URL('./layout.pdf', import.meta.url).pathname;
+const ex = JSON.parse(fs.readFileSync(F.replace(/\.pdf$/, '.expect.json'), 'utf8'));
+const r = await extract({ buffer: fs.readFileSync(F), originalname: F.split('/').pop() });
+if (process.argv[2] === 'md') console.log(r.markdown, '\n');
+const fails = [];
+const ok = (c, m) => { if (!c) fails.push(m); };
+const heads = r.blocks.filter(b => b.type === 'heading').map(b => [b.level, b.text]);
+ok(JSON.stringify(heads) === JSON.stringify(ex.headings), `headings ${JSON.stringify(heads)}`);
+for (const a of ex.absent) ok(!r.text.includes(a), `should be gone: ${a}`);
+const t = r.blocks.find(b => b.type === 'table');
+ok(t && JSON.stringify([t.header, t.rows]) === JSON.stringify([ex.table.header, ex.table.rows]), `table ${JSON.stringify(t)}`);
+const lists = r.blocks.filter(b => b.type === 'list').map(b => [b.ordered, b.items.length]);
+ok(JSON.stringify(lists) === JSON.stringify(ex.lists), `lists ${JSON.stringify(lists)}`);
+ok(r.blocks.some(b => b.type === 'list' && b.items.includes(ex.listItem)), 'wrapped list item');
+const kv = r.blocks.find(b => b.type === 'kv');
+ok(kv && JSON.stringify(kv.pairs.map(p => [p.key, p.value])) === JSON.stringify(ex.kv), `kv ${JSON.stringify(kv)}`);
+const pos = ex.order.map(s => r.text.indexOf(s));
+ok(pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])), `column order ${pos}`);
+ok(r.blocks.some(b => b.type === 'paragraph' && b.text === ex.paragraph), 'paragraph across pages');
+process.exitCode = fails.length ? 1 : 0;
+console.log(fails.length ? `FAIL ${fails.length}\n- ${fails.join('\n- ')}` : 'ALL PASS', '| warnings', r.warnings.map(w => w.code), '| chunks', r.chunks.length, '|', r.stats.ms, 'ms');
+await closeOcr();

@@ -20,6 +20,7 @@ export type WarningCode =
 	| 'ocr_low_confidence'
 	| 'ocr_skipped'
 	| 'no_text'
+	| 'garbled_text'
 	| 'encrypted'
 	| 'truncated_pages'
 	| 'truncated_rows'

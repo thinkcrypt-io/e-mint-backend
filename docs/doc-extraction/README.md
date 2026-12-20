@@ -80,6 +80,40 @@ New dependencies, all pure JS (nothing native, so no Heroku build trouble): `wor
 `papaparse`, `chardet`, `iconv-lite` (likely already there through another package), `cheerio` (already used by the site readers?
 check in DX-01).
 
+## PDF layout (DX-02)
+
+`readers/pdfLayout.ts`, called from `readers/pdf.ts`. No AI; the steps, in order:
+
+1. **Lines.** Every page's text runs (`getTextContent()`) are grouped into lines by baseline. Rotated or mirrored
+   runs (watermarks, side notes) are left out. Bold comes from the page's loaded fonts (`commonObjs.get(font).bold`,
+   after `getOperatorList()`). Letter-spaced words ("I N V O I C E") are joined back.
+2. **Cells.** A line splits into cells where a gap is a column gap: at least 1.6× the font size and 1.8× the line's
+   own word spacing (measured between one-word runs, so justified text doesn't split), 0.9× the size when the file
+   writes whole phrases as one run, or a jump in the order the file wrote its text. A bullet or a list number before
+   the text is never a cell.
+3. **Running headers and footers**, document-wide: a line in the top or bottom 12% of the page that repeats (numbers
+   aside) on at least half the pages, and page numbers ("3", "Page 3 of 9", "- 3 -"). A table's column headings that
+   repeat on every page are kept (a row lined up with them follows).
+4. **Two-column pages**: enough two-cell lines whose second cells start at the same x near the middle, both about a
+   column wide. Read left column then right, between full-width lines (titles, a closing paragraph).
+5. **Tables**: runs of multi-cell lines that share columns (cells start or end at the same x, or overlap one-to-one,
+   for centred headings) and are evenly spaced (rows up to 4 sizes apart). A short line under a row that starts where
+   one of its later cells starts is that cell wrapped (a statement's long description, "Week / 9/10"). Columns are the
+   union of the cells' spans; the first row is the header. Two columns whose first cells end in ":" are a `kv` block.
+6. **Headings**: lines at least 1.15× the body size (the size most characters are set in; 1.5× for a multi-cell
+   line), levels by size, largest first; a short bold line on its own at body size is one level below.
+7. **Lists and paragraphs**: bullets and numbers start items, an indented line close under an item continues it;
+   paragraph lines join until a bigger gap, a size change, an indent or a short line ending a sentence. Hyphenated
+   line ends are joined. A paragraph with no full stop at a page's end joins the next page's lower-case start.
+8. **Undecodable text** (fonts with no character map, so `\u0000`/U+FFFD/private-use junk is over 5% of the page):
+   read like a scan with OCR, warning `garbled_text`.
+
+Checked on `test/fixtures/doc-extraction/layout.pdf` (made by `make-layout.mjs`, expected results in
+`layout.expect.json`, `node test/fixtures/doc-extraction/check-layout.mjs` after a build) and on real files: a
+28-page bank statement (one 6-column table a page, headings kept on each), an invoice, a quotation with a centred
+timeline table, work orders and guides exported from the docs, a Google Docs checklist, and a Bangla bank receipt
+whose fonts have no character map (OCR). About 10 ms a page.
+
 ## OCR (built first, DX-01b)
 
 - **tesseract.js 7** (Tesseract's LSTM engine in WebAssembly) with **@tesseract.js-data/eng** and
