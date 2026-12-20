@@ -1,0 +1,18 @@
+{
+	"docx": {
+		"headings": [[1, "Staff handbook"], [2, "1. Opening hours"], [2, "2. Delivery charges"], [3, "Notes"], [3, "2.1 Packing"], [2, "3. Closing the restaurant"], [2, "4. Contacts"]],
+		"lists": [[false, 4], [true, 3]],
+		"paragraphs": ["Orders over 2,000 taka are delivered free. See our website (https://greenleaf.com.bd/delivery) for the map.", "[1] Ramadan hours are posted a week before."],
+		"warnings": ["images_skipped"],
+		"title": "Staff handbook"
+	},
+	"doc": {
+		"headings": [[1, "Staff handbook"], [2, "1. Opening hours"], [2, "2. Delivery charges"], [2, "Notes"], [2, "2.1 Packing"], [2, "3. Closing the restaurant"], [2, "4. Contacts"]],
+		"lists": [[false, 4], [false, 3]],
+		"paragraphs": ["Orders over 2,000 taka are delivered free. See our website for the map."],
+		"warnings": []
+	},
+	"absent": ["Staff handbook ·", "Confidential", "↑"],
+	"table": { "header": ["Area", "Charge", "Time"], "rows": [["Inside Dhaka", "60", "Same day"], ["Dhaka suburbs", "100", "Next day"], ["Outside Dhaka", "150", "3 to 5 days"]] },
+	"kv": [["Manager", "Rafiq Hasan, 01712-345678"], ["Kitchen", "01812-000111"], ["Email", "hello@greenleaf.com.bd"]]
+}

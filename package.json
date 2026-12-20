@@ -59,10 +59,12 @@
 		"express": "^4.19.2",
 		"geoip-lite": "^1.4.10",
 		"helmet": "^7.1.0",
+		"htmlparser2": "^10.1.0",
 		"i": "^0.3.7",
 		"joi": "^17.13.3",
 		"json2csv": "^6.0.0-alpha.2",
 		"jsonwebtoken": "^9.0.2",
+		"jszip": "^3.10.2",
 		"lodash": "^4.17.21",
 		"mammoth": "^1.13.0",
 		"moment": "^2.30.1",
@@ -85,6 +87,7 @@
 		"textnow-api": "^1.0.3",
 		"ua-parser-js": "^2.0.0",
 		"unpdf": "^2.2.3",
+		"word-extractor": "^1.0.4",
 		"yamljs": "^0.3.0"
 	}
 }

@@ -66,8 +66,8 @@ Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `
 | Format | Library | How |
 |---|---|---|
 | PDF | **unpdf** (pdf.js), already installed | Per page `getTextContent()` gives each text run with its position and font size. Lines are rebuilt from y-positions. **Headings** are lines in a font clearly bigger than the body (the body size is the page's most common size) or bold short lines. **Lists** are lines starting with •, –, 1., a). **Tables** are runs of lines whose words line up in the same x-columns. Repeated top and bottom lines (headers, footers, page numbers) are removed. A page with no text but with images = `scanned_page`. Metadata via `getMetadata()`. |
-| DOCX | **mammoth**, already installed | `convertToHtml` (not raw text) keeps headings, lists and tables; the HTML is walked into blocks with **cheerio**. |
-| DOC (Word 97–2003) | **word-extractor** (new, MIT, pure JS) | Body text, headers and footers; paragraphs split on blank lines, with the same heading/list rules as plain text. |
+| DOCX | **mammoth**, already installed | `convertToHtml` (not raw text) keeps headings, lists and tables; the HTML is walked into blocks with **htmlparser2** (lighter than cheerio, which isn't needed). See § Word (DX-03). |
+| DOC (Word 97–2003) | **word-extractor** (new, MIT, pure JS) | Body text without styles: table rows, list items and guessed headings, footnotes at the end. Headers and footers left out. See § Word (DX-03). |
 | XLSX | **exceljs**, already installed | Each sheet → one `table` block (`sheet` set). The header row is the first non-empty row. Merged cells are filled across. A formula's cached value is used (`formula_without_value` when there is none). Dates are formatted as ISO dates. Hidden sheets are skipped, with a warning. |
 | XLS (Excel 97–2003) | **SheetJS** `xlsx` (new, Apache-2.0, installed from cdn.sheetjs.com, not the stale npm copy) | The same table rules as XLSX. |
 | CSV / TSV | **papaparse** (new, MIT) | Delimiter detected; the encoding detected with **chardet** + **iconv-lite** (new, MIT), for Windows-1252 and UTF-16 exports from Excel. |
@@ -77,8 +77,8 @@ Warning codes: `scanned_page`, `ocr_low_confidence`, `ocr_skipped`, `no_text`, `
 | Bangla (Bijoy) | own converter (port of the Bijoy→Unicode map used on 2026-12-02) | Text in SutonnyMJ-style ASCII Bangla is detected and converted to Unicode, with `bijoy_converted`. |
 
 New dependencies, all pure JS (nothing native, so no Heroku build trouble): `word-extractor`, `xlsx` (SheetJS),
-`papaparse`, `chardet`, `iconv-lite` (likely already there through another package), `cheerio` (already used by the site readers?
-check in DX-01).
+`papaparse`, `chardet`, `iconv-lite` (likely already there through another package). DX-03 added `word-extractor`,
+`htmlparser2` and `jszip` (jszip was already there through mammoth).
 
 ## PDF layout (DX-02)
 
@@ -107,6 +107,41 @@ check in DX-01).
    line ends are joined. A paragraph with no full stop at a page's end joins the next page's lower-case start.
 8. **Undecodable text** (fonts with no character map, so `\u0000`/U+FFFD/private-use junk is over 5% of the page):
    read like a scan with OCR, warning `garbled_text`.
+
+## Word (DX-03)
+
+`readers/word.ts`. Test: `test/fixtures/doc-extraction/word.docx` + `word.doc` (made by `make-word.mjs`, the .doc
+with macOS `textutil`), checked by `check-word.mjs` against `word.expect.json`.
+
+**.docx**: mammoth turns the styles into HTML, htmlparser2 walks it.
+1. **Headings**: Heading 1…6 styles. Title and Subtitle aren't in mammoth's map: they become level 1 and 2, and
+   Heading N moves down one level when the file has a Title. A short paragraph wholly in bold (≤80 characters, no
+   full stop) is a heading one level below the one above it. Levels stop at 4.
+2. **Lists**: Word's own lists (bullets → unordered, numbers → ordered); nested items follow their parent item.
+   Paragraphs typed with "•", "-", "1." at the start, two or more in a row, become a list too.
+3. **Tables**: the first row is the header. Layout tables (forms, CVs) are split at rows that are one cell across the
+   whole width: such a row is a paragraph, or a level-3 heading when it's a short "Label:". The rows between are a
+   table, `kv` pairs (two columns, "Label:" first) or a line. A cell merged across fills the header row's columns but
+   isn't repeated in other rows; a cell merged down repeats in each row (warning `merged_cells`). One-column tables
+   (boxed notes) are paragraphs. Columns empty in every row are dropped.
+4. **Links** keep their address: "our website (https://…)". **Footnotes and endnotes** go at the end as "[1] …"
+   paragraphs, matching the [1] left in the text.
+5. **Pictures** aren't read (warning `images_skipped` with the count). Headers, footers and comments are left out.
+6. **Metadata**: title, author, created from `docProps/core.xml`, page count from `docProps/app.xml`.
+7. Lines of only "____" or "-" (answer lines) are dropped; "---- Heading ----" decoration is trimmed.
+
+**.doc**: word-extractor gives one line per paragraph. Lines ending in a tab are table rows (cells between tabs);
+lines starting "\t•\t" or "1.\t" are list items; a short line with no full stop followed by more text is a heading
+(level 1 for the first near the top, then 2). Footnotes, endnotes and text boxes are added at the end. No metadata.
+
+**HTML named .doc**: Word's "Save as Web Page" and many systems' exports (CVs from job sites) are HTML with a .doc
+name. They're read with the .docx walker after flattening Word's wrapper `div`s; the page `<title>` is the title.
+
+Refused with a clear message: a password-protected .docx (it's an OLE file holding the encrypted zip), RTF named .doc.
+A .docx renamed .doc is still read as .docx.
+
+Tried on 11 real files (contracts, NDAs, forms, a CV, an SRS template, a 9,000-word encryption spec, a sponsorship
+proposal with 13 tables): 30–550 ms each, headings and tables where the files have them.
 
 Checked on `test/fixtures/doc-extraction/layout.pdf` (made by `make-layout.mjs`, expected results in
 `layout.expect.json`, `node test/fixtures/doc-extraction/check-layout.mjs` after a build) and on real files: a

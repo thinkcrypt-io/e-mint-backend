@@ -3,7 +3,7 @@
  * Phase 1 reads files without AI; Phase 2 (AI knowledge) reads only this shape, never the file.
  */
 
-export const ENGINE = 'dx@0.1.0';
+export const ENGINE = 'dx@0.2.0';
 
 export type FileType = 'pdf' | 'docx' | 'doc' | 'xlsx' | 'xls' | 'csv' | 'json' | 'text' | 'image';
 
@@ -28,6 +28,7 @@ export type WarningCode =
 	| 'bijoy_converted'
 	| 'formula_without_value'
 	| 'merged_cells'
+	| 'images_skipped'
 	| 'unsupported';
 
 export type Warning = { code: WarningCode; message: string; page?: number; sheet?: string };
