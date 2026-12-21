@@ -294,6 +294,7 @@ import { accessUsersRouter, notificationsRouter } from '../library/controllers/n
 import HadesCountry from '../library/models/tenancy/hadesCountry.model.js';
 import hadesAiRouter from './hadesAi.router.js';
 import hadesPricingRouter from './hadesPricing.router.js';
+import docExtractionRouter from './docExtraction.router.js';
 import { hadesCountryConfig, hadesCountrySettings, hadesSignupConfig, hadesSignupSettings } from '../library/models/tenancy/hadesAdmin.settings.js';
 import { getHadesSignup, listHadesSignups, oneHadesSignup, onlyHadesSignups } from '../library/functions/hadesSignups.function.js';
 
@@ -1617,6 +1618,8 @@ router.use(
 // The key and model Hades AI answers with (HD-31).
 router.use('/hades-ai', hadesAiRouter);
 router.use('/hades-pricing', hadesPricingRouter);
+// Document extraction (docs/doc-extraction DX-08): files read without AI, run on the worker dyno.
+router.use('/doc-extraction', docExtractionRouter);
 
 // The signed-in admin's notifications, and who a record can be shared with.
 router.use('/notifications', notificationsRouter);

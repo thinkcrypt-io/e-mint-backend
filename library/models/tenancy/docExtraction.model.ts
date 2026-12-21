@@ -23,6 +23,8 @@ const schema = new Schema<any>(
 		stats: { type: Schema.Types.Mixed },
 		warnings: { type: [Schema.Types.Mixed], default: [] },
 		engine: { type: String, default: '' },
+		/** The last finished result's numbers when it was re-run (DX-08), so the page can show what changed. */
+		previous: { engine: String, type: String, stats: Schema.Types.Mixed, warnings: [Schema.Types.Mixed], finishedAt: Date },
 		error: { type: String, default: '' },
 		attempts: { type: Number, default: 0 },
 		lockedBy: { type: String, default: '' },
@@ -37,5 +39,6 @@ const schema = new Schema<any>(
 	{ timestamps: true }
 );
 schema.index({ status: 1, createdAt: 1 });
+schema.index({ scope: 1, createdAt: -1 });
 
 export default mongoose.model<any>('DocExtraction', schema, 'doc-extractions');

@@ -19,6 +19,12 @@ const BUCKET = 'doc-extraction';
 const STALE_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 3;
 
+/** Inline mode runs one job at a time too, so an upload of ten files doesn't start ten OCR runs at once. */
+let inlineChain: Promise<unknown> = Promise.resolve();
+const runInline = (id: string) => {
+	inlineChain = inlineChain.then(() => runNext(`inline-${process.pid}`, id).catch(e => console.error(`Doc extraction: ${e.message}`)));
+};
+
 export const extractMode = () => (String(process.env.DOC_EXTRACT_MODE || '').toLowerCase() === 'worker' ? 'worker' : 'inline');
 
 const bucket = () => {
@@ -61,19 +67,34 @@ export const createJob = async (file: { buffer: Buffer; originalname: string; mi
 		...(by?.project && { project: by.project }),
 		...(by?.user && { createdBy: by.user }),
 	});
-	if (extractMode() === 'inline') setImmediate(() => void runNext(`inline-${process.pid}`, String(job._id)).catch(e => console.error(`Doc extraction: ${e.message}`)));
+	if (extractMode() === 'inline') runInline(String(job._id));
 	return job;
 };
 
-/** Queue an earlier run again with the current engine (and maybe new options); its old result is replaced. */
+/**
+ * Queue an earlier run again with the current engine (and maybe new options); its old result is replaced. A finished
+ * run's numbers are kept in `previous` first (DX-08), so the page can show what the new engine changed.
+ */
 export const rerunJob = async (id: any, opts: ExtractOptions = {}) => {
 	const job: any = await DocExtraction.findOneAndUpdate(
 		{ _id: id, status: { $in: ['done', 'failed'] } },
-		{ status: 'queued', error: '', attempts: 0, progress: { done: 0, of: 0, stage: '' }, ...(opts.ocr && { 'options.ocr': opts.ocr }), ...(opts.langs && { 'options.langs': opts.langs }) },
+		[
+			{
+				$set: {
+					previous: { $cond: [{ $eq: ['$status', 'done'] }, { engine: '$engine', type: '$type', stats: '$stats', warnings: '$warnings', finishedAt: '$finishedAt' }, '$previous'] },
+					status: 'queued',
+					error: '',
+					attempts: 0,
+					progress: { done: 0, of: 0, stage: '' },
+					// A pipeline update takes no dotted paths, so new options merge into the old.
+					options: { $mergeObjects: ['$options', { ...(opts.ocr && { ocr: opts.ocr }), ...(opts.langs && { langs: opts.langs }) }] },
+				},
+			},
+		],
 		{ new: true }
 	);
 	if (!job) throw new ExtractError('That run is still going, or it doesn’t exist.');
-	if (extractMode() === 'inline') setImmediate(() => void runNext(`inline-${process.pid}`, String(job._id)).catch(e => console.error(`Doc extraction: ${e.message}`)));
+	if (extractMode() === 'inline') runInline(String(job._id));
 	return job;
 };
 

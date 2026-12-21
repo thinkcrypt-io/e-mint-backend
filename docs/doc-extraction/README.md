@@ -317,6 +317,39 @@ the text in some chunk). Real files (157 office/text/PDF files from 2026-12-02, 
 chunks were over 3,000 characters (one 91,430) and 351 had gaps in the trail; now none are over 1,500, none have
 gaps, and no word is missing from the chunks except header names of columns that are empty in every row.
 
+## Super admin API (DX-08)
+
+`routes-admin/docExtraction.router.ts`, under `/admin/api/doc-extraction`, on top of the jobs above. Every call answers
+at once; the page polls a run while it is `queued` / `running`. Only the super admin's runs (`scope: 'admin'`) are
+seen here; tenants' runs come later with their own routes.
+
+| Call | What it does | Permission |
+|---|---|---|
+| `GET /info` | engine version, mode (worker / inline), limits (20 MB, 10 files a time, pages, sheets, rows), file types, OCR modes and languages | view |
+| `POST /` | multipart, field `files` (up to 10) + `ocr` (auto / always / off) + `langs` (eng, ben, eng+ben) → `{ runs, refused }`. Files the engine can't read (wrong type, empty) are refused at once with a sentence; the others still go | create |
+| `GET /` | runs, newest first: `page`, `limit` (≤ 100), `type`, `status`, `warnings=1`, `q` (part of the name, not a pattern) → `{ runs, total, busy, engine }` | view |
+| `GET /:id` | one run: status, progress, stats, warnings, time taken, `stale` (read by an older engine) and `diff` | view |
+| `GET /:id/result` | the whole `Extraction` (`?download=1` to save it as `<name>.json`); 409 until done | view |
+| `GET /:id/file` | the uploaded file | view |
+| `POST /:id/rerun` | read it again with today's engine (+ new `ocr` / `langs`); 400 while it is still going | edit |
+| `DELETE /:id` | the run, its file and its result; 409 while it is being read | delete |
+
+- **Re-run with diff**: before a finished run is queued again its numbers go to `previous` (engine, type, stats,
+  warnings). Once the new read is done, `GET /:id` gives `diff`: each number before / after / change (blocks,
+  characters, words, tables, rows, OCR pages…), the time taken before and after, and the warnings that came or went.
+- **Files stay in GridFS**, not S3 (D6 said S3): the worker reads them from the database it already has, and they
+  never touch the public media bucket. Delete removes both the file and the result.
+- File names are read as UTF-8 (multer reads them as Latin-1), so Bangla names stay readable.
+- Local development (no `DOC_EXTRACT_MODE`) reads uploads in the web process, one at a time, so ten files don't start
+  ten OCR runs at once.
+- **Permission + sidebar**: `scripts/seedDocExtraction.js` (after `npm run build`; safe to run again) adds the
+  `doc-extraction` permission (view / create / edit / delete) and a **Document extraction** link in the Hades
+  sidebar group. Run it on prod when the page (DX-10) ships, so the link never leads nowhere.
+- Tested end to end against a private backend and database (40 checks): permissions (401 / 403 for a view-only
+  role), five uploads with one refused and a Bangla name, every filter, result and file downloads, re-run with a
+  diff, a scanned PDF (result 409 and delete 409 while it reads), delete (run, file and result gone), and tenants'
+  runs kept out of the list.
+
 ## The super admin page: `/doc-extraction` (admin)
 
 - **Upload** (drag and drop, several files) → each runs at once and shows its time, size and warnings.

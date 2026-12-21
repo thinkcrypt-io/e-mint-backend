@@ -61,7 +61,7 @@ export const slugify = (value: string) =>
 export const PANEL_PAGES = new Set([
 	'adminroles', 'admins', 'analytics', 'auth', 'authors', 'bills', 'blogs', 'brands', 'builder', 'categories',
 	'clickevents', 'clients', 'collections', 'components', 'contents', 'customer-ledger', 'customers', 'damages',
-	'dashboard-builder', 'dashboard', 'deliveries', 'doc', 'docs', 'documents', 'emails', 'employees', 'expenses',
+	'dashboard-builder', 'dashboard', 'deliveries', 'doc', 'doc-extraction', 'docs', 'documents', 'emails', 'employees', 'expenses',
 	'features', 'fgroups', 'groups', 'heroku-doc', 'herokus', 'images', 'invoices-old', 'invoices', 'issues',
 	'jobapplications', 'jobposts', 'leads', 'leaves', 'maintenances', 'meetings', 'model-builder', 'modelattributes',
 	'not-found', 'notifications', 'npmlibraries', 'offers', 'orders', 'org', 'packages', 'passkey', 'payments',
