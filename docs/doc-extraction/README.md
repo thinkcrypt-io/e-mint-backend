@@ -352,6 +352,10 @@ seen here; tenants' runs come later with their own routes.
 
 ## The super admin page: `/doc-extraction` (admin)
 
+Built 2026-12-22 (DX-10): `admin/src/app/doc-extraction`, API calls in `store/services/docExtractionApi.ts`. `?run=<id>`
+opens one file. Long results draw their first part with **Show more**; copies and downloads take everything. Not built
+yet: **Test files / Run all** (needs DX-09).
+
 - **Upload** (drag and drop, several files) → each runs at once and shows its time, size and warnings.
 - **Result** tabs: **Preview** (the blocks drawn as a document: headings, tables as tables), **Markdown**, **Tables**
   (each table with its page or sheet, download as CSV), **Chunks** (as the bot will see them, with counts), **JSON**
