@@ -17,7 +17,7 @@ await Permission.findOneAndUpdate(
 	{ key: 'doc-extraction' },
 	{
 		key: 'doc-extraction',
-		label: 'Document extraction',
+		name: 'Document extraction',
 		description: 'Read PDF, Word, Excel, CSV, JSON, text and image files without AI, re-run and delete runs',
 		options: { create: true, view: true, edit: true, delete: true },
 		isActive: true,
