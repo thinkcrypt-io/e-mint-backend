@@ -162,7 +162,7 @@ const listItems = (list: Element): string[] => {
 };
 
 /** A table's rows, with cells merged across (colspan) or down (rowspan) filled with their text. */
-const tableOf = (table: Element) => {
+export const tableOf = (table: Element) => {
 	const trs: Element[] = [];
 	const walk = (n: Element) => {
 		for (const k of kids(n)) if (isEl(k)) k.name === 'tr' ? trs.push(k) : k.name === 'table' ? null : walk(k);
@@ -214,7 +214,7 @@ const tableOf = (table: Element) => {
  * fields: a full-width row is a paragraph (a heading when it's a short "Label:"), and the rows between are tables,
  * key-value pairs ("Label:" in the first column) or, for one row, a line. Columns empty in every row are dropped.
  */
-const tableBlocks = (all: string[][], sources: number[]): Block[] => {
+export const tableBlocks = (all: string[][], sources: number[]): Block[] => {
 	const out: Block[] = [];
 	const width = Math.max(0, ...all.map(r => r.length));
 	let seg: string[][] = [];

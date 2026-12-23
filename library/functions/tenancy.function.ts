@@ -70,7 +70,7 @@ export const PANEL_PAGES = new Set([
 	'resources', 'roles', 'sellers', 'servicecat', 'services', 'sessions', 'settings', 'shops', 'sidebar-builder',
 	'sidebarcategories', 'sidebaritems', 'solutions', 'subscriptions', 'suppliers', 'support-tickets', 'support',
 	'system-status', 'email-check', 't', 'tcclients', 'teams', 'techstacks', 'templates', 'terms', 'test', 'themes', 'user-docs',
-	'user-feedback-success', 'user-feedback', 'users', 'vercel-doc', 'vercels', 'view', 'views', 'api', 'webhooks', 'widgets',
+	'user-feedback-success', 'user-feedback', 'users', 'vercel-doc', 'vercels', 'view', 'views', 'api', 'web-extraction', 'webhooks', 'widgets',
 ]);
 
 /** `base`, or `base-2`, `base-3`… — the first `exists` says is free. */

@@ -295,6 +295,7 @@ import HadesCountry from '../library/models/tenancy/hadesCountry.model.js';
 import hadesAiRouter from './hadesAi.router.js';
 import hadesPricingRouter from './hadesPricing.router.js';
 import docExtractionRouter from './docExtraction.router.js';
+import webExtractionRouter from './webExtraction.router.js';
 import { hadesCountryConfig, hadesCountrySettings, hadesSignupConfig, hadesSignupSettings } from '../library/models/tenancy/hadesAdmin.settings.js';
 import { getHadesSignup, listHadesSignups, oneHadesSignup, onlyHadesSignups } from '../library/functions/hadesSignups.function.js';
 
@@ -1620,6 +1621,8 @@ router.use('/hades-ai', hadesAiRouter);
 router.use('/hades-pricing', hadesPricingRouter);
 // Document extraction (docs/doc-extraction DX-08): files read without AI, run on the worker dyno.
 router.use('/doc-extraction', docExtractionRouter);
+// Web extraction (docs/web-extraction WX-03): a whole website read and audited without AI, on the same worker.
+router.use('/web-extraction', webExtractionRouter);
 
 // The signed-in admin's notifications, and who a record can be shared with.
 router.use('/notifications', notificationsRouter);

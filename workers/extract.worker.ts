@@ -3,7 +3,8 @@
  * and long runs never touch the web dyno. It takes one job at a time from `doc-extractions` (oldest first),
  * checks every 2 seconds when idle, and puts back jobs a dead worker left running.
  *
- * It also writes the knowledge bases (DX-21), which are calls to Claude and use little memory.
+ * It also writes the knowledge bases (DX-21), which are calls to Claude and use little memory, and reads websites
+ * (docs/web-extraction) in slices of about 40 seconds, so a big site never holds the files up.
  * Only the database and the extraction engine are loaded here, nothing of the web server.
  */
 import dotenv from 'dotenv';
@@ -11,6 +12,7 @@ import connectDb from '../db.js';
 import { closeOcr } from '../library/functions/extract/index.js';
 import { requeueStale, runNext, workerName } from '../library/functions/extract/jobs.js';
 import { requeueStaleKnowledge, runNextKnowledge } from '../library/functions/extract/knowledge.js';
+import { releaseWeb, requeueStaleWeb, runNextWeb } from '../library/functions/webExtract/crawl.js';
 
 dotenv.config();
 
@@ -31,11 +33,13 @@ const main = async () => {
 				lastStale = Date.now();
 				await requeueStale();
 				await requeueStaleKnowledge();
+				await requeueStaleWeb();
 			}
-			// One file read, then one knowledge build (DX-21), in turn: neither queue can hold the other up.
+			// One file read, one knowledge build (DX-21) and one slice of a website, in turn: no queue holds another up.
 			const read = await runNext(name);
 			const wrote = await runNextKnowledge(name);
-			if (!read && !wrote) {
+			const crawled = await runNextWeb(name);
+			if (!read && !wrote && !crawled) {
 				await new Promise(r => setTimeout(r, IDLE_MS));
 				continue;
 			}
@@ -59,6 +63,7 @@ const main = async () => {
 // put back by requeueStale on the next worker.
 const stop = async () => {
 	stopping = true;
+	await releaseWeb(name).catch(() => {});
 	await closeOcr().catch(() => {});
 	process.exit(0);
 };
