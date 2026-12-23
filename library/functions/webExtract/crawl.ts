@@ -10,12 +10,13 @@ import { extractMode } from '../extract/jobs.js';
 import type { Block } from '../extract/types.js';
 import { finishSite } from './audit.js';
 import { decodeHtml, get } from './fetch.js';
+import { deletePicks, reconcilePicks } from './picks.js';
 import { blockKey, countWords, plain, readPage, sha } from './page.js';
 import { allowed, parseRobots, type Robots } from './robots.js';
 import { readSitemaps } from './sitemap.js';
 import { bare, type Link, Site, startUrl } from './urls.js';
 
-export const ENGINE = 'wx@1.0.0';
+export const ENGINE = 'wx@1.1.0';
 export const LIMITS = { pages: 1000, maxPages: 3000, files: 50, fileMb: DOC_LIMITS.bytes / 1024 / 1024, variants: 20 };
 
 const SLICE_MS = 40_000;
@@ -67,11 +68,11 @@ export const startSite = async (address: string, options: WebOptions, by?: { use
 export const rereadSite = async (id: any, options: WebOptions) => {
 	const set = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined).map(([k, v]) => [`options.${k}`, v]));
 	const run = await WebExtraction.findOneAndUpdate(
-		{ _id: id, status: { $in: ['done', 'failed'] } },
+		{ _id: id, status: { $in: ['done', 'failed'] }, 'knowledge.status': { $nin: ['queued', 'running'] } },
 		{ $set: { ...set, status: 'queued', stage: 'start', stop: false, slow: false, error: '', attempts: 0, turnAt: new Date(), progress: { read: 0, found: 0, files: 0, filesFound: 0, current: '' } }, $unset: { waitUntil: 1 } },
 		{ new: true }
 	);
-	if (!run) throw new WebError('That website is still being read. Try again when it’s done.', 409);
+	if (!run) throw new WebError('That website is still being read, or its knowledge base is being written. Try again when it’s done.', 409);
 	if (extractMode() === 'inline') runInline(String(id));
 	return run;
 };
@@ -86,6 +87,7 @@ export const deleteSite = async (id: any) => {
 	await WebExtraction.deleteOne({ _id: id });
 	// A slice in progress notices at its next beat and clears what it added after this.
 	await WebPage.deleteMany({ run: id });
+	await deletePicks(id);
 };
 
 /* ------------------------------------------------------------------ the worker's side */
@@ -201,6 +203,10 @@ class Slice {
 			await this.beat();
 			this.alive();
 			const done = await finishSite(this.run._id, this.site, () => this.alive());
+			// Before it shows as done, so what was ticked is compared with these pages.
+			// A page that wouldn't open today may be the only one linking to others: those aren't gone, just not found.
+			const hiding = await WebPage.exists({ run: this.run._id, kind: 'page', $or: [{ outcome: 'unreachable' }, { status: { $gte: 500 } }] });
+			await reconcilePicks(this.run._id, this.site, { complete: !this.stop && !done.stats.skipped && !hiding, files: this.run.options.files });
 			await this.set({ ...done, status: 'done', stage: 'done', engine: ENGINE, error: '', lockedBy: '', finishedAt: new Date(), took: Date.now() - new Date(this.run.startedAt).getTime(), 'progress.current': '' });
 		} catch (e) {
 			if (e instanceof Gone && !(await WebExtraction.exists({ _id: this.run._id }))) await WebPage.deleteMany({ run: this.run._id });

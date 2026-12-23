@@ -17,6 +17,7 @@ export const ISSUES: Record<string, 'bad' | 'warn' | 'info'> = {
 	broken_links: 'bad',
 	missing_title: 'bad',
 	needs_js: 'bad',
+	partial_js: 'warn',
 	refused: 'warn',
 	duplicate_title: 'warn',
 	missing_description: 'warn',
@@ -37,6 +38,8 @@ export const ISSUES: Record<string, 'bad' | 'warn' | 'info'> = {
 const SLOW_MS = 3000;
 const THIN_WORDS = 50;
 const LONG_TITLE = 65;
+/** An app's page with less than this of its own probably brings the rest with JavaScript. */
+const PARTIAL_WORDS = 40;
 
 /** Blocks left once the shared ones go; a heading whose text all went goes with it. */
 export const ownBlocks = (blocks: Block[], shared: Set<number>) => {
@@ -62,6 +65,10 @@ export const ownBlocks = (blocks: Block[], shared: Set<number>) => {
 	return { own: blocks.filter((_, i) => !drop.has(i)), dropped: [...drop].sort((a, b) => a - b) };
 };
 
+/** A page's blocks for cutting into chunks: each chunk then says which page it's from, even without a heading of its own. */
+export const titled = (title: string | undefined, own: Block[]): Block[] =>
+	own[0]?.type === 'heading' && own[0].level === 1 ? own : [...(title ? [{ type: 'heading', level: 1, text: title } as Block] : []), ...own.map(b => (b.type === 'heading' && b.level === 1 ? { ...b, level: 2 as const } : b))];
+
 type Tally = Map<string, { value: string; pages: number }>;
 const count = (map: Tally, values: string[] | undefined, key = (v: string) => v.toLowerCase()) => {
 	const seen = new Set<string>();
@@ -76,7 +83,7 @@ const count = (map: Tally, values: string[] | undefined, key = (v: string) => v.
 const top = (map: Tally, n: number) => [...map.values()].sort((a, b) => b.pages - a.pages).slice(0, n);
 
 export const finishSite = async (runId: any, site: Site, alive: () => void) => {
-	const run: any = await WebExtraction.findById(runId).lean();
+	const run: any = await WebExtraction.findById(runId).select('+sharedKeys').lean();
 	// The page's own light facts, all pages at once.
 	const all: any[] = await WebPage.find(
 		{ run: runId, kind: { $ne: 'shared' } },
@@ -114,7 +121,13 @@ export const finishSite = async (runId: any, site: Site, alive: () => void) => {
 	}
 	const long = Math.max(3, Math.ceil(nOriginals * 0.2)), short = Math.max(3, Math.ceil(nOriginals * 0.5));
 	// A page's main heading is its own even when others have the same one.
-	const isShared = (b: Block, k: string) => !(b.type === 'heading' && b.level === 1) && (times.get(k) || 0) >= (plain(b).length >= 40 ? long : short);
+	// What was shared at the last reading stays so while two pages have it: otherwise a page or two more or less would
+	// move it in and out of every page's text, and each would look changed to the knowledge base.
+	const before = new Set<string>(run.sharedKeys || []);
+	const isShared = (b: Block, k: string) => {
+		const n = times.get(k) || 0;
+		return !(b.type === 'heading' && b.level === 1) && (n >= (plain(b).length >= 40 ? long : short) || (n > 1 && before.has(k)));
+	};
 
 	const sharedBlocks: Block[] = [];
 	const kept = new Set<string>();
@@ -124,6 +137,7 @@ export const finishSite = async (runId: any, site: Site, alive: () => void) => {
 	deadFiles.forEach(p => dead.set(p.key, p));
 	const brokenOn = new Map<string, any[]>();
 	const ownWords = new Map<string, number>();
+	const partials = new Set<string>();
 	let ops: any[] = [];
 	const write = async (force = false) => {
 		if (!ops.length || (!force && ops.length < 40)) return;
@@ -131,7 +145,7 @@ export const finishSite = async (runId: any, site: Site, alive: () => void) => {
 		ops = [];
 	};
 	let chunks = 0, tables = 0, chars = 0, words = 0;
-	for await (const doc of WebPage.find({ run: runId, kind: 'page', outcome: 'ok' }, { key: 1, title: 1, blocks: 1, links: 1 }).sort({ order: 1, _id: 1 }).allowDiskUse(true).lean().cursor({ batchSize: 20 })) {
+	for await (const doc of WebPage.find({ run: runId, kind: 'page', outcome: 'ok' }, { key: 1, title: 1, blocks: 1, links: 1, needsJs: 1, app: 1, loading: 1 }).sort({ order: 1, _id: 1 }).allowDiskUse(true).lean().cursor({ batchSize: 20 })) {
 		alive();
 		const p: any = doc;
 		for (const l of p.links || []) if (l.key !== p.key) linkedFrom.set(l.key, (linkedFrom.get(l.key) || 0) + 1);
@@ -149,18 +163,18 @@ export const finishSite = async (runId: any, site: Site, alive: () => void) => {
 			});
 		const { own, dropped } = ownBlocks(blocks, shared);
 		const text = own.map(plain).join('\n');
-		// Every chunk says which page it's from, even when the page has no heading of its own.
-		const titled: Block[] = own[0]?.type === 'heading' && own[0].level === 1 ? own : [...(p.title ? [{ type: 'heading', level: 1, text: p.title } as Block] : []), ...own.map(b => (b.type === 'heading' && b.level === 1 ? { ...b, level: 2 as const } : b))];
-		const made = copy || !own.length ? [] : toChunks(titled);
+		const made = copy || !own.length ? [] : toChunks(titled(p.title, own));
 		const w = countWords(text);
 		ownWords.set(p.key, w);
+		const partial = !p.needsJs && (!!p.loading || (!!p.app && w < PARTIAL_WORDS));
+		if (partial) partials.add(p.key);
 		if (!copy) {
 			chunks += made.length;
 			tables += own.filter(b => b.type === 'table').length;
 			chars += text.length;
 			words += w;
 		}
-		ops.push({ updateOne: { filter: { _id: p._id }, update: { $set: { shared: dropped, chunks: made, ownWords: w, hash: sha(text), brokenLinks: broken.slice(0, 50), ...(copy && { duplicateOf: byKey.get(copyOf.get(p.key)!)?.url }) } } } });
+		ops.push({ updateOne: { filter: { _id: p._id }, update: { $set: { shared: dropped, chunks: made, ownWords: w, hash: sha(text), brokenLinks: broken.slice(0, 50), partial, ...(copy && { duplicateOf: byKey.get(copyOf.get(p.key)!)?.url }) } } } });
 		await write();
 	}
 	await write(true);
@@ -194,6 +208,7 @@ export const finishSite = async (runId: any, site: Site, alive: () => void) => {
 			const copy = copyOf.has(p.key);
 			if (brokenOn.has(p.key)) issues.push('broken_links');
 			if (p.needsJs) issues.push('needs_js');
+			else if (partials.has(p.key)) issues.push('partial_js');
 			if (p.noindex) issues.push('noindex');
 			if (!p.title) issues.push('missing_title');
 			else if (p.title.length > LONG_TITLE) issues.push('long_title');
@@ -247,6 +262,7 @@ export const finishSite = async (runId: any, site: Site, alive: () => void) => {
 
 	return {
 		...(siteName && { name: siteName.slice(0, 200) }),
+		sharedKeys: [...kept].slice(0, 5000),
 		notes,
 		issues: tally,
 		stats: {

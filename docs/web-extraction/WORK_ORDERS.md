@@ -17,19 +17,26 @@ add the help link on each panel, and write the status here. The Heroku deploy is
 - `node test/fixtures/web-extraction/check-page.mjs` — page text, addresses, robots.txt, the private-network guard.
 - `MONGO_CONNECTION_URI=mongodb://127.0.0.1:<port>/<scratch> node test/fixtures/web-extraction/check-crawl.mjs` — a whole crawl
   of a small website it serves itself: redirects, broken links, copies, shared text, files, 429, stop, a dead worker, delete.
+- `MONGO_CONNECTION_URI=… node test/fixtures/web-extraction/check-knowledge.mjs` — sections, ticks, generating, updating after the
+  site changed, stop, a refused key, a dead worker, with a stand-in for Anthropic. Nothing is sent or paid for.
 
 **Going live:** deploy the backend to Heroku (web and worker), then run `node scripts/seedWebExtraction.js` on production for the
 permission and the sidebar link.
 
-**Gate:** the user tries Phase 1 on real websites before Phase 2 starts.
+**Gate passed 2026-12-23:** the user tried it. Their answer: contents first, the audit in its own tab. Plan, approved
+the same day: [CONTENTS_AND_KNOWLEDGE.md](CONTENTS_AND_KNOWLEDGE.md).
 
-## Phase 2: update the knowledge base with AI
+## Phase 2: contents, selection and the knowledge base
 
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
-| WX-10 | Build knowledge base on a website: the document builder (`extract/knowledge.ts`) over the pages' and shared text's chunks, cost shown first; each entry carries its page's address | backend + admin | M | todo |
-| WX-11 | Update: read the site again, compare each page's `hash`, rewrite entries of changed pages only, take out those of pages that are gone, and show what changed before saving | backend + admin | M | todo |
+| WX-05 | Contents tab (pages in folders, each page's sections with their text, search in text), SEO audit tab for everything about problems, and the reading faults found on samcbangladesh.org | backend + admin | L | done 2026-12-23 |
+| WX-06 | Ticks for pages, sections, folders, files and shared text, saved on the server; the bar at the bottom | backend + admin | M | done 2026-12-23 |
+| WX-10 | Generate knowledge base from what is ticked: cost and what will change first, progress, entries with their page's address; shared builder with documents | backend + admin | L | done 2026-12-23 |
+| WX-11 | After reading a website again: show which ticked pages changed or are gone, and generate only those | backend + admin | M | done 2026-12-23 |
 | WX-12 | Send entries to a project's `chatbot-knowledge` (with DX-24's remaining part) | backend + admin | M | todo |
+
+No real Claude build has been run yet: the first one on production is the test of the writing itself.
 
 ## Later
 

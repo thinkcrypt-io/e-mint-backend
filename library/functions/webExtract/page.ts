@@ -23,6 +23,9 @@ export type PageRead = {
 	blocks: Block[];
 	words: number;
 	needsJs: boolean;
+	/** Its framework draws it, and it says something is still loading: more text may come with JavaScript. */
+	app: boolean;
+	loading: boolean;
 	links: (Link & { text: string })[];
 	external: { url: string; text: string }[];
 	images: { src: string; alt: string }[];
@@ -59,8 +62,15 @@ const hasBlock = (n: Element, cache: WeakMap<Element, boolean>): boolean => {
 	return v;
 };
 
+/** A slider's arrows, a "Skip to content" link: words for moving about, not to read. */
+const CONTROL = /^(?:previous|prev|next|close|skip to .{1,30}|back to top|scroll to top|go to top)$/i;
+const wordsIn = (n: any): string => (n.type === 'text' ? n.data : isEl(n) ? kids(n).map(wordsIn).join(' ') : '');
+/** What a page shows until its script brings the text. */
+const LOADING = /^(?:loading|please wait)(?:\b[^.!?…]{0,40}(?:\.{2,}|…))?$/i;
+
 const hidden = (n: Element) => {
 	const role = attr(n, 'role');
+	if ((n.name === 'a' || role === 'button') && CONTROL.test(wordsIn(n).replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return true;
 	// aria-hidden marks decoration and copies (a marquee's second run); a closed accordion panel is real text.
 	if (attr(n, 'aria-hidden') === 'true' && !/tabpanel|region/.test(role) && !attr(n, 'aria-labelledby')) return true;
 	if (role === 'dialog' || role === 'alertdialog' || role === 'menu' || role === 'search') return true;
@@ -80,7 +90,7 @@ export const readPage = async (html: string, url: string, site: Site): Promise<P
 	const dom = parseDocument(html, { decodeEntities: true });
 	const cache = new WeakMap<Element, boolean>();
 	const out: PageRead = {
-		title: '', description: '', h1: [], lang: '', canonical: '', noindex: false, nofollow: false, siteName: '', image: '', languages: [], blocks: [], words: 0, needsJs: false,
+		title: '', description: '', h1: [], lang: '', canonical: '', noindex: false, nofollow: false, siteName: '', image: '', languages: [], blocks: [], words: 0, needsJs: false, app: false, loading: false,
 		links: [], external: [], images: [], noAlt: 0, embeds: [], emails: [], phones: [], social: [], addresses: [], hours: [], data: [], refresh: '',
 	};
 	let base = url;
@@ -394,7 +404,8 @@ export const readPage = async (html: string, url: string, site: Site): Promise<P
 	// The same text twice on one page: a phone and a computer version, or a carousel's copies.
 	const seen = new Set<string>();
 	let last = '';
-	out.blocks = blocks.filter(b => {
+	out.blocks = joinLetters(blocks).filter(b => {
+		if (b.type === 'paragraph' && LOADING.test(b.text)) return !(out.loading = true);
 		const k = blockKey(b);
 		if (k === last || (k.length > 45 && b.type !== 'heading' && seen.has(k))) return false;
 		seen.add(k);
@@ -444,6 +455,7 @@ export const readPage = async (html: string, url: string, site: Site): Promise<P
 	out.words = countWords(text);
 	// Almost no text, on a page an app framework draws. A short page that says a little is only short.
 	out.needsJs = scripts > 0 && ((out.words < 15 && appRoot) || (out.words < 40 && /enable javascript|javascript is (?:required|disabled)|requires javascript/i.test(noscript)));
+	out.app = appRoot;
 	out.links = [...links.values()].slice(0, 1000);
 	out.external = [...external].slice(0, 200).map(([u, t]) => ({ url: u.slice(0, 800), text: t }));
 	out.images = [...images].slice(0, 200).map(([src, alt]) => ({ src: src.slice(0, 800), alt }));
@@ -455,6 +467,23 @@ export const readPage = async (html: string, url: string, site: Site): Promise<P
 	out.hours = [...new Set(out.hours)].slice(0, 5);
 	out.languages = [...new Set(out.languages)].slice(0, 40);
 	out.h1 = out.h1.slice(0, 10);
+	return out;
+};
+
+/** D, O, N, A, T, E, each in its own box to be animated: one word. Numbers stay apart (a list of pages). */
+const joinLetters = (blocks: Block[]): Block[] => {
+	const out: Block[] = [];
+	const one = (b?: Block) => b?.type === 'paragraph' && /^\p{L}\p{M}*$/u.test(b.text);
+	for (let i = 0; i < blocks.length; i++) {
+		let j = i;
+		while (one(blocks[j])) j++;
+		if (j - i < 3) {
+			out.push(blocks[i]);
+			continue;
+		}
+		out.push({ type: 'paragraph', text: blocks.slice(i, j).map(plain).join('') });
+		i = j - 1;
+	}
 	return out;
 };
 

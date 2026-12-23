@@ -39,6 +39,10 @@ const schema = new Schema<any>(
 		/** Words that aren't in the shared text. */
 		ownWords: Number,
 		needsJs: Boolean,
+		/** Drawn by an app framework; it said something was loading; so some of its text is probably missing. */
+		app: Boolean,
+		loading: Boolean,
+		partial: Boolean,
 		linkedFrom: Number,
 		brokenLinks: { type: [Schema.Types.Mixed], default: undefined },
 		issues: { type: [String], default: undefined },

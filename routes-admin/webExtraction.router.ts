@@ -5,6 +5,12 @@ import WebExtraction from '../library/models/tenancy/webExtraction.model.js';
 import WebPage from '../library/models/tenancy/webPage.model.js';
 import { toMarkdown } from '../library/functions/extract/output.js';
 import { ISSUES } from '../library/functions/webExtract/audit.js';
+import WebKnowledge from '../library/models/tenancy/webKnowledge.model.js';
+import WebPick from '../library/models/tenancy/webPick.model.js';
+import { costOf, KNOWLEDGE_MODELS } from '../library/functions/extract/knowledge.js';
+import { countWebEntries, planWeb, startWebKnowledge, stopWebKnowledge } from '../library/functions/webExtract/knowledge.js';
+import { pickPages, pickSections, picksOf, stateOf, summaryOf } from '../library/functions/webExtract/picks.js';
+import { sectionsOf } from '../library/functions/webExtract/sections.js';
 import { deleteSite, ENGINE, LIMITS, rereadSite, startSite, stopSite, WebError, type WebOptions } from '../library/functions/webExtract/crawl.js';
 
 /**
@@ -74,6 +80,24 @@ const run = async (id: string) => {
 	return doc;
 };
 
+/** How writing the knowledge base is going, and what's in it. */
+const knowledgeView = (k: any) =>
+	!k?.status
+		? null
+		: {
+				status: k.status,
+				model: k.model,
+				modelName: (KNOWLEDGE_MODELS.find(m => m.value === k.model)?.label || k.model || '').split(':')[0],
+				progress: { done: k.doneParts?.length || 0, of: k.parts || 0 },
+				writing: k.writing || 0,
+				removing: k.removing || 0,
+				counts: k.counts || null,
+				usd: costOf(k.model, k.usage),
+				notes: k.notes || [],
+				error: k.error || '',
+				finishedAt: k.finishedAt,
+			};
+
 const view = (d: any) => ({
 	_id: String(d._id),
 	url: d.url,
@@ -99,6 +123,7 @@ const view = (d: any) => ({
 	startedAt: d.startedAt,
 	finishedAt: d.finishedAt,
 	ms: d.status === 'done' ? d.took : undefined,
+	knowledge: knowledgeView(d.knowledge),
 });
 
 router.get(
@@ -178,6 +203,211 @@ router.get(
 		const { key, run: _run, links, textHash, hash, state, order, attempts, __v, ...rest } = p;
 		return { ...rest, linksOut: links?.length || 0, linkedBy, markdown: toMarkdown(p.blocks || []) };
 	})
+);
+
+/* ---------------------------------------------------------------- contents: what can be ticked, and what is */
+
+/** `/product` for /product/tea and /product?id=2: the pages under one address. */
+const folderOf = (p: any) => {
+	if (p.kind === 'shared') return '';
+	if (p.kind === 'file') return 'files';
+	const [path, query] = p.key.split('?');
+	const parts = path.split('/').filter(Boolean);
+	return parts.length > 1 || (parts.length && query) ? `/${parts[0]}` : '';
+};
+/** This many pages make a folder; fewer are listed one by one. */
+const FOLDER = 5;
+const SEEN = { key: 1, kind: 1, url: 1, title: 1, ownWords: 1, needsJs: 1, partial: 1, duplicateOf: 1, type: 1, order: 1 };
+const rank = (p: any) => ['page', 'file', 'shared'].indexOf(p.kind);
+const ready = (d: any) => {
+	if (d.status !== 'done') throw new HttpError(409, d.status === 'failed' ? 'That website couldn’t be read. Read it again first.' : 'Wait until the website has been read.');
+	return d;
+};
+
+/** The pages, files and shared text with something to read (or that should have had), and the ticks beside them. */
+const contents = async (d: any, q?: any) => {
+	const find: any = { run: d._id, state: 'done', outcome: 'ok' };
+	if (q) find.$or = [{ title: text(q) }, { url: text(q) }, { 'chunks.text': text(q) }];
+	const [pages, picks]: any[][] = await Promise.all([WebPage.find(find, SEEN).lean(), picksOf(d._id)]);
+	const pick = new Map(picks.map(p => [p.key, p]));
+	pages.sort((a, b) => rank(a) - rank(b) || a.order - b.order || (String(a._id) < String(b._id) ? -1 : 1));
+	return { pages, picks, pick };
+};
+const tickOf = (p?: any) => (!p?.ticked || p.state === 'gone' ? '' : p.all ? 'all' : 'some');
+const row = (p: any, pick: Map<string, any>) => ({
+	_id: String(p._id), key: p.key, kind: p.kind, url: p.url, title: p.title || '', type: p.type, words: p.ownWords || 0,
+	tick: tickOf(pick.get(p.key)), state: stateOf(pick.get(p.key)),
+	...(p.needsJs && { needsJs: true }), ...(p.partial && { partial: true }), ...(p.duplicateOf && { duplicateOf: p.duplicateOf }),
+});
+const STATES: Record<string, (p: any, pick?: any) => boolean> = {
+	ticked: (_, pick) => !!tickOf(pick),
+	unticked: (p, pick) => !tickOf(pick) && p.ownWords > 0,
+	changed: (_, pick) => ['new', 'changed', 'out'].includes(stateOf(pick)),
+	in: (_, pick) => ['in', 'changed'].includes(stateOf(pick)),
+};
+/** Which of the pages a request names: a search, a folder, one of the states. */
+const chosen = async (d: any, by: any) => {
+	if (by.state && !has(STATES, by.state)) throw new HttpError(400, `State is one of ${Object.keys(STATES).join(', ')}.`);
+	const all = await contents(d, by.q);
+	return { ...all, pages: all.pages.filter(p => (!by.folder || folderOf(p) === by.folder) && (!by.state || STATES[by.state](p, all.pick.get(p.key)))) };
+};
+
+router.get(
+	'/:id/contents',
+	...can('view'),
+	handle(async (req: any) => {
+		const d = ready(await run(req.params.id));
+		const { page, limit } = paging(req.query);
+		const { pages, picks, pick } = await chosen(d, req.query);
+		const flat = !!(req.query.q || req.query.state || req.query.folder);
+		const groups = new Map<string, any[]>();
+		if (!flat)
+			for (const p of pages) {
+				const f = folderOf(p);
+				if (f) groups.set(f, [...(groups.get(f) || []), p]);
+			}
+		const folders = [...groups]
+			.filter(([, list]) => list.length >= FOLDER)
+			.map(([path, list]) => {
+				const able = list.filter(p => p.ownWords > 0 && !p.duplicateOf);
+				return { path, pages: list.length, able: able.length, ticked: able.filter(p => tickOf(pick.get(p.key))).length, words: able.reduce((n, p) => n + p.ownWords, 0) };
+			});
+		const grouped = new Set(folders.map(f => f.path));
+		const items = pages.filter(p => !grouped.has(folderOf(p)));
+		// Ticked, or in the knowledge base, but not among this reading's pages.
+		const missing = picks.filter(p => p.state !== 'ok').map(p => ({ key: p.key, url: p.url, title: p.title, state: p.state }));
+		return {
+			items: items.slice((page - 1) * limit, page * limit).map(p => row(p, pick)),
+			total: items.length,
+			able: pages.filter(p => p.ownWords > 0 && !p.duplicateOf).length,
+			folders,
+			missing: { total: missing.length, gone: missing.filter(m => m.state === 'gone').length, pages: missing.slice(0, 20) },
+			summary: summaryOf(picks),
+			page,
+			limit,
+		};
+	})
+);
+
+const pageOf = async (d: any, id: any) => {
+	const p: any = mongoose.isValidObjectId(id) && (await WebPage.findOne({ _id: id, run: d._id, state: 'done', outcome: 'ok' }, { ...SEEN, hash: 1, blocks: 1, shared: 1 }).lean());
+	if (!p) throw new HttpError(404, 'That page isn’t here any more.');
+	return p;
+};
+const opened = async (d: any, p: any) => {
+	const pick: any = await WebPick.findOne({ run: d._id, key: p.key }).lean();
+	const on = new Set(pick?.sections || []);
+	const tick = tickOf(pick);
+	return {
+		...row(p, new Map([[p.key, pick]])),
+		sections: sectionsOf(p).map(s => ({ id: s.id, title: s.title, words: s.words, ticked: tick === 'all' || (tick === 'some' && on.has(s.id)), blocks: s.at.map(i => p.blocks[i]) })),
+		entries: await WebKnowledge.countDocuments({ run: d._id, live: true, page: p.key }),
+	};
+};
+
+router.get(
+	'/:id/contents/:page',
+	...can('view'),
+	handle(async (req: any) => {
+		const d = ready(await run(req.params.id));
+		return opened(d, await pageOf(d, req.params.page));
+	})
+);
+
+/**
+ * Tick and untick. One page's sections: { page, sections: [ids] }; whole pages: { on, page }, or { on } with the
+ * list's q / folder / state for everything it shows, on every screen of it.
+ */
+router.put(
+	'/:id/picks',
+	...can('edit'),
+	handle(async (req: any) => {
+		const d = ready(await run(req.params.id));
+		const b = req.body || {};
+		if (b.sections !== undefined) {
+			if (!Array.isArray(b.sections) || b.sections.length > 5000 || b.sections.some((s: any) => typeof s !== 'string')) throw new HttpError(400, 'Sections is a list of section ids.');
+			await pickSections(d._id, await pageOf(d, b.page), b.sections);
+		} else {
+			if (typeof b.on !== 'boolean') throw new HttpError(400, 'Say whether to select or not: “on” is true or false.');
+			if (b.page) await pickPages(d._id, [(await pageOf(d, b.page)).key], b.on);
+			else if (!b.on && !b.q && !b.folder && !b.state) await pickPages(d._id, (await picksOf(d._id)).map(p => p.key), false);
+			else {
+				const { pages } = await chosen(d, b);
+				await pickPages(d._id, pages.filter(p => !b.on || (p.ownWords > 0 && !p.duplicateOf)).map(p => p.key), b.on);
+			}
+		}
+		return { summary: summaryOf(await picksOf(d._id)) };
+	})
+);
+
+/* ---------------------------------------------------------------- the knowledge base (WX-10, WX-11) */
+
+router.get(
+	'/:id/knowledge/plan',
+	...can('view'),
+	handle(async (req: any) => planWeb(ready(await run(req.params.id))._id, req.query.again === '1'))
+);
+
+router.post(
+	'/:id/knowledge',
+	...can('edit'),
+	handle(async (req: any) => {
+		const d = ready(await run(req.params.id));
+		const model = String(req.body?.model || '') || KNOWLEDGE_MODELS[0].value;
+		if (!KNOWLEDGE_MODELS.some(m => m.value === model)) throw new HttpError(400, 'Pick one of the listed models.');
+		return view((await startWebKnowledge(d._id, model, req.body?.again === true)).toObject());
+	})
+);
+
+router.post(
+	'/:id/knowledge/stop',
+	...can('edit'),
+	handle(async (req: any) => view((await stopWebKnowledge((await run(req.params.id))._id)).toObject()))
+);
+
+router.get(
+	'/:id/knowledge',
+	...can('view'),
+	handle(async (req: any) => {
+		const d = await run(req.params.id);
+		const { page, limit } = paging(req.query);
+		const find: any = { run: d._id, live: true };
+		if (req.query.kind) {
+			if (!['article', 'qa', 'fact'].includes(req.query.kind)) throw new HttpError(400, 'Kind is article, qa or fact.');
+			find.kind = req.query.kind;
+		}
+		if (req.query.check === '1') find['check.0'] = { $exists: true };
+		if (req.query.of) find.page = String(req.query.of);
+		if (req.query.q) find.$or = [{ title: text(req.query.q) }, { content: text(req.query.q) }];
+		const [entries, total] = await Promise.all([
+			WebKnowledge.find(find, { kind: 1, title: 1, content: 1, sources: 1, check: 1, page: 1, url: 1, pageTitle: 1 }).sort({ pageOrder: 1, page: 1, part: 1, order: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+			WebKnowledge.countDocuments(find),
+		]);
+		return { entries, total, page, limit };
+	})
+);
+
+const change = async (req: any, act: (find: any) => Promise<any>) => {
+	const d = await run(req.params.id);
+	if (!mongoose.isValidObjectId(req.params.entry) || !(await act({ _id: req.params.entry, run: d._id, live: true }))) throw new HttpError(404, 'That entry doesn’t exist any more.');
+	const counts = await countWebEntries(d._id);
+	await WebExtraction.updateOne({ _id: d._id }, { $set: { 'knowledge.counts': counts } });
+	return { counts };
+};
+
+router.patch(
+	'/:id/knowledge/:entry',
+	...can('edit'),
+	handle(async (req: any) => {
+		if (req.body?.checked !== true) throw new HttpError(400, 'Send checked: true.');
+		return change(req, find => WebKnowledge.findOneAndUpdate(find, { $set: { check: [] } }));
+	})
+);
+
+router.delete(
+	'/:id/knowledge/:entry',
+	...can('delete'),
+	handle(async (req: any) => change(req, find => WebKnowledge.findOneAndDelete(find)))
 );
 
 const csv = (v: any) => {

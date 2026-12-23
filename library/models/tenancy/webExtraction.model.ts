@@ -46,6 +46,30 @@ const schema = new Schema<any>(
 		finishedAt: { type: Date },
 		/** How long the reading that is shown took, in ms: a reading again that fails doesn't change it. */
 		took: Number,
+		/** The text many pages shared at the last reading, by hash, so the next one treats it the same. */
+		sharedKeys: { type: [String], default: undefined, select: false },
+		/** Writing the knowledge base from what's ticked (WX-10): the last build, its entries in `web-knowledge`. */
+		knowledge: {
+			status: { type: String, enum: ['queued', 'running', 'done', 'failed'] },
+			model: String,
+			build: Schema.Types.ObjectId,
+			/** Pages this build writes, and pages whose entries it takes out. */
+			writing: Number,
+			removing: Number,
+			parts: Number,
+			doneParts: { type: [Number], default: undefined },
+			/** Pages with text that couldn't be turned into knowledge: they stay on the list of what to write. */
+			lost: { type: [String], default: undefined },
+			counts: Schema.Types.Mixed,
+			usage: Schema.Types.Mixed,
+			notes: { type: [String], default: undefined },
+			error: String,
+			attempts: Number,
+			lockedBy: String,
+			lockedAt: Date,
+			queuedAt: Date,
+			finishedAt: Date,
+		},
 		scope: { type: String, enum: ['admin', 'project'], default: 'admin' },
 		project: { type: Schema.Types.ObjectId },
 		createdBy: { type: Schema.Types.ObjectId },
@@ -54,5 +78,6 @@ const schema = new Schema<any>(
 );
 schema.index({ status: 1, turnAt: 1 });
 schema.index({ scope: 1, createdAt: -1 });
+schema.index({ 'knowledge.status': 1, 'knowledge.queuedAt': 1 }, { sparse: true });
 
 export default mongoose.model<any>('WebExtraction', schema, 'web-extractions');

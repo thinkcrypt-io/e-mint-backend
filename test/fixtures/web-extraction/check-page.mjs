@@ -76,6 +76,11 @@ for (const u of ['http://127.0.0.1:1/', 'http://localhost:1/', 'http://[::1]:1/'
 }
 
 const B = (type, text, level) => (type === 'h' ? { type: 'heading', level, text } : { type: 'paragraph', text });
+// Real pages: a button spelled in boxes, a slider's arrows, lists that a script brings later.
+r = await read('<main><h1>Team</h1><a href="/donate"><div><p>D</p><p>O</p><p>N</p><p>A</p><p>T</p><p>E</p></div></a><p>1</p><p>2</p><p>3</p><a class="carousel-control-prev" role="button" href="#x"><span class="visually-hidden">Previous</span></a><a href="#x" role="button">Next</a><a href="/next">Next steps for you</a><p>Loading newsletters...</p><p>Loading and unloading is included.</p></main>');
+ok('letters in boxes are one word, numbers aren’t', has(r, 'paragraph|DONATE') && has(r, 'paragraph|1') && has(r, 'paragraph|3'), texts(r));
+ok('slider arrows dropped, real links kept', !JSON.stringify(texts(r)).includes('Previous') && has(r, 'paragraph|Next steps for you'), texts(r));
+ok('“Loading…” dropped and noticed, a sentence about loading kept', r.loading && !JSON.stringify(texts(r)).includes('newsletters') && has(r, 'paragraph|Loading and unloading is included.'), texts(r));
 const o = ownBlocks([B('h', 'A', 1), B('p', 'a'), B('h', 'Ship', 2), B('p', 's'), B('h', 'Lone', 2), B('h', 'B', 2), B('p', 'b')], new Set([3]));
 ok('a heading goes with its shared text', o.own.map(b => b.text).join() === 'A,a,Lone,B,b', o);
 

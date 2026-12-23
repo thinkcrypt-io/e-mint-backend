@@ -6,8 +6,9 @@ Give Mint a website's address. It reads the whole site, says what is wrong with 
 
 - **Phase 1: read and audit the website, without AI.** Every page is found, read and saved as headings, paragraphs,
   lists, tables and key-value pairs, with ready-to-use chunks. The audit comes out of the same visit. (This is built.)
-- **Phase 2: update the knowledge base with AI.** Claude reads the saved chunks, never the website, and writes
-  knowledge entries the way it does for documents. When a site is read again, only pages that changed are sent.
+- **Phase 2: choose contents, and write a knowledge base with AI.** The user ticks pages and sections; Claude reads that
+  saved text, never the website, and writes entries the way it does for documents. After another reading only pages that
+  changed are sent. (This is built: [CONTENTS_AND_KNOWLEDGE.md](CONTENTS_AND_KNOWLEDGE.md).)
 
 It lives on the super admin first: `/web-extraction` in `admin`.
 
@@ -72,4 +73,12 @@ Permissions `web-extraction` (view / create / edit / delete), seeded with the si
 | `GET /:id/export` `?format=md\|json\|csv` | Everything, streamed |
 | `POST /:id/stop` | Stop and keep what was read |
 | `POST /:id/rerun` | Read it again (new options allowed) |
-| `DELETE /:id` | The run and its pages |
+| `GET /:id/contents` `?q&folder&state&page&limit` | What can be ticked, folders, what is ticked (`state`: ticked, unticked, in, changed) |
+| `GET /:id/contents/:page` | One page in sections, with its ticks |
+| `PUT /:id/picks` | `{ page, sections }`, `{ on, page }`, or `{ on, q?, folder?, state? }` for everything a list shows |
+| `GET /:id/knowledge/plan` `?again=1` | What a build would write, take out and keep, and its cost |
+| `POST /:id/knowledge` `{ model, again? }` | Write the knowledge base from the ticks |
+| `POST /:id/knowledge/stop` | Stop; it stays as it was |
+| `GET /:id/knowledge` `?kind&check&q&of&page&limit` | Its entries (`of`: one page's) |
+| `PATCH`, `DELETE /:id/knowledge/:entry` | `{ checked: true }`; delete one |
+| `DELETE /:id` | The run, its pages, ticks and knowledge base |

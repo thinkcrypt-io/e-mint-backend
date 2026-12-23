@@ -4,7 +4,8 @@
  * checks every 2 seconds when idle, and puts back jobs a dead worker left running.
  *
  * It also writes the knowledge bases (DX-21), which are calls to Claude and use little memory, and reads websites
- * (docs/web-extraction) in slices of about 40 seconds, so a big site never holds the files up.
+ * and writes their knowledge bases (docs/web-extraction) in slices of about 40 seconds, so a big site never holds the
+ * files up.
  * Only the database and the extraction engine are loaded here, nothing of the web server.
  */
 import dotenv from 'dotenv';
@@ -12,6 +13,7 @@ import connectDb from '../db.js';
 import { closeOcr } from '../library/functions/extract/index.js';
 import { requeueStale, runNext, workerName } from '../library/functions/extract/jobs.js';
 import { requeueStaleKnowledge, runNextKnowledge } from '../library/functions/extract/knowledge.js';
+import { releaseWebKnowledge, requeueStaleWebKnowledge, runNextWebKnowledge } from '../library/functions/webExtract/knowledge.js';
 import { releaseWeb, requeueStaleWeb, runNextWeb } from '../library/functions/webExtract/crawl.js';
 
 dotenv.config();
@@ -34,12 +36,14 @@ const main = async () => {
 				await requeueStale();
 				await requeueStaleKnowledge();
 				await requeueStaleWeb();
+				await requeueStaleWebKnowledge();
 			}
-			// One file read, one knowledge build (DX-21) and one slice of a website, in turn: no queue holds another up.
+			// One file read, one knowledge build (DX-21), one slice of a website and one of its knowledge base (WX-10), in turn: no queue holds another up.
 			const read = await runNext(name);
 			const wrote = await runNextKnowledge(name);
 			const crawled = await runNextWeb(name);
-			if (!read && !wrote && !crawled) {
+			const wroteSite = await runNextWebKnowledge(name);
+			if (!read && !wrote && !crawled && !wroteSite) {
 				await new Promise(r => setTimeout(r, IDLE_MS));
 				continue;
 			}
@@ -64,6 +68,7 @@ const main = async () => {
 const stop = async () => {
 	stopping = true;
 	await releaseWeb(name).catch(() => {});
+	await releaseWebKnowledge(name).catch(() => {});
 	await closeOcr().catch(() => {});
 	process.exit(0);
 };
