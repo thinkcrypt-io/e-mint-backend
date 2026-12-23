@@ -30,11 +30,11 @@ and write the status and hashes here. The backend deploy to Heroku is manual (th
 
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
-| DX-20 | Cost estimate from the chunks' tokens (credits range, HD-33 formula) | backend + admin | S | todo |
-| DX-21 | Article writer and Q&A writer over batches of chunks, on the Hades AI provider or an own key | backend | M | todo |
+| DX-20 | Cost estimate from the chunks' tokens (credits range, HD-33 formula). **Dollars part done**: `GET /:id/knowledge/plan` gives a range per model, shown before a build. Credits come with Phase 3 | backend + admin | S | part done 2026-12-23 |
+| DX-21 | Article writer and Q&A writer over batches of chunks, on the Hades AI provider or an own key. Built as `library/functions/extract/knowledge.ts`: Anthropic only, on the key under Hades → Config; a second job on the run, taken by the extraction worker; each batch is saved as it's written; entries in `doc-knowledge`. Tested with a stand-in for Claude; **no real build yet** (the saved key only opens on production) | backend | M | done 2026-12-23 |
 | DX-22 | Tables → facts (and → records when a model matches) | backend | M | todo |
-| DX-23 | Fact check: numbers, emails, phones, URLs must be in the source; flag the rest | backend | S | todo |
-| DX-24 | Super admin: run Phase 2 on a run, side-by-side review, save ticked items to a test project's `chatbot-knowledge` | admin | M | todo |
+| DX-23 | Fact check: numbers, emails, phones, URLs must be in the source; flag the rest. Phones are checked as numbers; Bangla and English digits count as the same. Names and wording aren't checked | backend | S | done 2026-12-23 |
+| DX-24 | Super admin: run Phase 2 on a run, side-by-side review, save ticked items to a test project's `chatbot-knowledge`. **Built**: Build knowledge base on a file that has been read, progress, the saved entries with filters, search, It's correct and delete; guide `/docs/doc-extraction#knowledge`. Entries save on build (the user's wording) instead of after ticking. **Left**: sending entries to a project's `chatbot-knowledge` | admin | M | part done 2026-12-23 |
 
 ## Phase 3: on the Hades panel
 

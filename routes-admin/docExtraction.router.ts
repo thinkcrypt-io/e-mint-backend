@@ -5,6 +5,9 @@ import { adminPermissions, adminProtect } from '../middleware/index.js';
 import DocExtraction from '../library/models/tenancy/docExtraction.model.js';
 import { DEFAULT_LANGS, detectType, ENGINE, ExtractError, LIMITS, OCR_LANGS } from '../library/functions/extract/index.js';
 import { createJob, deleteJob, extractMode, jobFile, jobResult, rerunJob } from '../library/functions/extract/jobs.js';
+import DocKnowledge from '../library/models/tenancy/docKnowledge.model.js';
+import { hadesAiConfig } from '../library/functions/chatbot/hadesAi.js';
+import { costOf, countEntries, deleteKnowledge, estimate, KNOWLEDGE_MODELS, startKnowledge } from '../library/functions/extract/knowledge.js';
 
 /**
  * The super admin's document extraction (docs/doc-extraction DX-08), under /admin/api/doc-extraction. Files are
@@ -18,7 +21,14 @@ import { createJob, deleteJob, extractMode, jobFile, jobResult, rerunJob } from 
  *   GET    /:id/result      the whole `Extraction` (?download=1 to save it)
  *   GET    /:id/file        the uploaded file
  *   POST   /:id/rerun       read it again with the current engine (+ new `ocr`, `langs`)
- *   DELETE /:id             the run, its file and its result
+ *   DELETE /:id             the run, its file, its result and its knowledge
+ *
+ * The knowledge base (DX-20…24), written by Claude from the result on the key under Hades → Config:
+ *   GET    /:id/knowledge/plan     before building: is there a key, the models and what each would cost
+ *   POST   /:id/knowledge          build it (`model`); answers at once, `knowledge` on the run shows progress
+ *   GET    /:id/knowledge          the saved entries (?kind, check=1, q, page, limit)
+ *   PATCH  /:id/knowledge/:entry   { checked: true }: a person has checked the marked numbers
+ *   DELETE /:id/knowledge/:entry   take one entry out
  *
  * Permissions `doc-extraction` (view / create / edit / delete), seeded by scripts/seedDocExtraction.js.
  */
@@ -73,6 +83,27 @@ const run = async (id: string) => {
 	return doc;
 };
 
+/** The knowledge build's state for the page. */
+const knowledgeView = (d: any) => {
+	const k = d.knowledge;
+	if (!k?.status) return null;
+	return {
+		status: k.status,
+		model: k.model,
+		modelName: KNOWLEDGE_MODELS.find(m => m.value === k.model)?.label.split(':')[0] || k.model,
+		progress: { done: k.doneParts?.length || 0, of: k.parts || 0 },
+		/** There are saved entries to show, maybe from the build before this one. */
+		saved: !!k.shown,
+		counts: k.counts || null,
+		usd: costOf(k.model, k.usage),
+		notes: k.notes || [],
+		error: k.status === 'failed' || k.status === 'queued' ? k.error || '' : '',
+		finishedAt: k.finishedAt,
+		// The file was read again since: this knowledge is from the old result.
+		stale: !!k.shown && !!k.source && !!d.finishedAt && new Date(k.source).getTime() !== new Date(d.finishedAt).getTime(),
+	};
+};
+
 /** What a list row and the run page show. */
 const view = (d: any) => ({
 	_id: String(d._id),
@@ -92,6 +123,7 @@ const view = (d: any) => ({
 	finishedAt: d.finishedAt,
 	ms: d.startedAt && d.finishedAt ? new Date(d.finishedAt).getTime() - new Date(d.startedAt).getTime() : undefined,
 	hasPrevious: !!d.previous?.engine,
+	knowledge: knowledgeView(d),
 	// An old engine's result: Re-run would read it with today's engine.
 	stale: d.status === 'done' && !!d.engine && d.engine !== ENGINE,
 });
@@ -255,8 +287,89 @@ router.delete(
 		const d = await run(req.params.id);
 		if (d.status === 'running') throw new HttpError(409, 'That file is being read right now. Delete it when it’s done.');
 		await deleteJob(d._id);
+		await deleteKnowledge(d._id);
 		return { deleted: String(d._id) };
 	})
+);
+
+/* ---------------------------------------------------------------- the knowledge base */
+
+const finished = (d: any) => {
+	if (d.status !== 'done' || !d.resultId) throw new HttpError(409, d.status === 'failed' ? 'That file couldn’t be read, so there’s nothing to build from.' : 'Wait until the file has been read.');
+	return d;
+};
+
+router.get(
+	'/:id/knowledge/plan',
+	...can('view'),
+	handle(async (req: any) => {
+		const d = finished(await run(req.params.id));
+		const [ai, result] = await Promise.all([hadesAiConfig('anthropic'), jobResult(d)]);
+		const plan = estimate(result?.chunks || []);
+		return { ...plan, hasKey: !!ai.apiKey, model: plan.models.find(m => m.value === ai.model)?.value || plan.models[0].value };
+	})
+);
+
+router.post(
+	'/:id/knowledge',
+	...can('edit'),
+	handle(async (req: any) => {
+		finished(await run(req.params.id));
+		const model = String(req.body?.model || '') || KNOWLEDGE_MODELS[0].value;
+		if (!KNOWLEDGE_MODELS.some(m => m.value === model)) throw new HttpError(400, 'Pick one of the listed models.');
+		return view((await startKnowledge(req.params.id, model)).toObject());
+	})
+);
+
+router.get(
+	'/:id/knowledge',
+	...can('view'),
+	handle(async (req: any) => {
+		const d = await run(req.params.id);
+		const page = Math.max(1, parseInt(req.query.page) || 1);
+		const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50));
+		if (!d.knowledge?.shown) return { entries: [], total: 0, page, limit };
+		const find: any = { run: d._id, build: d.knowledge.shown };
+		if (req.query.kind) {
+			if (!['article', 'qa', 'fact'].includes(req.query.kind)) throw new HttpError(400, 'Kind is article, qa or fact.');
+			find.kind = req.query.kind;
+		}
+		if (req.query.check === '1') find['check.0'] = { $exists: true };
+		if (req.query.q) {
+			const q = { $regex: String(req.query.q).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+			find.$or = [{ title: q }, { content: q }];
+		}
+		const [entries, total] = await Promise.all([
+			DocKnowledge.find(find, { kind: 1, title: 1, content: 1, sources: 1, check: 1 }).sort({ part: 1, order: 1 }).skip((page - 1) * limit).limit(limit).lean(),
+			DocKnowledge.countDocuments(find),
+		]);
+		return { entries, total, page, limit };
+	})
+);
+
+/** One saved entry of the build on the page; the run's counts follow the change. */
+const change = async (req: any, act: (find: any) => Promise<any>) => {
+	const d = await run(req.params.id);
+	const build = d.knowledge?.shown;
+	if (!build || !mongoose.isValidObjectId(req.params.entry) || !(await act({ _id: req.params.entry, run: d._id, build }))) throw new HttpError(404, 'That entry doesn’t exist any more.');
+	const counts = await countEntries(d._id, build);
+	await DocExtraction.updateOne({ _id: d._id, 'knowledge.shown': build }, { $set: { 'knowledge.counts': counts } });
+	return { counts };
+};
+
+router.patch(
+	'/:id/knowledge/:entry',
+	...can('edit'),
+	handle(async (req: any) => {
+		if (req.body?.checked !== true) throw new HttpError(400, 'Send checked: true.');
+		return change(req, find => DocKnowledge.findOneAndUpdate(find, { $set: { check: [] } }));
+	})
+);
+
+router.delete(
+	'/:id/knowledge/:entry',
+	...can('delete'),
+	handle(async (req: any) => change(req, find => DocKnowledge.findOneAndDelete(find)))
 );
 
 export default router;

@@ -77,7 +77,8 @@ export const createJob = async (file: { buffer: Buffer; originalname: string; mi
  */
 export const rerunJob = async (id: any, opts: ExtractOptions = {}) => {
 	const job: any = await DocExtraction.findOneAndUpdate(
-		{ _id: id, status: { $in: ['done', 'failed'] } },
+		// Not while its knowledge is being written from the old result.
+		{ _id: id, status: { $in: ['done', 'failed'] }, 'knowledge.status': { $nin: ['queued', 'running'] } },
 		[
 			{
 				$set: {
@@ -93,7 +94,7 @@ export const rerunJob = async (id: any, opts: ExtractOptions = {}) => {
 		],
 		{ new: true }
 	);
-	if (!job) throw new ExtractError('That run is still going, or it doesn’t exist.');
+	if (!job) throw new ExtractError('That file is still being read, or its knowledge is being built. Try again when it’s done.');
 	if (extractMode() === 'inline') runInline(String(job._id));
 	return job;
 };

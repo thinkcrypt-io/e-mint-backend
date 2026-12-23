@@ -25,6 +25,27 @@ const schema = new Schema<any>(
 		engine: { type: String, default: '' },
 		/** The last finished result's numbers when it was re-run (DX-08), so the page can show what changed. */
 		previous: { engine: String, type: String, stats: Schema.Types.Mixed, warnings: [Schema.Types.Mixed], finishedAt: Date },
+		/** The knowledge AI wrote from the result (DX-21…24), its entries in `doc-knowledge`. A second job on the run. */
+		knowledge: {
+			status: { type: String, enum: ['queued', 'running', 'done', 'failed'] },
+			model: String,
+			/** The build being written, and the finished one the page shows. */
+			build: Schema.Types.ObjectId,
+			shown: Schema.Types.ObjectId,
+			/** `finishedAt` of the result it was written from: differs after a re-run. */
+			source: Date,
+			parts: Number,
+			doneParts: { type: [Number], default: undefined },
+			counts: Schema.Types.Mixed,
+			usage: Schema.Types.Mixed,
+			notes: { type: [String], default: undefined },
+			error: String,
+			attempts: Number,
+			lockedBy: String,
+			lockedAt: Date,
+			queuedAt: Date,
+			finishedAt: Date,
+		},
 		error: { type: String, default: '' },
 		attempts: { type: Number, default: 0 },
 		lockedBy: { type: String, default: '' },
@@ -40,5 +61,6 @@ const schema = new Schema<any>(
 );
 schema.index({ status: 1, createdAt: 1 });
 schema.index({ scope: 1, createdAt: -1 });
+schema.index({ 'knowledge.status': 1, 'knowledge.queuedAt': 1 }, { sparse: true });
 
 export default mongoose.model<any>('DocExtraction', schema, 'doc-extractions');

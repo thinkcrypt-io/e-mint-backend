@@ -3,12 +3,14 @@
  * and long runs never touch the web dyno. It takes one job at a time from `doc-extractions` (oldest first),
  * checks every 2 seconds when idle, and puts back jobs a dead worker left running.
  *
+ * It also writes the knowledge bases (DX-21), which are calls to Claude and use little memory.
  * Only the database and the extraction engine are loaded here, nothing of the web server.
  */
 import dotenv from 'dotenv';
 import connectDb from '../db.js';
 import { closeOcr } from '../library/functions/extract/index.js';
 import { requeueStale, runNext, workerName } from '../library/functions/extract/jobs.js';
+import { requeueStaleKnowledge, runNextKnowledge } from '../library/functions/extract/knowledge.js';
 
 dotenv.config();
 
@@ -28,9 +30,12 @@ const main = async () => {
 			if (Date.now() - lastStale > STALE_EVERY_MS) {
 				lastStale = Date.now();
 				await requeueStale();
+				await requeueStaleKnowledge();
 			}
-			const worked = await runNext(name);
-			if (!worked) {
+			// One file read, then one knowledge build (DX-21), in turn: neither queue can hold the other up.
+			const read = await runNext(name);
+			const wrote = await runNextKnowledge(name);
+			if (!read && !wrote) {
 				await new Promise(r => setTimeout(r, IDLE_MS));
 				continue;
 			}

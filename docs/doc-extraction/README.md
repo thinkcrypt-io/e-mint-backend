@@ -386,6 +386,18 @@ The input is the `Extraction` (its chunks and tables), never the file.
 The model: Hades AI (the super admin's provider and key from HD-31/32, charged in credits once the HD-23 wallet
 exists) or the business's own key. Long files are processed in batches of chunks so no single call is huge.
 
+### As built for the super admin (2026-12-23)
+
+- `library/functions/extract/knowledge.ts`. The model is picked per build (Haiku 5.5, Sonnet 5.6 or Opus 5.6) and runs on
+  the Anthropic key under Hades → Config. Effort is `medium`; answers follow a JSON schema.
+- A build is a second job on the run (`DocExtraction.knowledge`), done by the extraction worker. Batches are about
+  10,000 characters, three at a time, 600,000 characters at most. Each is saved when written, so a restarted worker
+  carries on. An answer that doesn't fit is asked again in halves.
+- Entries (`article`, `qa`, `fact`) live in `doc-knowledge`. They are saved on build, with anything that fails the check
+  marked, not after ticking as step 6 says. A new build replaces the old one only when it has finished.
+- API under `/admin/api/doc-extraction/:id/knowledge`: `GET …/plan`, `POST`, `GET`, `PATCH …/:entry`, `DELETE …/:entry`.
+- Not built: sending entries to a project's `chatbot-knowledge`, and credits.
+
 ## Phase 3: on the Hades panel
 
 The Knowledge tab and setup step 3 (HD-06) get **Upload files** on the engine: Phase 1's result shows at once
