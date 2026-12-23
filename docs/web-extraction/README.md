@@ -80,5 +80,7 @@ Permissions `web-extraction` (view / create / edit / delete), seeded with the si
 | `POST /:id/knowledge` `{ model, again? }` | Write the knowledge base from the ticks |
 | `POST /:id/knowledge/stop` | Stop; it stays as it was |
 | `GET /:id/knowledge` `?kind&check&q&of&page&limit` | Its entries (`of`: one page's) |
+| `GET /:id/chat` | Is there a key and a knowledge base, the models, questions to try |
+| `POST /:id/chat` `{ messages: [{ role, text }], model? }` | One answer from the entries, its sources, what to check, its cost |
 | `PATCH`, `DELETE /:id/knowledge/:entry` | `{ checked: true }`; delete one |
 | `DELETE /:id` | The run, its pages, ticks and knowledge base |

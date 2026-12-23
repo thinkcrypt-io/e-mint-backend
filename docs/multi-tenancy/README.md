@@ -14,7 +14,7 @@ Backend and admin are **separate git repos** (`backend` → remote `mint`, branc
 
 ## 1. What we are building
 
-Today e-mint is one admin panel (the **super-admin panel**, `admin.mintapp.shop`)
+Today e-mint is one admin panel (the **super-admin panel**, `admin.mintapp.dev`)
 where staff build models, pages, sidebars and dashboards, and connect their own
 AI through MCP. That panel stays exactly as it is.
 

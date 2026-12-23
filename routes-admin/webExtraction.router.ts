@@ -8,6 +8,7 @@ import { ISSUES } from '../library/functions/webExtract/audit.js';
 import WebKnowledge from '../library/models/tenancy/webKnowledge.model.js';
 import WebPick from '../library/models/tenancy/webPick.model.js';
 import { costOf, KNOWLEDGE_MODELS } from '../library/functions/extract/knowledge.js';
+import { askWeb, chatReady, type ChatTurn } from '../library/functions/webExtract/chat.js';
 import { countWebEntries, planWeb, startWebKnowledge, stopWebKnowledge } from '../library/functions/webExtract/knowledge.js';
 import { pickPages, pickSections, picksOf, stateOf, summaryOf } from '../library/functions/webExtract/picks.js';
 import { sectionsOf } from '../library/functions/webExtract/sections.js';
@@ -408,6 +409,29 @@ router.delete(
 	'/:id/knowledge/:entry',
 	...can('delete'),
 	handle(async (req: any) => change(req, find => WebKnowledge.findOneAndDelete(find)))
+);
+
+/* ---------------------------------------------------------------- chat: ask the knowledge base, nothing saved */
+
+router.get(
+	'/:id/chat',
+	...can('view'),
+	handle(async (req: any) => chatReady((await run(req.params.id))._id))
+);
+
+/** { messages: [{ role, text }], model }: the conversation so far, ending with the person's question. */
+router.post(
+	'/:id/chat',
+	...can('edit'),
+	handle(async (req: any) => {
+		const d = await run(req.params.id);
+		const { messages, model = KNOWLEDGE_MODELS[0].value } = req.body || {};
+		if (!KNOWLEDGE_MODELS.some(m => m.value === model)) throw new HttpError(400, 'Pick one of the listed models.');
+		const good = (m: any) => ['user', 'assistant'].includes(m?.role) && typeof m.text === 'string' && m.text.trim() && m.text.length <= 20_000;
+		if (!Array.isArray(messages) || !messages.length || messages.length > 200 || !messages.every(good) || messages[messages.length - 1].role !== 'user') throw new HttpError(400, 'Send the messages, ending with a question.');
+		if (messages[messages.length - 1].text.length > 2000) throw new HttpError(400, 'Keep a question under 2,000 characters.');
+		return askWeb(d, messages.map((m: any): ChatTurn => ({ role: m.role, text: m.text.trim() })), model);
+	})
 );
 
 const csv = (v: any) => {

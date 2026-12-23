@@ -198,6 +198,16 @@ export const unsupported = (written: string, source: string) => {
 
 /* ---------------------------------------------------------------- one batch */
 
+/** What a failed call means, in words for the page. A FinalError would fail the same way again. */
+export const claudeError = (e: any): Error => {
+	const status = e?.status || 0;
+	const detail = String(e?.error?.error?.message || '').slice(0, 300);
+	if (status === 401 || status === 403) return new FinalError('Anthropic refused the API key. Check it under Hades → Config.');
+	if (/credit balance/i.test(detail)) return new FinalError('The Anthropic account is out of credit. Add credit in the Claude Console, then try again.');
+	if (status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429) return new FinalError(`Anthropic turned the request down: ${detail || status}`);
+	return new Error(status === 429 ? 'Anthropic’s rate limit was reached. Try again in a few minutes.' : 'Anthropic didn’t answer. Try again in a few minutes.');
+};
+
 const ask = async (client: Anthropic, model: string, batch: Chunk[], how: Asking): Promise<{ entries: Entry[]; usage: Usage; stop: string }> => {
 	let res: any;
 	try {
@@ -209,12 +219,7 @@ const ask = async (client: Anthropic, model: string, batch: Chunk[], how: Asking
 			messages: [{ role: 'user', content: how.message(batch) }],
 		} as any);
 	} catch (e: any) {
-		const status = e?.status || 0;
-		const detail = String(e?.error?.error?.message || '').slice(0, 300);
-		if (status === 401 || status === 403) throw new FinalError('Anthropic refused the API key. Check it under Hades → Config.');
-		if (/credit balance/i.test(detail)) throw new FinalError('The Anthropic account is out of credit. Add credit in the Claude Console, then build again.');
-		if (status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429) throw new FinalError(`Anthropic turned the request down: ${detail || status}`);
-		throw new Error(status === 429 ? 'Anthropic’s rate limit was reached. Try again in a few minutes.' : 'Anthropic didn’t answer. Try again in a few minutes.');
+		throw claudeError(e);
 	}
 	const u = res.usage || {};
 	const usage = { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0 };

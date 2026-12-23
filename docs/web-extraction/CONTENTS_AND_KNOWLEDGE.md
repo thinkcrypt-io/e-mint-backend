@@ -8,7 +8,7 @@ clicks generate knowledge base". What phase 1 shows first is an SEO audit; that 
 
 ## The page
 
-Tabs, in order: **Contents** (opens first) · **Knowledge base** · **SEO audit** · **Site details** · **Download**.
+Tabs, in order: **Contents** (opens first) · **Knowledge base** · **Chat** · **SEO audit** · **Site details** · **Download**.
 
 - **Contents**, computer: pages on the left, the open page's contents on the right. Phone: the list, and a page opens over it.
   - List: tick box, title, address, words, and its state: not used, in the knowledge base, changed since.
@@ -59,3 +59,17 @@ Tabs, in order: **Contents** (opens first) · **Knowledge base** · **SEO audit*
 - `sharedKeys` on the run: text shared at the last reading stays shared while two pages have it, so a page more or less
   doesn't make every page look changed.
 - An entry the user deleted comes back when its page is written again. Unticking the section keeps it out.
+
+## The chat (WX-13)
+
+Asked for by the user 2026-12-23: a tab to experiment with, "chat would only reply from the generated knowledge base".
+`webExtract/chat.ts`; it isn't the projects' chatbot (`library/functions/chatbot`) and nothing is saved.
+
+- Only `live` entries are sent, never the pages. Up to about 80,000 tokens the whole knowledge base goes, cached for five
+  minutes; that also keeps it under the 100,000 where Haiku's price goes up.
+- Over that, Haiku writes search words from the conversation (in the knowledge base's languages, so a Bangla question finds
+  English entries), and the best matches (BM25) up to 25,000 tokens are sent. If that call fails, the question's own words do.
+- The answer is JSON: `kind`, `sources`, `text`. An "answer" that names no real entry is replaced by "That isn't in the
+  knowledge base." Numbers, emails and links that aren't in the entries sent, or in the person's own messages, are marked.
+- One request must end within Heroku's 30 seconds, so Claude gets 26 and low effort.
+- Asking needs the edit permission, as it costs money.
