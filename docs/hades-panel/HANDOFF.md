@@ -60,15 +60,15 @@ Keep this current after every change (Handoff + Status).
   a day on Hades → Hades AI (500 until set); an agent on Hades AI never answers more than that, whatever its owner sets
   (they can only go lower). Replaces the "no platform cap" warning in HD-31 above. Test chats aren't counted. Smoke
   `hades-ai-cap.mjs` (needs a stand-in Anthropic via ANTHROPIC_BASE_URL) passes on a scratch server.
-- **HD-24 done, backend not deployed** (user asked 2026-12-26): Polar and Paddle, chosen on super admin **Hades →
-  Payments**, sandbox or live for each. Customers buy on the Hades panel's **Billing** page. After the Heroku deploy:
-  1. run `node scripts/seedHadesAdmin.js` on prod (permission and sidebar item);
+- **HD-24 done, deployed 2026-12-26 (Heroku v349)** (user asked 2026-12-26): Polar and Paddle, chosen on super admin **Hades →
+  Payments**, sandbox or live for each. Customers buy on the Hades panel's **Billing** page. Still to do:
+  1. ~~run `node scripts/seedHadesAdmin.js` on prod~~ done 2026-12-26;
   2. the user pastes their own API keys on Hades → Payments, tries the sandbox with card 4242 4242 4242 4242, then goes live;
   3. for Paddle live, `hades.mintapp.dev` must be approved in Paddle (Checkout → Website approval).
   Tested against stand-ins only (`hades-payments.mjs`, 71 checks), never a real account. HD-25 enforces plan
   limits.
   Both gateways charge 5 % + 50¢ (December 2026): 10 % of a $10 pack, while Token pricing assumes 3 %. The user sets it.
-- **HD-23 done, backend not deployed** (user asked 2026-12-26: "Chat replies and website analysis take credits; plan
+- **HD-23 done, deployed 2026-12-26 (Heroku v349)** (user asked 2026-12-26: "Chat replies and website analysis take credits; plan
   limits stay unenforced"). As built: WORK_ORDERS.md → HD-23. Credits stop Hades AI **only once a gateway is live**;
   until then replies go on for free at zero. Switching to live therefore stops customers who have none left: tell them
   first. Set the 3 % gateway fee in Token pricing before going live. Tested with a stand-in Anthropic only
