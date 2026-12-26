@@ -8,7 +8,8 @@ import { hadesPricing } from '../hadesPricing.function.js';
 import { TenancyError } from '../tenancy.function.js';
 import { accountOf, client, payPage, rememberProduct, selling } from './settings.js';
 import { GATEWAY_NAME, Gateway, GatewayEvent, Item, Mode, Paid, Refunded, Subscription } from './types.js';
-import { addPeriod, giveIncluded, move, planRuns, walletOf } from './wallet.js';
+import { creditUse } from './metering.js';
+import { addPeriod, giveIncluded, liveWallet, move, planRuns, walletOf } from './wallet.js';
 
 /**
  * Buying Hades credits and plans (docs/hades-panel HD-24). The server names the price, the gateway takes the money,
@@ -56,12 +57,13 @@ const planView = (plan: any) =>
 		includedCredits: plan.includedCredits,
 	};
 
-/** GET hades/billing: the balance, the plan, what can be bought and what was. */
-export const billingView = async (organization: any) => {
+/** GET hades/billing: the balance and what uses it, the plan, what can be bought and what was. */
+export const billingView = async (organization: any, tz?: string) => {
 	const [sale, pricing] = await Promise.all([selling(), hadesPricing()]);
 	// With no gateway on, what was really paid for is what counts.
 	const mode: Mode = sale?.mode || 'live';
-	const wallet = await giveIncluded(await walletOf(organization, mode));
+	const live = await liveWallet(organization, pricing);
+	const wallet = mode === 'live' ? live : await giveIncluded(await walletOf(organization, mode));
 	const purchases = await HadesPurchase.find({ organization, mode, $or: [{ status: { $ne: 'pending' } }, { createdAt: { $gt: new Date(Date.now() - 24 * 3600 * 1000) } }] })
 		.sort({ createdAt: -1 })
 		.limit(50)
@@ -69,7 +71,11 @@ export const billingView = async (organization: any) => {
 	return {
 		/** null = nothing can be bought now. */
 		gateway: sale ? { id: sale.gateway, name: GATEWAY_NAME[sale.gateway], mode } : null,
-		credits: wallet.balance / 1000,
+		/** What Hades AI runs on. */
+		credits: live.balance / 1000,
+		/** In the sandbox only: what was "bought" with test cards. Hades never uses these. */
+		testCredits: mode === 'sandbox' ? wallet.balance / 1000 : null,
+		use: await creditUse(organization, live.balance, tz),
 		plan: planView(wallet.plan),
 		canManage: !!wallet.plan?.customerId || purchases.some((p: any) => p.customerId),
 		packs: packsOnSale(pricing).map((p: any) => ({ credits: p.credits, priceUsd: p.priceUsd })),

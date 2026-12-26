@@ -3,6 +3,7 @@ import Joi from 'joi';
 import { adminPermissions, adminProtect } from '../middleware/index.js';
 import { HADES_AIS, hadesAiConfig, hadesAiView, saveHadesAi } from '../library/functions/chatbot/hadesAi.js';
 import { AiError, ask, MODEL_CHOICES } from '../library/functions/chatbot/providers.js';
+import { creditsFor, hadesPricing } from '../library/functions/hadesPricing.function.js';
 
 /**
  * The super admin's Hades AI screen (docs/hades-panel HD-31): which AI Hades agents answer with (Anthropic, OpenAI,
@@ -42,6 +43,16 @@ const handle = (fn: (req: any) => Promise<any>) => async (req: any, res: Respons
 	}
 };
 
+/** Hades AI is paid in credits (HD-23), so it can't be put on a model Token pricing has no price for. */
+const checkPriced = async ({ provider, ai, model }: any) => {
+	const now = await hadesAiView();
+	const next: any = provider || now.provider;
+	const changesModel = !!model && ai === next;
+	if (next === 'runpod' || (next === now.provider && !changesModel)) return;
+	const name = changesModel ? model : (now.ais as any)[next].model;
+	if (!creditsFor({}, name, await hadesPricing()).priced) throw new AiError(400, `“${name}” has no price on Token pricing, so its replies can’t be charged in credits. Add it there first.`);
+};
+
 router.get(
 	'/',
 	adminProtect,
@@ -53,7 +64,10 @@ router.put(
 	'/',
 	adminProtect,
 	adminPermissions(['edit-hades-ai']),
-	handle(async req => view(await saveHadesAi({ ...req.body, by: req.user?._id })))
+	handle(async req => {
+		await checkPriced(req.body);
+		return view(await saveHadesAi({ ...req.body, by: req.user?._id }));
+	})
 );
 
 /** One short question to `ai` with the typed key and model (its saved ones where nothing is typed). Saves nothing. */

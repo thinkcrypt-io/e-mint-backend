@@ -10,7 +10,8 @@ import { billingView, checkPurchase, openPortal, startCheckout } from '../librar
  * /tenant/api/p/:projectId/hades/billing — a Hades customer's credits, plan and buying them (docs/hades-panel HD-24).
  * The wallet is the organization's, whichever of its Hades is open. For roles that manage the project.
  *
- *   GET  /                  { gateway, credits, plan, canManage, packs, plans, creditExpiryMonths, purchases }
+ *   GET  /?tz=              { gateway, credits, testCredits, use, plan, canManage, packs, plans, creditExpiryMonths, purchases }
+ *                           use = how long the credits last and 30 days of what came and went, in `tz`'s days
  *   POST /checkout          { kind: 'pack', credits, priceUsd } or { kind: 'plan', slug, priceUsd } → { ref, url }.
  *                           priceUsd is what the buyer saw: another price now is a 409, never a surprise
  *   GET  /purchases/:ref    one purchase; asks the gateway while it's still pending
@@ -33,7 +34,7 @@ const WANT = Joi.alternatives().try(
 
 router.get(
 	'/',
-	handle(async (req: any) => billingView(organizationOf(req)))
+	handle(async (req: any) => billingView(organizationOf(req), String(req.query?.tz || '').slice(0, 60)))
 );
 
 router.post(

@@ -3,8 +3,8 @@ import HadesWallet from '../../models/tenancy/hadesWallet.model.js';
 import { Mode } from './types.js';
 
 /**
- * Hades wallets (docs/hades-panel D9, CREDITS.md): the only place a balance changes. HD-23's metering charges a reply
- * through `move` too, on the `live` wallet, after `giveIncluded`.
+ * Hades wallets (docs/hades-panel D9, CREDITS.md): the only place a balance changes. Credits come and go through
+ * `move`; what the AI used is taken by `spend` (metering.ts).
  */
 
 /** How many applied keys a wallet remembers. A gateway repeats a webhook for days, never past this many lines. */
@@ -35,9 +35,29 @@ export const move = async (line: Line) => {
 	});
 	const r = await HadesWallet.updateOne(
 		{ organization: line.organization, mode: line.mode, applied: { $ne: line.key } },
-		{ $inc: { balance: line.amount }, $push: { applied: { $each: [line.key], $slice: -KEEP } } }
+		{
+			$inc: { balance: line.amount },
+			$push: { applied: { $each: [line.key], $slice: -KEEP } },
+			// New credits: the next time they run low is news again.
+			...(line.amount > 0 && { $set: { lastAdded: line.amount, warned: '' } }),
+		}
 	);
 	return r.modifiedCount === 1;
+};
+
+/**
+ * Takes what the AI used and returns the wallet after it, or null when that key was already taken. Its keys stay out
+ * of `applied`: a busy Hades answers more than KEEP times a day, which would push out the payments' keys and let a
+ * repeated webhook count twice. A crash between the two writes leaves one reply uncharged, never charged twice.
+ */
+export const spend = async (line: Line & Record<string, any>): Promise<any> => {
+	try {
+		await HadesLedger.create(line);
+	} catch (e: any) {
+		if (duplicate(e)) return null;
+		throw e;
+	}
+	return HadesWallet.findOneAndUpdate({ organization: line.organization, mode: line.mode }, { $inc: { balance: line.amount } }, { new: true }).lean();
 };
 
 const addMonths = (from: Date, n: number) => {
@@ -85,4 +105,19 @@ export const giveIncluded = async (wallet: any): Promise<any> => {
 	if (given === before) return wallet;
 	const now = await HadesWallet.findOneAndUpdate({ _id: wallet._id, 'plan.purchase': plan.purchase }, { $max: { 'plan.monthsGiven': given } }, { new: true }).lean();
 	return now || HadesWallet.findById(wallet._id).lean();
+};
+
+/**
+ * The wallet Hades runs on, up to date: the trial's credits the first time it's looked at (once for each
+ * organization, those from before credits too), and the plan's months.
+ */
+export const liveWallet = async (organization: any, pricing: any): Promise<any> => {
+	let wallet = await walletOf(organization, 'live');
+	if (!wallet.trialAt) {
+		const trial = (pricing.plans || []).find((p: any) => p.period === 'trial' && p.active !== false);
+		if (trial?.includedCredits)
+			await move({ key: `trial:${organization}`, organization, mode: 'live', kind: 'trial', amount: trial.includedCredits * 1000, note: `${trial.name}: credits to try Hades with` });
+		wallet = await HadesWallet.findOneAndUpdate({ _id: wallet._id }, { $set: { trialAt: new Date() } }, { new: true }).lean();
+	}
+	return giveIncluded(wallet);
 };

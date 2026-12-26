@@ -118,13 +118,27 @@ credits), `refund`, `adjust` (the super admin, with a reason).
 An AI reading of the business's website is charged like replies: by the tokens the AI used, through `creditsFor` on the
 Hades AI model, at the pricing version saved with it. Before it runs the owner sees a range (`site-estimate`), because
 the token count of the pages (3–4.5 characters a token) and the length of the notes are only known afterwards. On the
-owner's own key it costs no credits (shown in $, their provider bills it); on Hades's own model it is free. HD-23 takes
-the stored `hades.siteAnalysis.milliCredits` when the wallet exists.
+owner's own key it costs no credits (shown in $, their provider bills it); on Hades's own model it is free. The credits
+really taken are kept on `hades.siteAnalysis.milliCredits`.
+
+## When credits stop Hades (as built in HD-23)
+
+- **Only while credits can really be bought:** a gateway is chosen, in live mode, and ready. Then at zero or below, Hades
+  AI gives the fallback line without asking the AI, the test chat and the website analysis say why (402
+  `out_of_credits`), and an analysis doesn't start with less than the low end of its estimate.
+- **Until then** replies are charged down to zero and Hades AI goes on answering for free, so switching credits on
+  doesn't cut anyone off before they can pay. Moving from live back to sandbox, or to no gateway, does the same.
+- **The wallet is the organization's**, one for sandbox and one for live. Replies only ever use the live one.
+- **Trial credits** (the trial plan's Credits included) come once for each organization, the first time its live wallet
+  is looked at. Organizations from before HD-23 get them too.
+- A reply under way is finished and may take the balance below zero; the next top-up pays that off.
+- Failed and refused replies take nothing. A model without a price can't be used on Hades AI.
+- Bought credits keep their expiry date, but nothing takes expired credits away yet.
 
 ## What the super admin sees
 
 Built in HD-32 (2026-12-16): admin **Hades → Plans & fees** and **Hades → Token pricing** edit the `hades-pricing`
-document; **Hades → Hades AI** picks the AI. Still to come with HD-23/26: credits sold, provider cost, VAT and margin.
+document; **Hades → Hades AI** picks the AI. Still to come with HD-26: credits sold, provider cost, VAT and margin.
 
 
 - **Hades → Pricing**: the settings above, with the rate card worked out live and a "per reply" example.

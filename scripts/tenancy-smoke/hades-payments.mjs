@@ -104,9 +104,14 @@ r = await call('POST', '/tenant/api/auth/register', { name: 'Pay Tester', email:
 const T = r.body?.token;
 const project = r.body?.project;
 const B = `/tenant/api/p/${project?._id}/hades/billing`;
-const billing = async () => (await call('GET', B, null, T)).body;
+// `credits` here = what this gateway's mode bought: test credits in the sandbox, the live wallet's past the trial's.
+const TRIAL = (await call('GET', '/admin/api/hades-pricing', null, A)).body.plans.find(p => p.period === 'trial')?.includedCredits || 0;
+const billing = async () => {
+	const { body: b } = await call('GET', B, null, T);
+	return { ...b, credits: b.testCredits ?? b.credits - TRIAL };
+};
 r = await call('GET', B, null, T);
-ok('the customer sees no gateway, 0 credits, the packs and no trial', r.status === 200 && r.body.gateway === null && r.body.credits === 0 && r.body.packs.length > 0 && !r.body.plans.some(p => p.period === 'trial'), `${r.status} ${JSON.stringify(r.body).slice(0, 80)}`);
+ok('the customer sees no gateway, the trial’s credits, the packs and no trial', r.status === 200 && r.body.gateway === null && r.body.credits === TRIAL && r.body.packs.length > 0 && !r.body.plans.some(p => p.period === 'trial'), `${r.status} ${JSON.stringify(r.body).slice(0, 80)}`);
 const buy = (want, token = T) => call('POST', `${B}/checkout`, want, token);
 r = await buy({ kind: 'pack', credits: 1000, priceUsd: 10 });
 ok('…and can’t buy', r.status === 409 && r.body.code === 'not_selling', `${r.status} ${r.body?.code}`);

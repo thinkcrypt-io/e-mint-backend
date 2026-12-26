@@ -1,10 +1,12 @@
 import ChatbotSettings from '../models/tenancy/chatbotSettings.model.js';
-import { HADES_AI, hadesAiConfig } from './chatbot/hadesAi.js';
+import { aiOf, HADES_AI, hadesAiConfig } from './chatbot/hadesAi.js';
 import { forgetKnowledge } from './chatbot/knowledge.js';
 import { settingsOf } from './chatbot/reply.js';
 import { siteBase, websitesText } from './chatbot/websites.js';
-import { write, type WriteUsage } from './chatbot/providers.js';
-import { creditsFor, hadesPricing } from './hadesPricing.function.js';
+import { write, type CallUsage } from './chatbot/providers.js';
+import { charge, powerOf, powerProblem } from './hadesPay/metering.js';
+import { creditsFor, hadesPricing, priceCalls } from './hadesPricing.function.js';
+import { TenancyError } from './tenancy.function.js';
 
 /**
  * How Hades learns the business's website (docs/hades-panel HD-33). Two ways, the owner's choice:
@@ -19,8 +21,9 @@ import { creditsFor, hadesPricing } from './hadesPricing.function.js';
  * makes far more than English) and how long the notes come out are not known until the AI has written them. The
  * charge is what the AI actually used, priced on Token pricing.
  *
- * On Hades AI it costs credits (HD-23 takes them from the wallet; until then the charge is only recorded). On the
- * owner's own key their AI provider bills them, and Hades shows that in dollars. On Mint's own model it is free.
+ * On Hades AI it costs credits, taken once the notes are written (hadesPay/metering.ts); it doesn't start with less
+ * than the low end of the range. On the owner's own key their AI provider bills them, and Hades shows that in dollars.
+ * On Mint's own model it is free.
  */
 
 /** Characters of pages sent in one AI call: about 50K tokens of English, under Haiku's 100K long-prompt step. */
@@ -46,9 +49,9 @@ Reply with the notes only.`;
 type Billing = 'credits' | 'own' | 'free';
 
 /** Which AI does the analysis: the one the project's Hades answers with. */
-const analysisAi = async () => {
+const analysisAi = async (project: any) => {
 	const s: any = await settingsOf({ withKey: true });
-	const chosen = s?.provider || HADES_AI;
+	const chosen = aiOf(project, s?.provider || HADES_AI) || 'runpod';
 	if (chosen === HADES_AI) {
 		const c = await hadesAiConfig();
 		return { chosen, provider: c.provider as string, model: c.model, apiKey: '', billing: (c.provider === 'runpod' ? 'free' : 'credits') as Billing };
@@ -73,6 +76,24 @@ const pagesOf = async (website: string) => {
 
 const round = (n: number, up: boolean) => (n <= 0 ? 0 : up ? Math.ceil(n) : Math.max(1, Math.floor(n)));
 
+/**
+ * What reading `total` characters takes at one end of the range. 3 to 4.5 characters a token: English is near 4.5,
+ * Bengali and other scripts nearer 3.
+ */
+const estimateOf = (total: number, side: 'low' | 'high', model: string, pricing: any) => {
+	const calls = Math.max(1, Math.ceil(total / CHUNK_CHARS));
+	const input = Math.round(total / calls / (side === 'low' ? 4.5 : 3)) + SYSTEM_TOKENS;
+	const output = Math.min(MAX_NOTES, Math.round(side === 'low' ? input * 0.06 + 300 : input * 0.25 + 800));
+	const r = creditsFor({ input, output }, model, pricing);
+	return { credits: r.credits * calls, usd: r.apiCostUsd * calls, tokens: (input + output) * calls, priced: r.priced, calls };
+};
+
+/** '' when the balance covers the least it can cost. */
+const tooFew = (power: { needed: boolean; balance: number }, least: number) =>
+	power.needed && power.balance < least * 1000
+		? `Reading this website takes at least ${Math.ceil(least).toLocaleString('en-US')} ${Math.ceil(least) === 1 ? 'credit' : 'credits'} and you have ${Math.max(0, power.balance / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })}. Add some under Billing, or have Hades just read the pages.`
+		: '';
+
 /** Characters a page gives when the pages couldn't all be read in time: a short page to the reader's cap. */
 const PAGE_CHARS = { low: 800, high: 6000 };
 
@@ -80,35 +101,17 @@ const PAGE_CHARS = { low: 800, high: 6000 };
  * What the analysis of `website` will cost, before anything runs. A big site's first read can outlast the wait;
  * then the count comes from the sitemap (`pagesHint`, step 1's page count) at a short page to a full one each.
  */
-export const estimateSiteAnalysis = async (raw: string, pagesHint = 0) => {
+export const estimateSiteAnalysis = async (project: any, raw: string, pagesHint = 0) => {
 	const website = siteBase(raw);
 	if (!website) throw new Error('That isn’t a website address.');
-	const [read, ai, pricing] = await Promise.all([pagesOf(website), analysisAi(), hadesPricing()]);
+	const [read, ai, pricing] = await Promise.all([pagesOf(website), analysisAi(project), hadesPricing()]);
 	const guessed = !read.complete && pagesHint > read.pages;
 	const pages = guessed ? pagesHint : read.pages;
 	const chars = { low: guessed ? pages * PAGE_CHARS.low : read.chars, high: guessed ? pages * PAGE_CHARS.high : read.chars };
-	// 3 to 4.5 characters a token (English is near 4.5, Bengali and other scripts nearer 3)
-	const range = (side: 'low' | 'high') => {
-		const total = chars[side];
-		const calls = Math.max(1, Math.ceil(total / CHUNK_CHARS));
-		let credits = 0;
-		let usd = 0;
-		let tokens = 0;
-		let priced = true;
-		for (let i = 0; i < calls; i++) {
-			const input = Math.round(total / calls / (side === 'low' ? 4.5 : 3)) + SYSTEM_TOKENS;
-			const output = Math.min(MAX_NOTES, Math.round(side === 'low' ? input * 0.06 + 300 : input * 0.25 + 800));
-			const r = creditsFor({ input, output }, ai.model, pricing);
-			priced = priced && r.priced;
-			credits += r.credits;
-			usd += r.apiCostUsd;
-			tokens += input + output;
-		}
-		return { credits, usd, tokens, priced, calls };
-	};
-	const low = range('low');
-	const high = range('high');
+	const low = estimateOf(chars.low, 'low', ai.model, pricing);
+	const high = estimateOf(chars.high, 'high', ai.model, pricing);
 	const priced = ai.billing === 'free' || (low.priced && high.priced);
+	const power = ai.billing === 'credits' ? await powerOf(project) : null;
 	return {
 		website,
 		pages,
@@ -122,6 +125,9 @@ export const estimateSiteAnalysis = async (raw: string, pagesHint = 0) => {
 		tokens: { low: low.tokens, high: high.tokens },
 		credits: ai.billing === 'credits' && priced ? { low: round(low.credits, false), high: round(high.credits, true) } : null,
 		usd: ai.billing === 'own' && priced ? { low: low.usd, high: high.usd } : null,
+		/** Credits left, when it costs credits, and why it can't run now ('' = it can). */
+		balance: power ? power.balance / 1000 : null,
+		problem: !power ? '' : !power.ok ? powerProblem(power) : tooFew(power, low.credits),
 	};
 };
 
@@ -138,41 +144,52 @@ export const isRunning = (a: any) => analysisView(a)?.status === 'running';
  * Reads the site and writes the notes, in the background. Runs inside the request's project scope
  * (AsyncLocalStorage follows the promise), so every save lands in this project.
  */
-export const runSiteAnalysis = async (website: string, by?: any) => {
+export const runSiteAnalysis = async (project: any, website: string, by?: any) => {
+	// Said straight away when it can't run; the notes there are stay in use.
+	const now = await analysisAi(project);
+	if (now.billing === 'credits') {
+		const power = await powerOf(project);
+		if (!power.ok) throw new TenancyError(402, powerProblem(power), 'out_of_credits');
+	}
 	const startedAt = new Date();
 	await ChatbotSettings.updateOne({}, { $set: { 'hades.siteMode': 'analysis', 'hades.siteAnalysis': { status: 'running', website, startedAt, by } } });
 	const done = (fields: Record<string, any>) =>
 		ChatbotSettings.updateOne({ 'hades.siteAnalysis.startedAt': startedAt }, { $set: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`hades.siteAnalysis.${k}`, v])) });
 
 	(async () => {
-		const [ai, pricing] = await Promise.all([analysisAi(), hadesPricing()]);
-		const { pages, chunks } = await pagesOf(website);
+		const ai = await analysisAi(project);
+		const power = ai.billing === 'credits' ? await powerOf(project) : null;
+		const pricing = power?.pricing || (await hadesPricing());
+		const { pages, chars, chunks } = await pagesOf(website);
 		if (!chunks.length) throw new Error('Hades couldn’t read any page of the website.');
-		const usage: WriteUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0 };
-		let credits = 0;
-		let apiCostUsd = 0;
-		let milliCredits = 0;
+		const short = power && (power.ok ? tooFew(power, estimateOf(chars, 'low', ai.model, pricing).credits) : powerProblem(power));
+		if (short) throw new TenancyError(402, short, 'out_of_credits');
+		const calls: CallUsage[] = [];
 		const notes: string[] = [];
-		let model = ai.model;
+		let { model, provider } = ai;
 		for (const [i, c] of chunks.entries()) {
 			const r = await write({ provider: ai.chosen, model: ai.model, apiKey: ai.apiKey, system: SYSTEM, text: `${chunks.length > 1 ? `Part ${i + 1} of ${chunks.length} of the website ${website}.\n\n` : ''}${c}`, maxTokens: MAX_NOTES });
 			model = r.model;
-			for (const k of Object.keys(usage) as (keyof WriteUsage)[]) usage[k] += r.usage[k];
-			const priced = creditsFor(r.usage, r.model, pricing);
-			apiCostUsd += priced.apiCostUsd;
-			credits += priced.credits;
-			milliCredits += priced.milliCredits;
+			provider = r.provider;
+			calls.push(r.usage);
 			if (r.text) notes.push(r.text);
 			await done({ progress: { done: i + 1, of: chunks.length } });
 		}
-		const charge = ai.billing === 'credits' ? { credits: Math.round(credits * 1000) / 1000, milliCredits, pricingVersion: pricing.version } : { credits: 0, milliCredits: 0 };
-		await done({ status: 'done', doneAt: new Date(), pages, model, provider: ai.provider, billing: ai.billing, usage, apiCostUsd, ...charge, text: notes.join('\n\n') });
+		const { usage, apiCostUsd, credits, milliCredits } = priceCalls(calls, model, pricing);
+		const cost = ai.billing === 'credits' ? { credits: Math.round(credits * 1000) / 1000, milliCredits, pricingVersion: pricing.version } : { credits: 0, milliCredits: 0 };
+		if (!notes.length) throw new Error('The analysis found nothing to write down.');
+		await done({ status: 'done', doneAt: new Date(), pages, model, provider: ai.provider, billing: ai.billing, usage, apiCostUsd, ...cost, text: notes.join('\n\n') });
+		if (power) {
+			const taken = await charge(project, power, { key: `analysis:${project._id}:${startedAt.getTime()}`, kind: 'analysis', provider, model, calls, note: website });
+			// Less than its price only while credits can't be bought.
+			if (taken !== milliCredits) await done({ credits: taken / 1000, milliCredits: taken });
+		}
 		forgetKnowledge();
 	})().catch(async (e: any) => {
 		console.error('hades site analysis:', e?.message);
 		// What Hades AI's provider says about the platform's key is for the log, not for the customer
-		const chosen = (await settingsOf().catch(() => null))?.provider || HADES_AI;
-		const error = chosen === HADES_AI && !/couldn’t read any page/.test(e?.message || '') ? 'Hades AI couldn’t read the website just now. Try again in a while.' : e?.message || 'The analysis didn’t finish. Try again.';
+		const chosen = aiOf(project, (await settingsOf().catch(() => null))?.provider || HADES_AI);
+		const error = chosen === HADES_AI && !(e instanceof TenancyError) && !/couldn’t read any page/.test(e?.message || '') ? 'Hades AI couldn’t read the website just now. Try again in a while.' : e?.message || 'The analysis didn’t finish. Try again.';
 		await done({ status: 'failed', doneAt: new Date(), error }).catch(() => {});
 	});
 };

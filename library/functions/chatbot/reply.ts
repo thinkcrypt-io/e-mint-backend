@@ -1,11 +1,13 @@
+import mongoose from 'mongoose';
 import ChatbotSettings from '../../models/tenancy/chatbotSettings.model.js';
 import { open, isSealed } from '../../../lib/crypto/secret.js';
 import { fireAutomations } from '../automations.function.js';
+import { charge, powerOf, powerProblem } from '../hadesPay/metering.js';
 import { aiOf, HADES_AI, hadesDailyCap } from './hadesAi.js';
 import { buildKnowledge } from './knowledge.js';
 import { CHAT_ROUTES, chatModels } from './kit.js';
 import { botName } from './persona.js';
-import { AiError, ask, type Tool, type Turn } from './providers.js';
+import { AiError, ask, type AskResult, type Tool, type Turn } from './providers.js';
 
 /**
  * The chatbot's brain (docs/chatbot): one incoming message → the bot's reply, every message saved in the project's
@@ -155,13 +157,16 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 	}
 
 	let answer = '';
+	let out: AskResult | null = null;
 	const today = await m.messages.countDocuments({ role: 'assistant', createdAt: { $gte: startOfDay() } });
 	// On Hades AI the platform pays, so the owner's own limit can only go below the super admin's cap (HD-34)
 	const limit = s.provider === HADES_AI ? Math.min(s.dailyLimit || 500, await hadesDailyCap()) : s.dailyLimit || 500;
-	if (today < limit) {
+	// Hades AI is paid in credits (HD-23); out of them, the customer gets the fallback line
+	const power = s.provider === HADES_AI && today < limit ? await powerOf(project) : null;
+	if (today < limit && power?.ok !== false) {
 		try {
 			const { system } = await systemFor(project, s, page);
-			const out = await ask({
+			out = await ask({
 				provider: s.provider,
 				model: s.model,
 				apiKey: s.apiKey,
@@ -184,9 +189,11 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 			console.error('chatbot reply:', e instanceof AiError ? e.message : e?.message);
 		}
 	}
+	const answered = !!answer;
 	if (!answer) answer = fallback;
 	const saved: any = await m.messages.create({ conversation: convo._id, role: 'assistant', text: answer.slice(0, 8000) });
 	await touch({ lastMessage: answer.slice(0, 200), lastMessageAt: new Date() });
+	if (power && out && answered) await charge(project, power, { key: `reply:${saved._id}`, kind: 'reply', provider: out.provider, model: out.model, calls: out.calls, conversation: convo._id, note: channel });
 	return { reply: answer, conversation: String(convo._id), messageId: String(saved?._id || '') };
 };
 
@@ -214,6 +221,7 @@ export const staffMessage = async ({ channel, externalId, text }: { channel: str
 /**
  * The demo chat on the Chatbot page (D9): the saved settings with the page's unsaved changes on top, the whole
  * conversation sent each time, nothing saved, save_lead answered without writing (what it would save comes back).
+ * On Hades AI it takes credits like any reply.
  */
 export const tryChat = async (project: any, draft: any, messages: { role: string; text: string }[]) => {
 	const saved = (await settingsOf({ withKey: true })) || {};
@@ -222,6 +230,8 @@ export const tryChat = async (project: any, draft: any, messages: { role: string
 	const turns = toTurns((messages || []).slice(-30).map(m => ({ role: m.role, text: String(m.text || '').slice(0, 2000) })));
 	if (!turns.length || turns[turns.length - 1].role !== 'user') throw new AiError(400, 'Write a message first.');
 	const { system, knowledge } = await systemFor(project, s, 'the Chatbot page’s demo chat');
+	const power = s.provider === HADES_AI ? await powerOf(project) : null;
+	if (power && !power.ok) throw new AiError(402, powerProblem(power));
 	const leads: any[] = [];
 	const started = Date.now();
 	const out = await ask({
@@ -236,6 +246,7 @@ export const tryChat = async (project: any, draft: any, messages: { role: string
 			return 'Saved. The team will follow up.';
 		},
 	});
+	if (power && out.text && !out.refused) await charge(project, power, { key: `try:${new mongoose.Types.ObjectId()}`, kind: 'reply', provider: out.provider, model: out.model, calls: out.calls, note: 'demo chat' });
 	return {
 		reply: out.refused ? s.fallback || '' : out.text || s.fallback || '',
 		refused: !!out.refused,

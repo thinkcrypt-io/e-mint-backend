@@ -37,10 +37,16 @@ const schema = new Schema<any>(
 	{
 		organization: { type: Schema.Types.ObjectId, required: true },
 		mode: { type: String, enum: ['sandbox', 'live'], required: true },
-		/** Milli-credits (1 credit = 1,000). May go below zero after a refund. */
+		/** Milli-credits (1 credit = 1,000). May go below zero after a refund, or by the last reply before it stopped. */
 		balance: { type: Number, default: 0 },
 		plan: { type: plan, default: null },
-		/** Keys of the last ledger lines added in, so none is counted twice. */
+		/** When the trial's credits were given (`live` only). */
+		trialAt: { type: Date, default: null },
+		/** Milli-credits last added: a fifth of it left is "low". */
+		lastAdded: { type: Number, default: 0 },
+		/** What its people have been told since then, so each is said once. */
+		warned: { type: String, enum: ['', 'low', 'empty'], default: '' },
+		/** Keys of the last ledger lines `move` added in, so none is counted twice. */
 		applied: { type: [String], default: [], select: false },
 	},
 	{ timestamps: true }

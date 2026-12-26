@@ -59,7 +59,7 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
-| HD-23 | `HadesWallet` + `HadesLedger` (milli-credits); `HadesPricing` settings (VAT, overhead, gateway, markup, credit price, Anthropic prices); trial on register; meter each reply on provider `hades` by its tokens of each kind ([CREDITS.md](CREDITS.md)); Haiku prompts kept under 100K tokens; out of credits → fallback line + email; low-balance email; **Power & credits** page (balance, replies left, burn rate, days left, usage by day, rate card, ledger) | backend + mint-hades | M | todo |
+| HD-23 | `HadesWallet` + `HadesLedger` (milli-credits); `HadesPricing` settings (VAT, overhead, gateway, markup, credit price, Anthropic prices); trial on register; meter each reply on provider `hades` by its tokens of each kind ([CREDITS.md](CREDITS.md)); Haiku prompts kept under 100K tokens; out of credits → fallback line + email; low-balance email; **Power & credits** page (balance, replies left, burn rate, days left, usage by day, rate card, ledger) | backend + mint-hades | M | done 2026-12-26 (backend not deployed; not tried on a real Anthropic account). Balance, days left and history are on **Billing**; left out: rate card, use by model, most expensive chats, expiry |
 | HD-24 | **Buy credits and plans** (user asked 2026-12-26: "integrate both polar and paddle … from superadmin we can select which gateway we want currently and provide the apikeys there. also if we want the sandbox or real account"): super admin **Hades → Payments** picks Polar, Paddle or none, sandbox or live for each, and keeps the keys. Hades panel **Billing** sells the packs and plans of Hades → Plans & fees. Smoke `hades-payments.mjs` | backend + admin + mint-hades | L | done 2026-12-26 (backend not deployed; not tried on a real Polar or Paddle account) |
 | HD-25 | Basic fee + plans (Trial, Solo, Growth, Agency): the fee, limits on Hades count, channels, knowledge size, teammates, included credits; enforced; upgrade screen | backend + mint-hades | M | waits for the basic fee's amount and period |
 | HD-26 | Super admin: Oversight → Hades accounts (list, credits ± with a reason, plan, suspend; credits sold, Anthropic cost, VAT, margin) and **Hades → Pricing** (the `HadesPricing` settings with the rate card worked out live) | admin + backend | S | todo (list and suspend: done in HD-30) |
@@ -166,7 +166,26 @@ Mounted at `/tenant/api/p/:projectId/hades`, for the owner and project members:
 | `POST /go-live`, `POST /pause` | HD-10 |
 | `GET /overview` | HD-17 |
 | `GET /unanswered` | HD-20 |
-| `GET /wallet`, `GET /ledger` | HD-23 (the wallet and ledger exist since HD-24) |
+| `GET /billing?tz=` → `credits`, `testCredits`, `use` | HD-23 (instead of `GET /wallet` and `GET /ledger`) |
+
+### HD-23: replies and website analyses take credits (done 2026-12-26, as built)
+
+- **Rules:** [CREDITS.md](CREDITS.md), "When credits stop Hades".
+- **Tokens** (`chatbot/providers.ts`): every AI call reports its tokens by kind; a reply with tool rounds has several.
+  `priceCalls` (`hadesPricing.function.ts`) prices each call alone, as the long-prompt price is per request, and rounds
+  only the sum up.
+- **Charging** (`hadesPay/metering.ts`): `powerOf(project)` says before the call whether it may run; `charge()` takes the
+  credits after it worked, and never throws. Callers: `chatbot/reply.ts` (`reply`, `tryChat`) and
+  `hadesSiteAnalysis.function.ts`. Not charged: own key, RunPod, the super admin's Test button.
+- **Ledger** (`hades-ledger`): kinds `reply` and `analysis` keep the project, conversation, provider, model, calls, tokens
+  by kind, `apiCostUsd`, `price` (before the free part at zero), and `pricingVersion`. Keys: `reply:<message>`,
+  `try:<id>`, `analysis:<project>:<started>`.
+- **`spend()`, not `move()`**, for these: `move` remembers the last 500 keys on the wallet to count a payment once, and
+  a busy agent would push the payments' keys out.
+- **Warnings:** people with `manage-projects` get a notification and an email at a fifth of the last credits added, and at
+  zero, once each until credits are added; only while credits can be bought.
+- **Super admin:** Hades AI can't be saved on a model without a price, and Token pricing can't drop the answering model's.
+- Smoke `hades-credits.mjs`. Not here: plan limits (HD-25).
 
 ### HD-24: Polar and Paddle (done 2026-12-26, as built)
 
@@ -184,11 +203,11 @@ Mounted at `/tenant/api/p/:projectId/hades`, for the owner and project members:
 - **Settling** (`hadesPay/billing.ts`): by the signed webhook `POST /public/payments/hades/:gateway/:mode`, and by asking
   the gateway when the buyer comes back, whichever is first. Each ledger row has a unique `key`, so a payment counts once.
   A Paddle transaction whose items cost something else than the purchase gives nothing (`mismatch`).
-- **Wallet** (`hades-wallets`, `hades-ledgers`, milli-credits): one per project and mode. Sandbox purchases never touch the
+- **Wallet** (`hades-wallets`, `hades-ledger`, milli-credits): one per organization and mode. Sandbox purchases never touch the
   live balance. A monthly plan gives its credits with each payment; yearly and lifetime plans give them month by month
   when the wallet is read (`giveIncluded`). A plan runs 3 days past its paid time while a renewal is late. Refunds take
   back their share; a lifetime plan ends when refunded in full.
-- **Not here:** replies don't use credits (HD-23) and plan limits aren't enforced (HD-25).
+- **Not here:** plan limits aren't enforced (HD-25).
 - Stand-ins for tests: `HADES_POLAR_API`, `HADES_PADDLE_API`; `HADES_FRONTEND_URL` is where buyers come back to
   (default https://hades.mintapp.dev).
 

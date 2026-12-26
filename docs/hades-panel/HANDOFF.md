@@ -45,19 +45,17 @@ Keep this current after every change (Handoff + Status).
 - **HD-33 done, backend not deployed** (2026-12-16): the website is learnt word for word (free) or by an AI analysis
   priced up front as a range (`POST /tenant/api/p/:id/hades/site-estimate`, `PUT …/hades/site-mode`); the dialog is
   mint-hades `setup/_components/SiteLearnDialog.tsx` (step 1 after save + Teach step status line, which hides
-  against a server without HD-33). The analysis charge is stored on `hades.siteAnalysis` but not taken: HD-23 must
-  take `milliCredits` from the wallet (and refuse when short) when it builds the wallet.
+  against a server without HD-33). HD-23 takes its credits.
 - **HD-32 done, backend not deployed** (user asked 2026-12-16: "create 2/3 pages for hades configuration. in super
   admin. 1) pricing. 2) token pricing. 3) which ai to use for hades and to input the keys and model"): admin
   `/hades-ai` now chooses Anthropic / OpenAI / Gemini / RunPod (a chosen AI with no key answers on RunPod),
-  `/hades-plans`, `/hades-token-pricing`, guide `/docs/hades-pricing`. Nothing charges credits yet (HD-23 reads
-  `hadesPricing()` and `creditsFor()`). After the Heroku deploy run `node scripts/seedHadesAdmin.js` again for the two
+  `/hades-plans`, `/hades-token-pricing`, guide `/docs/hades-pricing`. HD-23 charges by these prices. After the Heroku deploy run `node scripts/seedHadesAdmin.js` again for the two
   new sidebar items and permissions. The admin copy of the formula is `admin/src/app/hades-token-pricing/_components/pricing.ts`:
   change both together.
 - **Credits designed 2026-12-16** (user: basic fee for all; own key = no credits; Hades credits must cover 15 % VAT on
   the Anthropic bill and our overhead): [CREDITS.md](CREDITS.md). Meter by real tokens; 1 credit = $0.01; defaults
-  VAT 0.15, overhead 0.20, gateway 0.03, markup 2.5 → $1 of Anthropic cost = 355.7 credits. Built in HD-23…26.
-  Open: the basic fee's amount and period, VAT on our own sales, packs, expiry.
+  VAT 0.15, overhead 0.20, gateway 0.03, markup 2.5 → $1 of Anthropic cost = 355.7 credits. Built in HD-23 and 24.
+  Open: the basic fee's amount and period, VAT on our own sales, taking expired credits away.
 - **HD-34 done, backend not deployed** (user asked 2026-12-17, after the cost note on HD-31): the super admin sets Replies
   a day on Hades → Hades AI (500 until set); an agent on Hades AI never answers more than that, whatever its owner sets
   (they can only go lower). Replaces the "no platform cap" warning in HD-31 above. Test chats aren't counted. Smoke
@@ -67,9 +65,14 @@ Keep this current after every change (Handoff + Status).
   1. run `node scripts/seedHadesAdmin.js` on prod (permission and sidebar item);
   2. the user pastes their own API keys on Hades → Payments, tries the sandbox with card 4242 4242 4242 4242, then goes live;
   3. for Paddle live, `hades.mintapp.dev` must be approved in Paddle (Checkout → Website approval).
-  Tested against stand-ins only (`hades-payments.mjs`, 71 checks), never a real account. Buying works before credits are
-  used: HD-23 must take each reply (and `hades.siteAnalysis.milliCredits`) from the live wallet, HD-25 enforces limits.
+  Tested against stand-ins only (`hades-payments.mjs`, 71 checks), never a real account. HD-25 enforces plan
+  limits.
   Both gateways charge 5 % + 50¢ (December 2026): 10 % of a $10 pack, while Token pricing assumes 3 %. The user sets it.
+- **HD-23 done, backend not deployed** (user asked 2026-12-26: "Chat replies and website analysis take credits; plan
+  limits stay unenforced"). As built: WORK_ORDERS.md → HD-23. Credits stop Hades AI **only once a gateway is live**;
+  until then replies go on for free at zero. Switching to live therefore stops customers who have none left: tell them
+  first. Set the 3 % gateway fee in Token pricing before going live. Tested with a stand-in Anthropic only
+  (`hades-credits.mjs`, 39 checks). After the deploy, compare a month's `apiCostUsd` with Anthropic's usage and cost report.
 - Next: HD-05 (step 2 Meet your Hades: presets → instructions, `PUT hades/agent`).
 - Terms and Privacy pages (`src/app/terms`, `src/app/privacy-policy`) still say MINT: legal wording, the user's to change.
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades

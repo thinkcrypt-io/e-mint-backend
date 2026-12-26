@@ -1,7 +1,8 @@
 import express, { Response } from 'express';
 import Joi from 'joi';
 import { adminPermissions, adminProtect } from '../middleware/index.js';
-import { hadesPricing, saveHadesPlans, saveHadesTokens } from '../library/functions/hadesPricing.function.js';
+import { hadesAiView } from '../library/functions/chatbot/hadesAi.js';
+import { creditsFor, hadesPricing, saveHadesPlans, saveHadesTokens } from '../library/functions/hadesPricing.function.js';
 
 /**
  * The super admin's Hades pricing pages (docs/hades-panel CREDITS.md): Plans & fees (`hades-plans`) and Token pricing
@@ -55,6 +56,17 @@ const TOKENS = Joi.object({
 	models: Joi.array().items(MODEL).max(60).unique('model').required().messages({ 'array.unique': 'A model is in the list twice' }),
 });
 
+/** A refusal the page shows as it is. */
+class Refused extends Error {}
+
+/** The model Hades AI answers with keeps its price: without one it couldn't charge, so it would stop. */
+const keepAnsweringModel = async (models: any[]) => {
+	const { provider, ais } = await hadesAiView();
+	const name = (ais as any)[provider]?.model;
+	if (!name || creditsFor({}, name, { ...(await hadesPricing()), models }).priced) return;
+	if (creditsFor({}, name, await hadesPricing()).priced) throw new Refused(`Hades AI answers with “${name}”, so it needs a price. Pick another model on Hades AI before removing it.`);
+};
+
 const handle = (schema: Joi.ObjectSchema | null, fn: (req: any) => Promise<any>) => async (req: any, res: Response) => {
 	try {
 		if (schema) {
@@ -64,6 +76,7 @@ const handle = (schema: Joi.ObjectSchema | null, fn: (req: any) => Promise<any>)
 		}
 		return res.status(200).json(await fn(req));
 	} catch (e: any) {
+		if (e instanceof Refused) return res.status(400).json({ message: e.message });
 		console.error('hades pricing:', e?.message);
 		return res.status(500).json({ message: 'Something went wrong. Try again.' });
 	}
@@ -83,7 +96,10 @@ router.put(
 	'/tokens',
 	adminProtect,
 	adminPermissions(['edit-hades-token-pricing']),
-	handle(TOKENS, async req => saveHadesTokens({ ...req.body, by: req.user?._id }))
+	handle(TOKENS, async req => {
+		await keepAnsweringModel(req.body.models);
+		return saveHadesTokens({ ...req.body, by: req.user?._id });
+	})
 );
 
 export default router;

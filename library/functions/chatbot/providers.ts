@@ -19,7 +19,10 @@ export type AskInput = {
 	onTool: (name: string, input: any) => Promise<string>;
 	maxTokens?: number;
 };
-export type AskResult = { text: string; refused?: boolean };
+/** The tokens one call used, as the provider counted them. */
+export type CallUsage = { input: number; output: number; cacheRead: number; cacheWrite5m: number };
+/** `calls` has one entry for each call it took: a price can depend on a single call's size, so they aren't added up. */
+export type AskResult = { text: string; refused?: boolean; provider: string; model: string; calls: CallUsage[] };
 
 /** Something the team can act on: the key, the model, the account's quota — said plainly. */
 export class AiError extends Error {
@@ -57,12 +60,32 @@ const explain = (provider: string, status: number, detail: string) => {
 	return new AiError(502, `${who} didn’t answer (${status || 'no connection'}). Try again in a moment.`);
 };
 
+/* ------------------------------------------------- tokens used, by provider */
+
+const claudeUsage = (u: any): CallUsage => ({
+	input: u?.input_tokens || 0,
+	output: u?.output_tokens || 0,
+	cacheRead: u?.cache_read_input_tokens || 0,
+	cacheWrite5m: u?.cache_creation_input_tokens || 0,
+});
+/** OpenAI's, and RunPod's OpenAI-compatible route: cached tokens are counted inside the prompt's. */
+const openAiUsage = (u: any): CallUsage => {
+	const cached = u?.prompt_tokens_details?.cached_tokens || 0;
+	return { input: (u?.prompt_tokens || 0) - cached, output: u?.completion_tokens || 0, cacheRead: cached, cacheWrite5m: 0 };
+};
+/** Cached tokens are inside the prompt's here too; thinking is billed as output but counted on its own. */
+const geminiUsage = (u: any): CallUsage => {
+	const cached = u?.cachedContentTokenCount || 0;
+	return { input: (u?.promptTokenCount || 0) - cached, output: (u?.candidatesTokenCount || 0) + (u?.thoughtsTokenCount || 0), cacheRead: cached, cacheWrite5m: 0 };
+};
+
 /* ---------------------------------------------------------------- Claude */
 
 const askAnthropic = async (a: AskInput): Promise<AskResult> => {
 	const client = new Anthropic({ apiKey: a.apiKey, maxRetries: 1, timeout: 45_000 });
 	const messages: any[] = a.turns.map(t => ({ role: t.role, content: t.content }));
 	const tools = a.tools.map(t => ({ name: t.name, description: t.description, input_schema: t.parameters }));
+	const used = { provider: a.provider, model: a.model, calls: [] as CallUsage[] };
 	for (let i = 0; i < ROUNDS; i++) {
 		let res: any;
 		try {
@@ -76,16 +99,17 @@ const askAnthropic = async (a: AskInput): Promise<AskResult> => {
 		} catch (e: any) {
 			throw explain('anthropic', e?.status || 0, e?.error?.error?.message || '');
 		}
-		if (res.stop_reason === 'refusal') return { text: '', refused: true };
+		used.calls.push(claudeUsage(res.usage));
+		if (res.stop_reason === 'refusal') return { ...used, text: '', refused: true };
 		const text = res.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
 		const calls = res.content.filter((b: any) => b.type === 'tool_use');
-		if (res.stop_reason !== 'tool_use' || !calls.length) return { text };
+		if (res.stop_reason !== 'tool_use' || !calls.length) return { ...used, text };
 		messages.push({ role: 'assistant', content: res.content });
 		const results = [];
 		for (const call of calls) results.push({ type: 'tool_result', tool_use_id: call.id, content: await a.onTool(call.name, call.input || {}) });
 		messages.push({ role: 'user', content: results });
 	}
-	return { text: '' };
+	return { ...used, text: '' };
 };
 
 /* ---------------------------------------------------------------- OpenAI */
@@ -105,6 +129,7 @@ const post = async (provider: string, url: string, headers: Record<string, strin
 const askOpenAi = async (a: AskInput): Promise<AskResult> => {
 	const messages: any[] = [{ role: 'system', content: a.system }, ...a.turns.map(t => ({ role: t.role, content: t.content }))];
 	const tools = a.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+	const used = { provider: a.provider, model: a.model, calls: [] as CallUsage[] };
 	for (let i = 0; i < ROUNDS; i++) {
 		const out = await post('openai', 'https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${a.apiKey}` }, {
 			model: a.model,
@@ -112,10 +137,11 @@ const askOpenAi = async (a: AskInput): Promise<AskResult> => {
 			max_completion_tokens: a.maxTokens || 700,
 			...(tools.length && { tools }),
 		});
+		used.calls.push(openAiUsage(out?.usage));
 		const msg = out?.choices?.[0]?.message || {};
-		if (msg.refusal) return { text: '', refused: true };
+		if (msg.refusal) return { ...used, text: '', refused: true };
 		const calls: any[] = msg.tool_calls || [];
-		if (!calls.length) return { text: String(msg.content || '').trim() };
+		if (!calls.length) return { ...used, text: String(msg.content || '').trim() };
 		messages.push({ role: 'assistant', content: msg.content || null, tool_calls: calls });
 		for (const call of calls) {
 			let input = {};
@@ -125,7 +151,7 @@ const askOpenAi = async (a: AskInput): Promise<AskResult> => {
 			messages.push({ role: 'tool', tool_call_id: call.id, content: await a.onTool(call.function?.name, input) });
 		}
 	}
-	return { text: '' };
+	return { ...used, text: '' };
 };
 
 /* ---------------------------------------------------------------- RunPod (Qwen) */
@@ -154,7 +180,7 @@ const askRunpod = async (a: AskInput): Promise<AskResult> => {
 		170_000
 	);
 	const raw = String(out?.choices?.[0]?.message?.content || '');
-	return { text: raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim() };
+	return { text: raw.replace(/<think>[\s\S]*?<\/think>/g, '').trim(), provider: a.provider, model: a.model, calls: [openAiUsage(out?.usage)] };
 };
 
 /* ---------------------------------------------------------------- Gemini */
@@ -163,6 +189,7 @@ const askGemini = async (a: AskInput): Promise<AskResult> => {
 	const contents: any[] = a.turns.map(t => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }));
 	const tools = a.tools.length ? [{ functionDeclarations: a.tools.map(t => ({ name: t.name, description: t.description, parameters: t.parameters })) }] : undefined;
 	const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(a.model)}:generateContent`;
+	const used = { provider: a.provider, model: a.model, calls: [] as CallUsage[] };
 	for (let i = 0; i < ROUNDS; i++) {
 		const out = await post('gemini', url, { 'x-goog-api-key': a.apiKey }, {
 			systemInstruction: { parts: [{ text: a.system }] },
@@ -170,17 +197,18 @@ const askGemini = async (a: AskInput): Promise<AskResult> => {
 			...(tools && { tools }),
 			generationConfig: { maxOutputTokens: a.maxTokens || 700 },
 		});
+		used.calls.push(geminiUsage(out?.usageMetadata));
 		const cand = out?.candidates?.[0];
-		if (!cand || cand.finishReason === 'SAFETY' || out?.promptFeedback?.blockReason) return { text: '', refused: true };
+		if (!cand || cand.finishReason === 'SAFETY' || out?.promptFeedback?.blockReason) return { ...used, text: '', refused: true };
 		const parts: any[] = cand.content?.parts || [];
 		const calls = parts.filter(p => p.functionCall);
-		if (!calls.length) return { text: parts.map(p => p.text || '').join('').trim() };
+		if (!calls.length) return { ...used, text: parts.map(p => p.text || '').join('').trim() };
 		contents.push({ role: 'model', parts });
 		const answers = [];
 		for (const p of calls) answers.push({ functionResponse: { name: p.functionCall.name, response: { result: await a.onTool(p.functionCall.name, p.functionCall.args || {}) } } });
 		contents.push({ role: 'user', parts: answers });
 	}
-	return { text: '' };
+	return { ...used, text: '' };
 };
 
 /**
@@ -202,9 +230,7 @@ const askHades = async (a: AskInput): Promise<AskResult> => {
 
 /* ---------------------------------------------------------------- one long write, with its token use */
 
-export type WriteUsage = { input: number; output: number; cacheRead: number; cacheWrite5m: number };
-export type WriteResult = { text: string; usage: WriteUsage; provider: string; model: string };
-const ZERO: WriteUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0 };
+export type WriteResult = { text: string; usage: CallUsage; provider: string; model: string };
 
 /**
  * One piece of writing from one long text — no tools, no chat: the website analysis (HD-33). Returns the tokens the
@@ -224,16 +250,14 @@ export const write = async (a: { provider: string; model: string; apiKey: string
 		} catch (e: any) {
 			throw explain('anthropic', e?.status || 0, e?.error?.error?.message || '');
 		}
-		const u = res.usage || {};
 		const text = (res.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('\n').trim();
-		return { text, provider, model, usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0, cacheWrite5m: u.cache_creation_input_tokens || 0 } };
+		return { text, provider, model, usage: claudeUsage(res.usage) };
 	}
 	if (provider === 'gemini') {
 		const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 		const out = await post('gemini', url, { 'x-goog-api-key': apiKey }, { systemInstruction: { parts: [{ text: a.system }] }, contents: [{ role: 'user', parts: [{ text: a.text }] }], generationConfig: { maxOutputTokens: a.maxTokens } }, timeout);
-		const u = out?.usageMetadata || {};
 		const text = (out?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('').trim();
-		return { text, provider, model, usage: { ...ZERO, input: (u.promptTokenCount || 0) - (u.cachedContentTokenCount || 0), cacheRead: u.cachedContentTokenCount || 0, output: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } };
+		return { text, provider, model, usage: geminiUsage(out?.usageMetadata) };
 	}
 	// OpenAI and RunPod's OpenAI-compatible route
 	const runpod = provider === 'runpod';
@@ -249,10 +273,8 @@ export const write = async (a: { provider: string; model: string; apiKey: string
 		},
 		timeout
 	);
-	const u = out?.usage || {};
-	const cached = u.prompt_tokens_details?.cached_tokens || 0;
 	const text = String(out?.choices?.[0]?.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-	return { text, provider, model, usage: { ...ZERO, input: (u.prompt_tokens || 0) - cached, cacheRead: cached, output: u.completion_tokens || 0 } };
+	return { text, provider, model, usage: openAiUsage(out?.usage) };
 };
 
 export const ask = (a: AskInput): Promise<AskResult> => {

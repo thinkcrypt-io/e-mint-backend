@@ -839,7 +839,7 @@ router.post(
 		try {
 			return await tryChat(req.project, draft, messages);
 		} catch (e: any) {
-			if (e instanceof AiError) throw new TenancyError(e.status === 429 ? 429 : 400, e.message, 'ai_error');
+			if (e instanceof AiError) throw new TenancyError([402, 429].includes(e.status) ? e.status : 400, e.message, e.status === 402 ? 'out_of_credits' : 'ai_error');
 			throw e;
 		}
 	})

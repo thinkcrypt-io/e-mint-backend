@@ -123,7 +123,7 @@ export const chargeFactor = (p: { vatRate: number; overheadRate: number; gateway
 /**
  * One reply's charge. The prompt is everything sent (input + cache writes + cache reads); past the model's step the
  * whole request is at the long-prompt price. Credits come back as milli-credits too, which is what the wallet keeps.
- * A model with no price row costs nothing here: HD-23 must refuse to answer on Hades AI with an unpriced model.
+ * A model with no price row costs nothing here, so Hades AI doesn't run on one once credits are for sale (metering.ts).
  */
 export const creditsFor = (usage: Usage, modelId: string, p: any) => {
 	const row = (p.models || []).find((m: any) => m.model === modelId);
@@ -134,4 +134,24 @@ export const creditsFor = (usage: Usage, modelId: string, p: any) => {
 	const apiCostUsd = KINDS.reduce((sum, k) => sum + ((usage[k] || 0) * (rates[k] || 0)) / 1e6, 0);
 	const credits = (apiCostUsd * chargeFactor(p)) / p.creditUsd;
 	return { priced: true, apiCostUsd, credits, milliCredits: Math.ceil(credits * 1000), long };
+};
+
+/**
+ * The charge for several calls. Each is priced on its own, as the provider does (the long-prompt price depends on one
+ * call's prompt), and only their sum is rounded.
+ */
+export const priceCalls = (calls: Usage[], modelId: string, p: any) => {
+	const usage = { input: 0, cacheWrite5m: 0, cacheRead: 0, output: 0 };
+	let priced = true;
+	let apiCostUsd = 0;
+	let credits = 0;
+	for (const c of calls) {
+		const r = creditsFor(c, modelId, p);
+		priced = priced && r.priced;
+		apiCostUsd += r.apiCostUsd;
+		credits += r.credits;
+		for (const k of Object.keys(usage) as (keyof typeof usage)[]) usage[k] += c[k] || 0;
+	}
+	// The small step back keeps 0.1 + 0.2 from rounding up to a milli-credit nobody used.
+	return { priced, usage, apiCostUsd, credits, milliCredits: Math.max(0, Math.ceil(credits * 1000 - 1e-6)) };
 };

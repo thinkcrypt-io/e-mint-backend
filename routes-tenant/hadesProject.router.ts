@@ -126,7 +126,7 @@ router.post(
 		may(req);
 		const { url } = check(Joi.object({ url: Joi.string().trim().max(300).allow('') }), req.body);
 		const s: any = await ChatbotSettings.findOne({}, { 'hades.business.pages': 1 }).lean();
-		const estimate = await estimateSiteAnalysis(await websiteOf(url), s?.hades?.business?.pages || 0);
+		const estimate = await estimateSiteAnalysis(req.project, await websiteOf(url), s?.hades?.business?.pages || 0);
 		if (!estimate.pages) throw new TenancyError(422, 'Hades couldn’t read any page of that website.', 'site_unreadable');
 		return { estimate };
 	})
@@ -144,7 +144,7 @@ router.put(
 			if (isRunning(s?.hades?.siteAnalysis)) throw new TenancyError(409, 'Hades is already reading the website.');
 			const website = await websiteOf();
 			if (!(await ChatbotSettings.exists({}))) await write(req, {});
-			await runSiteAnalysis(website, req.user?._id);
+			await runSiteAnalysis(req.project, website, req.user?._id);
 			recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: s?._id, name: 'Hades', text: `asked the AI to read ${website}` });
 		}
 		return state(req, await ChatbotSettings.findOne({}).lean());
