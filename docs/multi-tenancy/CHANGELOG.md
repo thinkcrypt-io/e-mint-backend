@@ -2131,3 +2131,11 @@ Decisions D14–D17 (README).
   tenantApi `getAnalyticsBots` / `getAnalyticsBotHits`, GuideLink anchors. Checked in headless Chrome as an SEO login
   against a private backend (:5079).
 
+## 2026-12-26 — WO-62 Previous / Next on record pages
+- Backend: `GET /<route>/get/stack/:id` (`library/controllers/crud/getStack.controller.ts`, `routes-admin/common/router.ts`),
+  `library/functions/listOrder.function.ts`, `getAllDocuments` sorts ties by `_id`; smoke `stack.mjs`.
+- mint-tenant: Prev / Next beside the breadcrumb, the table's filters kept in the record's address.
+- mint-docs `pages#view-next`; website changelog entry.
+- Verified: stack.mjs 41/41, navsearch 41/41, formula-links 25/25, empty-search 11/11 on private backends; browser pane on
+  mint-tenant :3047 (filtered walk to the end and back, tab kept, no filters, 375px). `projects.mjs` has 2 failures (model
+  count, delete an empty project) that are the same without this change.

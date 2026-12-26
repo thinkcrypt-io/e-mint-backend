@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import mongoose from 'mongoose';
 import { statusOf } from '../../library/functions/drafts.function.js';
+import { listSort } from '../../library/functions/listOrder.function.js';
 import { PUBLISH_STATUSES } from '../../library/functions/dynamicModels.function.js';
 
 type EndwareType = {
@@ -36,7 +37,7 @@ const getAllDocuments = ({
 				.find(query)
 				.populate(populate || '')
 				.select(select || (fields && `${fields} ${exclude && exclude}`) || (exclude && exclude))
-				.sort(sort)
+				.sort(listSort(sort))
 				.limit(limit)
 				.skip(skip);
 

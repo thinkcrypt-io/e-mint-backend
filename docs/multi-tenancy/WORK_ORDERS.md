@@ -6,7 +6,13 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-15)
+## Handoff — read this first (kept current; last updated 2026-12-26)
+
+**2026-12-26 — WO-62 Previous / Next on record pages.** Prev / Next beside a record's breadcrumb (mint-tenant), through
+the table's filtered, searched and sorted records. `GET /<route>/get/stack/:id?<the list's parameters>` → `{prev, next}`
+(`getStack.controller.ts`, every `defineRoutes` router). The filters travel in the record's own address
+(`functions/recordStack.ts`). Lists sorted by anything but createdAt now also sort by `_id` (`listOrder.function.ts`).
+Smoke `stack.mjs` (41 checks). mint-commerce / mint-hades / mint-panel / mint-seo / mint-accounting / admin don't have it yet.
 
 **2026-12-15 — WO-61 Bots in analytics.** Analytics → **Bots** tab (mint-tenant). Each tracked hit gets `bot:{name,kind,
 verified,by,via,status}` (`library/functions/botDetect.function.ts`: UA list, `navigator.webdriver`, cloud ASNs with VPN
@@ -1800,3 +1806,22 @@ bots. indexes. how can we identify then and add a separate tab bots, there we ca
 - Verified: `bots.mjs` 31/31 and `visitor-analytics.mjs` (test IPs moved off Google's 8.8.8.8) on a private backend
   (:5079); mint-edge `test/edge.test.mjs` (src and dist); headless Chrome on mint-tenant :3579 — Bots tab with seeded
   Googlebot (real + fake), Bingbot, GPTBot, AWS, webdriver, Facebook preview; Overview line. Not deployed.
+
+## WO-62 — Previous / Next on record pages (S) — done
+
+The user (2026-12-26): next and prev buttons just right of the breadcrumb on a record's page; if the table was filtered,
+through the filtered records, else all; an endpoint for it, the filters in the route's query params; faded when there is
+no next or previous.
+
+- One endpoint for both: `GET /<route>/get/stack/:id`, taking the list's own `sort`, `search` and filters. Runs the
+  route's getById checks (→ `req.recordQuery`, 404 when the person can't open the record), then its list middlewares, so
+  permission, per-record access and archived rows follow the table. MongoDB finds the neighbours (`$setWindowFields`
+  `$shift`), about 0.2 s on 20,000 records locally. The record is kept in its place even when it no longer matches the filters.
+  Routes with their own list controller answer `{prev: null, next: null}`.
+- `library/functions/listOrder.function.ts`: `listSort` (getAllDocuments) and `stackSort`. Before, sorting by a repeated
+  value broke ties differently per page: 300 rows by status paged by 10 showed only 214 of them. `createdAt` alone keeps
+  its index and its order; the stack follows that index's tie order both ways.
+- mint-tenant: `functions/recordStack.ts` (address ↔ stack; `tab`, `comment`, `from`, `view`, `page`, `limit` aren't part of
+  it), `RecordStackNav.tsx`, `PageHeader` `beside`, `getStack` in commonApi; row click, row menu, quick view's Open full
+  page, the edit page and the full-page editor keep the filters.
+- Not covered: the store's own order and return pages (`/store/orders/<id>`), which have their own lists.

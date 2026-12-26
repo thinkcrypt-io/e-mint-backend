@@ -41,6 +41,7 @@ import getViewDocument, { getViewTab } from '../../library/controllers/builder/v
 import { rollupResponses, rollupsOf } from '../../library/functions/rollups.function.js';
 import getStats from '../../library/controllers/aggregate/getStats.controller.js';
 import getTotals from '../../library/controllers/aggregate/getTotals.controller.js';
+import getStack from '../../library/controllers/crud/getStack.controller.js';
 import getReport from '../../library/controllers/aggregate/getReport.controller.js';
 import {
 	bulkArchive,
@@ -320,6 +321,25 @@ const defineRoutes = ({
 			hasPermission([permissions.read]),
 			...(injectMiddleware?.getAll || []),
 		],
+		// The record's neighbours in the list: what opening it checks, kept as
+		// `recordQuery`, then what listing it checks, from a clean query.
+		stack: [
+			protect,
+			hasPermission([permissions.read]),
+			(req: any, _res: any, next: any) => {
+				req.listQuery = { ...(req.queryHelper || {}) };
+				next();
+			},
+			...(injectMiddleware?.getById || []),
+			(req: any, _res: any, next: any) => {
+				req.recordQuery = req.queryHelper;
+				req.queryHelper = req.listQuery;
+				next();
+			},
+			paginate,
+			R(c => filter(c.FILTER_OPTIONS)),
+			...(injectMiddleware?.getAll || []),
+		],
 	};
 
 	//GENERIC_ROUTES
@@ -475,6 +495,14 @@ const defineRoutes = ({
 
 	// A dashboard widget's number, series or breakdown (getStats.controller.ts).
 	router.get('/get/stats', ...middlewares.stats, getStats(config.MODEL));
+
+	// The previous and next record in the table, under its filters and sort (getStack.controller.ts).
+	// A list with a controller of its own keeps its order in code this can't read: no neighbours.
+	router.get(
+		'/get/stack/:id',
+		...middlewares.stack,
+		replaceController?.getAll ? (_req: any, res: any) => res.status(200).json({ prev: null, next: null }) : getStack(config.MODEL)
+	);
 
 	// Totals of the rows ticked in the table — "View total" (getTotals.controller.ts).
 	router.post('/get/totals', ...middlewares.stats, getTotals(config.MODEL));
