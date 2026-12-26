@@ -39,7 +39,7 @@ writes included) pays the higher level for the whole request.
 |---|---|---|
 | `vatRate` | 0.15 | The 15 % VAT we pay on top of the Anthropic bill. |
 | `overheadRate` | 0.20 | Our costs beyond the AI: servers, support, trial credits given away, failed replies, exchange-rate swings. |
-| `gatewayRate` | 0.03 | The payment gateway's cut of each credit sale (SSLCommerz / Stripe). Set it to the real rate once checkout is chosen. |
+| `gatewayRate` | 0.03 | The payment gateway's cut of each credit sale (Polar or Paddle, HD-24). Both charge 5 % + 50¢ a payment (December 2026): 10 % of a $10 pack, 6.1 % of $45, 5.3 % of $160. **0.03 is too low**: set it to match the packs that sell most. |
 | `markup` | 2.5 | Our margin on the loaded cost. 2.5 leaves 60 % of each sale, after the gateway, as profit. |
 | `creditPriceUsd` | 0.01 | What one credit sells for. |
 | `creditPriceBdt` | 1.25 | The same in taka. Set it by hand when the exchange rate moves. |
@@ -135,7 +135,8 @@ document; **Hades → Hades AI** picks the AI. Still to come with HD-23/26: cred
 - **The basic fee:** how much, and is it monthly, yearly or lifetime? The website sells lifetime plans
   (0 / 199 / 399 / 899).
 - **VAT on our own sales:** the 15 % above is the VAT on what we pay Anthropic. If Thinkcrypt must also charge VAT to
-  its customers, that is added at checkout (HD-24), on top of the prices here.
+  its customers, that is added at checkout, on top of the prices here. Polar and Paddle are the seller of record: they
+  add and pay the buyer's sales tax themselves (HD-24).
 - **Credit packs and bulk discounts:** suggested 1,000 for $10, 5,000 for $45, 20,000 for $160. Packs are sold at
-  checkout (HD-24, gateway: question 3).
+  checkout with Polar or Paddle (HD-24).
 - **Do credits expire?** Suggested: 12 months after purchase.

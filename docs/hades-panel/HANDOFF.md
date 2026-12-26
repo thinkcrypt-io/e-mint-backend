@@ -5,13 +5,13 @@ Keep this current after every change (Handoff + Status).
 ## Where things are
 
 - Plan and decisions: `README.md` (D3: mint-hades is a mint-tenant copy with the Hades theme).
-- Work orders: `WORK_ORDERS.md` (HD-01…HD-33).
+- Work orders: `WORK_ORDERS.md` (HD-01…HD-34).
 - App: `e-mint/mint-hades` → github `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`
   (prj_v43S1OIdAn7pP2L5G1p7Lib9567o), **https://hades.mintapp.dev**. Push to `main` = deploy. Port 3800 locally
   (`mint-hades` in e-mint/.claude/launch.json). No node_modules of its own yet: `npm install` before `npm run dev`
   (Turbopack refuses a symlinked node_modules; for a typecheck only, symlink mint-tenant's and remove it after).
 
-## Status (2026-12-16)
+## Status (2026-12-26)
 
 - **HD-01 done** (mint-hades e3918ce, ea7c319): live at hades.mintapp.dev. Sign-in, register, forgot password,
   `/setup` wizard, Hades-only pages and sidebar, Hades theme.
@@ -62,6 +62,14 @@ Keep this current after every change (Handoff + Status).
   a day on Hades → Hades AI (500 until set); an agent on Hades AI never answers more than that, whatever its owner sets
   (they can only go lower). Replaces the "no platform cap" warning in HD-31 above. Test chats aren't counted. Smoke
   `hades-ai-cap.mjs` (needs a stand-in Anthropic via ANTHROPIC_BASE_URL) passes on a scratch server.
+- **HD-24 done, backend not deployed** (user asked 2026-12-26): Polar and Paddle, chosen on super admin **Hades →
+  Payments**, sandbox or live for each. Customers buy on the Hades panel's **Billing** page. After the Heroku deploy:
+  1. run `node scripts/seedHadesAdmin.js` on prod (permission and sidebar item);
+  2. the user pastes their own API keys on Hades → Payments, tries the sandbox with card 4242 4242 4242 4242, then goes live;
+  3. for Paddle live, `hades.mintapp.dev` must be approved in Paddle (Checkout → Website approval).
+  Tested against stand-ins only (`hades-payments.mjs`, 71 checks), never a real account. Buying works before credits are
+  used: HD-23 must take each reply (and `hades.siteAnalysis.milliCredits`) from the live wallet, HD-25 enforces limits.
+  Both gateways charge 5 % + 50¢ (December 2026): 10 % of a $10 pack, while Token pricing assumes 3 %. The user sets it.
 - Next: HD-05 (step 2 Meet your Hades: presets → instructions, `PUT hades/agent`).
 - Terms and Privacy pages (`src/app/terms`, `src/app/privacy-policy`) still say MINT: legal wording, the user's to change.
 - HD-03: forgot-password email and link still say MINT and point to the tenant app (`tenantUrl()`); make them Hades

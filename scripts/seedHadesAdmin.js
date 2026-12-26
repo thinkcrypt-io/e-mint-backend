@@ -17,6 +17,7 @@ const permissions = [
 	{ key: 'hades-ai', label: 'Hades AI', description: 'Which AI Hades AI answers with, and its key and model', options: { create: false, view: true, edit: true, delete: false } },
 	{ key: 'hades-plans', label: 'Hades plans & fees', description: 'Hades plans (the basic fee), credit packs and how long credits last', options: { create: false, view: true, edit: true, delete: false } },
 	{ key: 'hades-token-pricing', label: 'Hades token pricing', description: 'VAT, overhead, markup, the credit’s price and each model’s token prices', options: { create: false, view: true, edit: true, delete: false } },
+	{ key: 'hades-payments', label: 'Hades payments', description: 'The gateway customers pay with (Polar or Paddle), sandbox or live, its keys, and the last payments', options: { create: false, view: true, edit: true, delete: false } },
 	{ key: 'hades-signups', label: 'Hades sign-ups', description: 'Everyone who has a Hades', options: { create: false, view: true, edit: true, delete: false } },
 ];
 for (const p of permissions) await Permission.findOneAndUpdate({ key: p.key }, { ...p, isActive: true }, { upsert: true, setDefaultsOnInsert: true });
@@ -32,6 +33,7 @@ const items = [
 	{ name: 'Hades AI', href: 'hades-ai', icon: 'sparkles', priority: 3, tooltip: 'Which AI Hades AI uses, with its key and model' },
 	{ name: 'Plans & fees', href: 'hades-plans', icon: 'badge-dollar-sign', priority: 4, tooltip: 'Plans, credit packs and credit expiry' },
 	{ name: 'Token pricing', href: 'hades-token-pricing', icon: 'coins', priority: 5, tooltip: 'How replies turn into credits' },
+	{ name: 'Payments', href: 'hades-payments', icon: 'credit-card', priority: 6, tooltip: 'Polar or Paddle, sandbox or live, and their keys' },
 ];
 for (const item of items)
 	await SidebarItem.findOneAndUpdate(

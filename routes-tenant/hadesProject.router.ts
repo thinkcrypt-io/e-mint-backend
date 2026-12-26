@@ -8,6 +8,7 @@ import { recordProjectEvent } from '../library/functions/recordHistory.function.
 import { siteBase } from '../library/functions/chatbot/websites.js';
 import { hadesDefaults } from '../library/functions/hades.function.js';
 import { SiteReadError, readBusinessSite } from '../library/functions/hadesSite.function.js';
+import hadesBillingRouter from './hadesBilling.router.js';
 import { analysisView, estimateSiteAnalysis, isRunning, runSiteAnalysis, useSitePages } from '../library/functions/hadesSiteAnalysis.function.js';
 
 /**
@@ -21,9 +22,12 @@ import { analysisView, estimateSiteAnalysis, isRunning, runSiteAnalysis, useSite
  *   PUT  /business    step 1's answers: name, about, website or noWebsite, emails, phones, address, hours,
  *                     languages, pages. The website joins the chatbot's websites; step 1 is marked done.
  *   POST /site-estimate { url? } → what an AI analysis of the website will cost (reads its pages) — HD-33
+ *   /billing          credits, plan and buying them (hadesBilling.router.ts) — HD-24
  *   PUT  /site-mode   { mode: 'pages' | 'analysis' } → 'analysis' starts the AI reading the site in the background
  */
 const router = express.Router({ mergeParams: true });
+
+router.use('/billing', hadesBillingRouter);
 
 const may = (req: any) => {
 	if (!grants(req.permissions, ['build']) && !grants(req.permissions, ['manage-projects'])) throw new TenancyError(403, 'Your role can’t set Hades up');

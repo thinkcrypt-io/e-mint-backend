@@ -294,6 +294,7 @@ import { accessUsersRouter, notificationsRouter } from '../library/controllers/n
 import HadesCountry from '../library/models/tenancy/hadesCountry.model.js';
 import hadesAiRouter from './hadesAi.router.js';
 import hadesPricingRouter from './hadesPricing.router.js';
+import hadesPaymentsRouter from './hadesPayments.router.js';
 import docExtractionRouter from './docExtraction.router.js';
 import webExtractionRouter from './webExtraction.router.js';
 import { hadesCountryConfig, hadesCountrySettings, hadesSignupConfig, hadesSignupSettings } from '../library/models/tenancy/hadesAdmin.settings.js';
@@ -1619,6 +1620,8 @@ router.use(
 // The key and model Hades AI answers with (HD-31).
 router.use('/hades-ai', hadesAiRouter);
 router.use('/hades-pricing', hadesPricingRouter);
+// The gateway Hades customers pay with: Polar or Paddle, sandbox or live (HD-24).
+router.use('/hades-payments', hadesPaymentsRouter);
 // Document extraction (docs/doc-extraction DX-08): files read without AI, run on the worker dyno.
 router.use('/doc-extraction', docExtractionRouter);
 // Web extraction (docs/web-extraction WX-03): a whole website read and audited without AI, on the same worker.

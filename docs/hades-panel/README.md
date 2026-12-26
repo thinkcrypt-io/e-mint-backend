@@ -118,7 +118,7 @@ Messenger & Instagram and WhatsApp = `/<project>/social-bot`, Team = `/<project>
 
 1. ~~What a credit buys and what it costs.~~ Answered 2026-12-16: credits by real tokens, 1 credit = $0.01, see [CREDITS.md](CREDITS.md). Still open there: the basic fee's amount and period, VAT on our own sales, packs, expiry.
 2. **Trial**: 7 days (the site says so) and how many credits? Suggested: 7 days or 200 replies, whichever comes first.
-3. **Checkout** for credits and lifetime plans: SSLCommerz (BDT), Stripe (USD), or both?
+3. ~~Checkout~~ Answered 2026-12-26: Polar and Paddle, chosen in the super admin (HD-24). USD only.
 4. ~~Own key~~ Answered 2026-12-16: the basic fee only, no credits and no per-reply fee.
 5. **Bookings**: built-in calendar only at first, with Google Calendar later?
 6. **Mint access**: can a Hades customer also open their project at app.mintapp.shop (an upsell to full Mint), or are they Hades-only?

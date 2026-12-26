@@ -14,6 +14,8 @@ import { joinWaitlist } from '../controllers/waitlist/joinWaitlist.controller.js
 import { rateLimit } from '../library/functions/rateLimit.function.js';
 import { countryByCode, countryPicture, listCountries } from '../library/functions/countries.function.js';
 import { listHadesCountries } from '../library/functions/hadesCountries.function.js';
+import { hadesWebhook, payConfig } from '../library/functions/hadesPay/billing.js';
+import { SignatureError, isGateway, isMode } from '../library/functions/hadesPay/types.js';
 import { publicHadesPlans } from '../library/functions/hadesPricing.function.js';
 import { apiOrigin } from '../library/controllers/mcp/website.tools.js';
 import TenantProject from '../library/models/tenancy/tenantProject.model.js';
@@ -193,6 +195,36 @@ router.post('/payments/stripe/:project', async (req: any, res) => {
 		if (status === 500) console.error('stripe webhook:', e);
 		// A 5xx makes Stripe try again later; a 400 (bad signature) doesn't.
 		res.status(status).json({ message: status === 500 ? 'Something went wrong' : e.message });
+	}
+});
+
+/*
+ * Hades's own sales (docs/hades-panel HD-24): Polar and Paddle calling about a payment, a refund or a subscription.
+ * One address per gateway and account (sandbox / live), each with its own secret, checked on the raw body.
+ */
+router.post('/payments/hades/:gateway/:mode', async (req: any, res) => {
+	const { gateway, mode } = req.params;
+	if (!isGateway(gateway) || !isMode(mode)) return res.status(404).json({ message: 'Not found' });
+	try {
+		return res.json(await hadesWebhook(gateway, mode, req.headers, req.rawBody));
+	} catch (e: any) {
+		if (e instanceof SignatureError) return res.status(403).json({ message: 'Bad signature' });
+		console.error(`hades ${gateway} webhook:`, e);
+		// A 5xx so the gateway tries again; settling twice is safe.
+		return res.status(500).json({ message: 'Something went wrong' });
+	}
+});
+
+// What the Hades panel's /pay/<mode> page opens Paddle's checkout with: a token Paddle makes to be public.
+router.get('/hades-pay/:mode', async (req, res) => {
+	if (!isMode(req.params.mode)) return res.status(404).json({ message: 'Not found' });
+	try {
+		const config = await payConfig(req.params.mode, String(req.query.txn || ''));
+		res.setHeader('Cache-Control', 'no-store');
+		return config ? res.json(config) : res.status(404).json({ message: 'Payments aren’t open here.' });
+	} catch (e: any) {
+		console.error('hades pay page:', e?.message);
+		return res.status(500).json({ message: 'Something went wrong. Try again.' });
 	}
 });
 
