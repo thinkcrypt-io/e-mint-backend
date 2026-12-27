@@ -7,7 +7,9 @@ import { DEFAULT_LANGS, detectType, ENGINE, ExtractError, LIMITS, OCR_LANGS } fr
 import { createJob, deleteJob, extractMode, jobFile, jobResult, rerunJob } from '../library/functions/extract/jobs.js';
 import DocKnowledge from '../library/models/tenancy/docKnowledge.model.js';
 import { hadesAiConfig } from '../library/functions/chatbot/hadesAi.js';
-import { costOf, countEntries, deleteKnowledge, estimate, KNOWLEDGE_MODELS, startKnowledge } from '../library/functions/extract/knowledge.js';
+import { can, creator, type Owner } from '../library/functions/extract/owner.js';
+import { TenancyError } from '../library/functions/tenancy.function.js';
+import { costOf, countEntries, deleteKnowledge, estimate, KNOWLEDGE_MODELS, NO_KEY, startKnowledge } from '../library/functions/extract/knowledge.js';
 
 /**
  * The super admin's document extraction (docs/doc-extraction DX-08), under /admin/api/doc-extraction. Files are
@@ -30,6 +32,9 @@ import { costOf, countEntries, deleteKnowledge, estimate, KNOWLEDGE_MODELS, star
  *   PATCH  /:id/knowledge/:entry   { checked: true }: a person has checked the marked numbers
  *   DELETE /:id/knowledge/:entry   take one entry out
  *
+ * A project's Hades has the same routes over its own files (routes-tenant/hadesKnowledge.router.ts), plus
+ *   PUT    /:id/use                { on }: whether Hades answers from this file's knowledge
+ *
  * Permissions `doc-extraction` (view / create / edit / delete), seeded by scripts/seedDocExtraction.js.
  */
 
@@ -51,14 +56,13 @@ const handle = (fn: (req: any, res: Response) => Promise<any>) => async (req: an
 		const out = await fn(req, res);
 		if (out !== undefined && !res.headersSent) res.status(200).json(out);
 	} catch (e: any) {
+		if (e instanceof TenancyError) return res.status(e.status).json({ message: e.message, ...(e.code && { code: e.code }) });
 		if (e instanceof HttpError) return res.status(e.status).json({ message: e.message });
-		if (e instanceof ExtractError) return res.status(400).json({ message: e.message });
+		if (e instanceof ExtractError) return res.status(400).json({ message: req.owner?.project?.say(e.message) || e.message });
 		console.error('doc extraction:', e?.message);
 		return res.status(500).json({ message: 'Something went wrong. Try again.' });
 	}
 };
-
-const can = (what: 'view' | 'create' | 'edit' | 'delete') => [adminProtect, adminPermissions([`${what}-doc-extraction`])];
 
 /** `ocr` and `langs` from a form or JSON body; anything else is refused with a sentence. */
 const options = (body: any = {}) => {
@@ -76,28 +80,29 @@ const options = (body: any = {}) => {
 	return out;
 };
 
-const run = async (id: string) => {
+const run = async (req: any) => {
+	const { id } = req.params;
 	if (!mongoose.isValidObjectId(id)) throw new HttpError(404, 'That run doesn’t exist.');
-	const doc: any = await DocExtraction.findOne({ _id: id, scope: 'admin' }).lean();
+	const doc: any = await DocExtraction.findOne({ _id: id, ...req.owner.find }).lean();
 	if (!doc) throw new HttpError(404, 'That run doesn’t exist.');
 	return doc;
 };
 
 /** The knowledge build's state for the page. */
-const knowledgeView = (d: any) => {
+const knowledgeView = (d: any, own?: Owner['project']) => {
 	const k = d.knowledge;
 	if (!k?.status) return null;
 	return {
 		status: k.status,
 		model: k.model,
-		modelName: KNOWLEDGE_MODELS.find(m => m.value === k.model)?.label.split(':')[0] || k.model,
+		modelName: own ? own.writer(k.model) : KNOWLEDGE_MODELS.find(m => m.value === k.model)?.label.split(':')[0] || k.model,
 		progress: { done: k.doneParts?.length || 0, of: k.parts || 0 },
 		/** There are saved entries to show, maybe from the build before this one. */
 		saved: !!k.shown,
 		counts: k.counts || null,
-		usd: costOf(k.model, k.usage),
+		...(own ? { credits: k.credits || 0, off: !!k.off } : { usd: costOf(k.model, k.usage) }),
 		notes: k.notes || [],
-		error: k.status === 'failed' || k.status === 'queued' ? k.error || '' : '',
+		error: k.status === 'failed' || k.status === 'queued' ? (own ? own.say(k.error) : k.error || '') : '',
 		finishedAt: k.finishedAt,
 		// The file was read again since: this knowledge is from the old result.
 		stale: !!k.shown && !!k.source && !!d.finishedAt && new Date(k.source).getTime() !== new Date(d.finishedAt).getTime(),
@@ -105,7 +110,7 @@ const knowledgeView = (d: any) => {
 };
 
 /** What a list row and the run page show. */
-const view = (d: any) => ({
+const view = (d: any, own?: Owner['project']) => ({
 	_id: String(d._id),
 	name: d.name,
 	type: d.type || '',
@@ -116,14 +121,14 @@ const view = (d: any) => ({
 	stats: d.stats || null,
 	warnings: d.warnings || [],
 	engine: d.engine || '',
-	error: d.error || '',
+	error: own ? own.say(d.error) : d.error || '',
 	attempts: d.attempts || 0,
 	createdAt: d.createdAt,
 	startedAt: d.startedAt,
 	finishedAt: d.finishedAt,
 	ms: d.startedAt && d.finishedAt ? new Date(d.finishedAt).getTime() - new Date(d.startedAt).getTime() : undefined,
 	hasPrevious: !!d.previous?.engine,
-	knowledge: knowledgeView(d),
+	knowledge: knowledgeView(d, own),
 	// An old engine's result: Re-run would read it with today's engine.
 	stale: d.status === 'done' && !!d.engine && d.engine !== ENGINE,
 });
@@ -152,7 +157,7 @@ const diff = (d: any) => {
 
 router.get(
 	'/info',
-	...can('view'),
+	can('view'),
 	handle(async () => ({
 		engine: ENGINE,
 		mode: extractMode(),
@@ -173,12 +178,14 @@ const files = (req: any, res: Response, next: any) =>
 
 router.post(
 	'/',
-	...can('create'),
+	can('create'),
 	files,
 	handle(async (req: any) => {
 		const list: any[] = req.files || [];
 		if (!list.length) throw new HttpError(400, 'Choose a file to read.');
 		const opts = options(req.body);
+		const own = req.owner.project;
+		if (own && (await DocExtraction.countDocuments(req.owner.find)) + list.length > own.files) throw new HttpError(400, `Hades keeps up to ${own.files} files. Delete some you don’t need first.`);
 		// multer reads names as latin1; browsers send UTF-8 (Bangla file names).
 		for (const f of list) f.originalname = Buffer.from(f.originalname, 'latin1').toString('utf8');
 		// Files the engine can't read are refused now, not queued to fail later. The rest still go.
@@ -188,25 +195,26 @@ router.post(
 			try {
 				if (!f.buffer?.length) throw new ExtractError('The file is empty.');
 				if (!detectType(f)) throw new ExtractError('Upload a PDF, Word, Excel, CSV, JSON, text or image file.');
-				const job: any = await createJob(f, opts, { user: req.user?._id, scope: 'admin' });
-				runs.push(view(job.toObject()));
+				const job: any = await createJob(f, opts, creator(req));
+				runs.push(view(job.toObject(), own));
 			} catch (e: any) {
 				if (!(e instanceof ExtractError)) throw e;
 				refused.push({ name: f.originalname, message: e.message });
 			}
 		}
 		if (!runs.length) throw new HttpError(400, refused.length === 1 ? refused[0].message : refused.map(r => `${r.name}: ${r.message}`).join(' '));
+		own?.log(`added ${runs.length === 1 ? `the file “${runs[0].name}”` : `${runs.length} files`} for Hades to learn from`);
 		return { runs, refused };
 	})
 );
 
 router.get(
 	'/',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
 		const page = Math.max(1, parseInt(req.query.page) || 1);
 		const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 25));
-		const find: any = { scope: 'admin' };
+		const find: any = { ...req.owner.find };
 		if (req.query.type) {
 			if (!TYPES.includes(req.query.type)) throw new HttpError(400, `Type is one of ${TYPES.join(', ')}.`);
 			find.type = req.query.type;
@@ -220,26 +228,26 @@ router.get(
 		const [docs, total, busy] = await Promise.all([
 			DocExtraction.find(find).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
 			DocExtraction.countDocuments(find),
-			DocExtraction.countDocuments({ scope: 'admin', status: { $in: ['queued', 'running'] } }),
+			DocExtraction.countDocuments({ ...req.owner.find, status: { $in: ['queued', 'running'] } }),
 		]);
-		return { runs: docs.map(view), total, page, limit, busy, engine: ENGINE };
+		return { runs: docs.map(d => view(d, req.owner.project)), total, page, limit, busy, engine: ENGINE };
 	})
 );
 
 router.get(
 	'/:id',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
-		return { ...view(d), diff: diff(d) };
+		const d = await run(req);
+		return { ...view(d, req.owner.project), diff: diff(d) };
 	})
 );
 
 router.get(
 	'/:id/result',
-	...can('view'),
+	can('view'),
 	handle(async (req: any, res: Response) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		if (d.status !== 'done' || !d.resultId) throw new HttpError(409, d.status === 'failed' ? 'That run failed, so it has no result.' : 'That run hasn’t finished yet.');
 		const result = await jobResult(d);
 		if (req.query.download === '1') res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${d.name}.json`)}`);
@@ -260,9 +268,9 @@ const MIME: Record<string, string> = {
 
 router.get(
 	'/:id/file',
-	...can('view'),
+	can('view'),
 	handle(async (req: any, res: Response) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		const buffer = await jobFile(d);
 		res.setHeader('Content-Type', MIME[d.type] || 'application/octet-stream');
 		res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(d.name)}`);
@@ -272,22 +280,26 @@ router.get(
 
 router.post(
 	'/:id/rerun',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		await run(req.params.id);
+		await run(req);
 		const job: any = await rerunJob(req.params.id, options(req.body));
-		return view(job.toObject ? job.toObject() : job);
+		return view(job.toObject ? job.toObject() : job, req.owner.project);
 	})
 );
 
 router.delete(
 	'/:id',
-	...can('delete'),
+	can('delete'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		if (d.status === 'running') throw new HttpError(409, 'That file is being read right now. Delete it when it’s done.');
+		const own = req.owner.project;
+		if (own && ['queued', 'running'].includes(d.knowledge?.status)) throw new HttpError(409, 'Hades is writing knowledge from that file. Delete it when he’s done.');
 		await deleteJob(d._id);
 		await deleteKnowledge(d._id);
+		own?.changed();
+		own?.log(`deleted the file “${d.name}” and what Hades knew from it`);
 		return { deleted: String(d._id) };
 	})
 );
@@ -301,31 +313,38 @@ const finished = (d: any) => {
 
 router.get(
 	'/:id/knowledge/plan',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = finished(await run(req.params.id));
+		const d = finished(await run(req));
 		const [ai, result] = await Promise.all([hadesAiConfig('anthropic'), jobResult(d)]);
 		const plan = estimate(result?.chunks || []);
+		if (req.owner.project) return { ...plan, hasKey: !!ai.apiKey, ...(await req.owner.project.offer(plan.models)) };
 		return { ...plan, hasKey: !!ai.apiKey, model: plan.models.find(m => m.value === ai.model)?.value || plan.models[0].value };
 	})
 );
 
 router.post(
 	'/:id/knowledge',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		finished(await run(req.params.id));
+		const d = finished(await run(req));
+		const own: Owner['project'] = req.owner.project;
 		const model = String(req.body?.model || '') || KNOWLEDGE_MODELS[0].value;
 		if (!KNOWLEDGE_MODELS.some(m => m.value === model)) throw new HttpError(400, 'Pick one of the listed models.');
-		return view((await startKnowledge(req.params.id, model)).toObject());
+		if (!own) return view((await startKnowledge(d._id, model)).toObject());
+		if (!(await hadesAiConfig('anthropic')).apiKey) throw new ExtractError(NO_KEY);
+		const paid = await own.pay(model, estimate((await jobResult(d))?.chunks || []).models);
+		const job = await startKnowledge(d._id, model, paid);
+		own.log(`had Hades write knowledge from “${d.name}”`);
+		return view(job.toObject(), own);
 	})
 );
 
 router.get(
 	'/:id/knowledge',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		const page = Math.max(1, parseInt(req.query.page) || 1);
 		const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 50));
 		if (!d.knowledge?.shown) return { entries: [], total: 0, page, limit };
@@ -349,17 +368,18 @@ router.get(
 
 /** One saved entry of the build on the page; the run's counts follow the change. */
 const change = async (req: any, act: (find: any) => Promise<any>) => {
-	const d = await run(req.params.id);
+	const d = await run(req);
 	const build = d.knowledge?.shown;
 	if (!build || !mongoose.isValidObjectId(req.params.entry) || !(await act({ _id: req.params.entry, run: d._id, build }))) throw new HttpError(404, 'That entry doesn’t exist any more.');
 	const counts = await countEntries(d._id, build);
-	await DocExtraction.updateOne({ _id: d._id, 'knowledge.shown': build }, { $set: { 'knowledge.counts': counts } });
+	await DocExtraction.updateOne({ _id: d._id, 'knowledge.shown': build }, { $set: { 'knowledge.counts': counts, 'knowledge.changedAt': new Date() } });
+	req.owner.project?.changed();
 	return { counts };
 };
 
 router.patch(
 	'/:id/knowledge/:entry',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
 		if (req.body?.checked !== true) throw new HttpError(400, 'Send checked: true.');
 		return change(req, find => DocKnowledge.findOneAndUpdate(find, { $set: { check: [] } }));
@@ -368,8 +388,31 @@ router.patch(
 
 router.delete(
 	'/:id/knowledge/:entry',
-	...can('delete'),
+	can('delete'),
 	handle(async (req: any) => change(req, find => DocKnowledge.findOneAndDelete(find)))
 );
 
-export default router;
+/** A project's own switch: whether Hades answers from this file's knowledge. It's kept either way. */
+router.put(
+	'/:id/use',
+	can('edit'),
+	handle(async (req: any) => {
+		const d = await run(req);
+		const own = req.owner.project;
+		if (!own || typeof req.body?.on !== 'boolean') throw new HttpError(400, 'Say whether Hades uses it: “on” is true or false.');
+		const now = await DocExtraction.findOneAndUpdate({ _id: d._id, ...req.owner.find }, { $set: { 'knowledge.off': !req.body.on, 'knowledge.changedAt': new Date() } }, { new: true }).lean();
+		own.changed();
+		return view(now, own);
+	})
+);
+
+/** The routes themselves: whoever mounts them says whose runs they are (owner.ts). */
+export { router as docExtractionRoutes };
+
+const admin = express.Router();
+admin.use((req: any, _res, next) => {
+	req.owner = { find: { scope: 'admin' }, allow: what => [adminProtect, adminPermissions([`${what}-doc-extraction`])] } satisfies Owner;
+	next();
+});
+admin.use(router);
+export default admin;

@@ -57,10 +57,10 @@ const runInline = (id: string) => {
 
 export type WebOptions = { maxPages?: number; files?: boolean; robots?: boolean };
 
-export const startSite = async (address: string, options: WebOptions, by?: { user?: any }) => {
+export const startSite = async (address: string, options: WebOptions, by?: { user?: any; scope?: 'admin' | 'project'; project?: any }) => {
 	const url = startUrl(address);
 	if (!url) throw new WebError('Enter a website’s address, like example.com.');
-	const run = await WebExtraction.create({ url, name: new URL(url).host, options, engine: ENGINE, ...(by?.user && { createdBy: by.user }) });
+	const run = await WebExtraction.create({ url, name: new URL(url).host, options, engine: ENGINE, scope: by?.scope || 'admin', ...(by?.project && { project: by.project }), ...(by?.user && { createdBy: by.user }) });
 	if (extractMode() === 'inline') runInline(String(run._id));
 	return run;
 };

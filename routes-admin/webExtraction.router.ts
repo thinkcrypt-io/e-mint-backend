@@ -7,6 +7,8 @@ import { toMarkdown } from '../library/functions/extract/output.js';
 import { ISSUES } from '../library/functions/webExtract/audit.js';
 import WebKnowledge from '../library/models/tenancy/webKnowledge.model.js';
 import WebPick from '../library/models/tenancy/webPick.model.js';
+import { can, creator, type Owner } from '../library/functions/extract/owner.js';
+import { TenancyError } from '../library/functions/tenancy.function.js';
 import { costOf, KNOWLEDGE_MODELS } from '../library/functions/extract/knowledge.js';
 import { askWeb, chatReady, type ChatTurn } from '../library/functions/webExtract/chat.js';
 import { countWebEntries, planWeb, startWebKnowledge, stopWebKnowledge } from '../library/functions/webExtract/knowledge.js';
@@ -48,23 +50,27 @@ const handle = (fn: (req: any, res: Response) => Promise<any>) => async (req: an
 	} catch (e: any) {
 		// Part of a download is already out: cut it off, so it isn't taken for a whole one.
 		if (res.headersSent) return res.destroy();
-		if (e instanceof HttpError || e instanceof WebError) return res.status(e.status).json({ message: e.message });
+		if (e instanceof TenancyError) return res.status(e.status).json({ message: e.message, ...(e.code && { code: e.code }) });
+		if (e instanceof HttpError) return res.status(e.status).json({ message: e.message });
+		if (e instanceof WebError) return res.status(e.status).json({ message: req.owner?.project?.say(e.message) || e.message });
 		console.error('web extraction:', e?.message);
 		return res.status(500).json({ message: 'Something went wrong. Try again.' });
 	}
 };
 
-const can = (what: 'view' | 'create' | 'edit' | 'delete') => [adminProtect, adminPermissions([`${what}-web-extraction`])];
 const text = (v: any) => ({ $regex: String(v).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' });
 /** Its own key, so ?show=constructor isn't one. */
 const has = (o: object, k: any) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
 const paging = (q: any) => ({ page: Math.max(1, parseInt(q.page) || 1), limit: Math.min(100, Math.max(1, parseInt(q.limit) || 25)) });
 
-const options = (body: any = {}): WebOptions => {
+const options = (req: any): WebOptions => {
+	const body = req.body || {};
+	const own = req.owner.project;
+	const most = own?.pages || LIMITS.maxPages;
 	const out: WebOptions = {};
 	if (body.maxPages !== undefined) {
 		const n = Number(body.maxPages);
-		if (!Number.isInteger(n) || n < 1 || n > LIMITS.maxPages) throw new HttpError(400, `Pages is a number from 1 to ${LIMITS.maxPages.toLocaleString('en')}.`);
+		if (!Number.isInteger(n) || n < 1 || n > most) throw new HttpError(400, `Pages is a number from 1 to ${most.toLocaleString('en')}.`);
 		out.maxPages = n;
 	}
 	for (const k of ['files', 'robots'] as const) {
@@ -72,34 +78,37 @@ const options = (body: any = {}): WebOptions => {
 		if (typeof body[k] !== 'boolean') throw new HttpError(400, `“${k}” is true or false.`);
 		out[k] = body[k];
 	}
+	// Whether a customer may read a site against its robots.txt isn't something Hades can know.
+	if (own) out.robots = true;
 	return out;
 };
 
-const run = async (id: string) => {
-	const doc: any = mongoose.isValidObjectId(id) && (await WebExtraction.findOne({ _id: id, scope: 'admin' }, { robotsTxt: 0 }).lean());
+const run = async (req: any) => {
+	const { id } = req.params;
+	const doc: any = mongoose.isValidObjectId(id) && (await WebExtraction.findOne({ _id: id, ...req.owner.find }, { robotsTxt: 0 }).lean());
 	if (!doc) throw new HttpError(404, 'That website isn’t here any more.');
 	return doc;
 };
 
 /** How writing the knowledge base is going, and what's in it. */
-const knowledgeView = (k: any) =>
+const knowledgeView = (k: any, own?: Owner['project']) =>
 	!k?.status
 		? null
 		: {
 				status: k.status,
 				model: k.model,
-				modelName: (KNOWLEDGE_MODELS.find(m => m.value === k.model)?.label || k.model || '').split(':')[0],
+				modelName: own ? own.writer(k.model) : (KNOWLEDGE_MODELS.find(m => m.value === k.model)?.label || k.model || '').split(':')[0],
 				progress: { done: k.doneParts?.length || 0, of: k.parts || 0 },
 				writing: k.writing || 0,
 				removing: k.removing || 0,
 				counts: k.counts || null,
-				usd: costOf(k.model, k.usage),
+				...(own ? { credits: k.credits || 0, off: !!k.off } : { usd: costOf(k.model, k.usage) }),
 				notes: k.notes || [],
-				error: k.error || '',
+				error: own ? own.say(k.error) : k.error || '',
 				finishedAt: k.finishedAt,
 			};
 
-const view = (d: any) => ({
+const view = (d: any, own?: Owner['project']) => ({
 	_id: String(d._id),
 	url: d.url,
 	origin: d.origin || '',
@@ -118,33 +127,39 @@ const view = (d: any) => ({
 		.sort((a, b) => ['bad', 'warn', 'info'].indexOf(a.level) - ['bad', 'warn', 'info'].indexOf(b.level) || b.pages - a.pages),
 	facts: d.facts || null,
 	notes: d.notes || [],
-	error: d.error || '',
+	error: own ? own.say(d.error) : d.error || '',
 	engine: d.engine || '',
 	createdAt: d.createdAt,
 	startedAt: d.startedAt,
 	finishedAt: d.finishedAt,
 	ms: d.status === 'done' ? d.took : undefined,
-	knowledge: knowledgeView(d.knowledge),
+	knowledge: knowledgeView(d.knowledge, own),
 });
 
 router.get(
 	'/info',
-	...can('view'),
+	can('view'),
 	handle(async () => ({ engine: ENGINE, limits: LIMITS }))
 );
 
 router.post(
 	'/',
-	...can('create'),
-	handle(async (req: any) => view((await startSite(req.body?.url, options(req.body), { user: req.user?._id })).toObject()))
+	can('create'),
+	handle(async (req: any) => {
+		const own = req.owner.project;
+		if (own && (await WebExtraction.countDocuments(req.owner.find)) >= own.websites) throw new HttpError(400, `Hades keeps up to ${own.websites} websites. Delete one you don’t need first.`);
+		const site = await startSite(req.body?.url, options(req), creator(req));
+		own?.log(`had Hades read ${site.name}`);
+		return view(site.toObject(), own);
+	})
 );
 
 router.get(
 	'/',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
 		const { page, limit } = paging(req.query);
-		const find: any = { scope: 'admin' };
+		const find: any = { ...req.owner.find };
 		if (req.query.status) {
 			if (!STATUSES.includes(req.query.status)) throw new HttpError(400, `Status is one of ${STATUSES.join(', ')}.`);
 			find.status = req.query.status;
@@ -153,25 +168,25 @@ router.get(
 		const [docs, total, busy] = await Promise.all([
 			WebExtraction.find(find, { robotsTxt: 0, facts: 0 }).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
 			WebExtraction.countDocuments(find),
-			WebExtraction.countDocuments({ scope: 'admin', status: { $in: ['queued', 'running'] } }),
+			WebExtraction.countDocuments({ ...req.owner.find, status: { $in: ['queued', 'running'] } }),
 		]);
-		return { runs: docs.map(view), total, page, limit, busy };
+		return { runs: docs.map(d => view(d, req.owner.project)), total, page, limit, busy };
 	})
 );
 
 router.get(
 	'/:id',
-	...can('view'),
-	handle(async (req: any) => view(await run(req.params.id)))
+	can('view'),
+	handle(async (req: any) => view(await run(req), req.owner.project))
 );
 
 const LIST = { kind: 1, url: 1, title: 1, outcome: 1, reason: 1, status: 1, to: 1, ms: 1, words: 1, ownWords: 1, depth: 1, linkedFrom: 1, inSitemap: 1, issues: 1, duplicateOf: 1, type: 1, bytes: 1 };
 
 router.get(
 	'/:id/pages',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		const { page, limit } = paging(req.query);
 		const find: any = { run: d._id, state: 'done' };
 		if (req.query.show) {
@@ -194,9 +209,9 @@ router.get(
 
 router.get(
 	'/:id/pages/:page',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		const p: any = mongoose.isValidObjectId(req.params.page) && (await WebPage.findOne({ _id: req.params.page, run: d._id, state: 'done' }).lean());
 		if (!p) throw new HttpError(404, 'That page isn’t here any more.');
 		// Which pages link here: what someone fixing a broken page needs.
@@ -255,9 +270,9 @@ const chosen = async (d: any, by: any) => {
 
 router.get(
 	'/:id/contents',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = ready(await run(req.params.id));
+		const d = ready(await run(req));
 		const { page, limit } = paging(req.query);
 		const { pages, picks, pick } = await chosen(d, req.query);
 		const flat = !!(req.query.q || req.query.state || req.query.folder);
@@ -308,9 +323,9 @@ const opened = async (d: any, p: any) => {
 
 router.get(
 	'/:id/contents/:page',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = ready(await run(req.params.id));
+		const d = ready(await run(req));
 		return opened(d, await pageOf(d, req.params.page));
 	})
 );
@@ -321,9 +336,9 @@ router.get(
  */
 router.put(
 	'/:id/picks',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		const d = ready(await run(req.params.id));
+		const d = ready(await run(req));
 		const b = req.body || {};
 		if (b.sections !== undefined) {
 			if (!Array.isArray(b.sections) || b.sections.length > 5000 || b.sections.some((s: any) => typeof s !== 'string')) throw new HttpError(400, 'Sections is a list of section ids.');
@@ -345,32 +360,38 @@ router.put(
 
 router.get(
 	'/:id/knowledge/plan',
-	...can('view'),
-	handle(async (req: any) => planWeb(ready(await run(req.params.id))._id, req.query.again === '1'))
+	can('view'),
+	handle(async (req: any) => {
+		const plan = await planWeb(ready(await run(req))._id, req.query.again === '1');
+		return req.owner.project ? { ...plan, ...(await req.owner.project.offer(plan.models)) } : plan;
+	})
 );
 
 router.post(
 	'/:id/knowledge',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		const d = ready(await run(req.params.id));
+		const d = ready(await run(req));
 		const model = String(req.body?.model || '') || KNOWLEDGE_MODELS[0].value;
 		if (!KNOWLEDGE_MODELS.some(m => m.value === model)) throw new HttpError(400, 'Pick one of the listed models.');
-		return view((await startWebKnowledge(d._id, model, req.body?.again === true)).toObject());
+		const own: Owner['project'] = req.owner.project;
+		const job = await startWebKnowledge(d._id, model, req.body?.again === true, own && (models => own.pay(model, models)));
+		own?.log(`had Hades write knowledge from ${d.name}`);
+		return view(job.toObject(), own);
 	})
 );
 
 router.post(
 	'/:id/knowledge/stop',
-	...can('edit'),
-	handle(async (req: any) => view((await stopWebKnowledge((await run(req.params.id))._id)).toObject()))
+	can('edit'),
+	handle(async (req: any) => view((await stopWebKnowledge((await run(req))._id)).toObject(), req.owner.project))
 );
 
 router.get(
 	'/:id/knowledge',
-	...can('view'),
+	can('view'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		const { page, limit } = paging(req.query);
 		const find: any = { run: d._id, live: true };
 		if (req.query.kind) {
@@ -389,16 +410,17 @@ router.get(
 );
 
 const change = async (req: any, act: (find: any) => Promise<any>) => {
-	const d = await run(req.params.id);
+	const d = await run(req);
 	if (!mongoose.isValidObjectId(req.params.entry) || !(await act({ _id: req.params.entry, run: d._id, live: true }))) throw new HttpError(404, 'That entry doesn’t exist any more.');
 	const counts = await countWebEntries(d._id);
-	await WebExtraction.updateOne({ _id: d._id }, { $set: { 'knowledge.counts': counts } });
+	await WebExtraction.updateOne({ _id: d._id }, { $set: { 'knowledge.counts': counts, 'knowledge.changedAt': new Date() } });
+	req.owner.project?.changed();
 	return { counts };
 };
 
 router.patch(
 	'/:id/knowledge/:entry',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
 		if (req.body?.checked !== true) throw new HttpError(400, 'Send checked: true.');
 		return change(req, find => WebKnowledge.findOneAndUpdate(find, { $set: { check: [] } }));
@@ -407,7 +429,7 @@ router.patch(
 
 router.delete(
 	'/:id/knowledge/:entry',
-	...can('delete'),
+	can('delete'),
 	handle(async (req: any) => change(req, find => WebKnowledge.findOneAndDelete(find)))
 );
 
@@ -415,16 +437,25 @@ router.delete(
 
 router.get(
 	'/:id/chat',
-	...can('view'),
-	handle(async (req: any) => chatReady((await run(req.params.id))._id))
+	can('view'),
+	handle(async (req: any) => {
+		adminOnly(req);
+		return chatReady((await run(req))._id);
+	})
 );
+
+/** Only for the super admin: a project tries Hades in the demo chat, which is paid for. */
+const adminOnly = (req: any) => {
+	if (req.owner.find.scope !== 'admin') throw new HttpError(404, 'That doesn’t exist.');
+};
 
 /** { messages: [{ role, text }], model }: the conversation so far, ending with the person's question. */
 router.post(
 	'/:id/chat',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		adminOnly(req);
+		const d = await run(req);
 		const { messages, model = KNOWLEDGE_MODELS[0].value } = req.body || {};
 		if (!KNOWLEDGE_MODELS.some(m => m.value === model)) throw new HttpError(400, 'Pick one of the listed models.');
 		const good = (m: any) => ['user', 'assistant'].includes(m?.role) && typeof m.text === 'string' && m.text.trim() && m.text.length <= 20_000;
@@ -443,9 +474,9 @@ const csv = (v: any) => {
 
 router.get(
 	'/:id/export',
-	...can('view'),
+	can('view'),
 	handle(async (req: any, res: Response) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
 		const format = String(req.query.format || 'md');
 		if (!['md', 'json', 'csv'].includes(format)) throw new HttpError(400, 'Format is md, json or csv.');
 		if (d.status !== 'done') throw new HttpError(409, 'Wait until the website has been read.');
@@ -488,30 +519,57 @@ router.get(
 
 router.post(
 	'/:id/stop',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		await run(req.params.id);
-		return view((await stopSite(req.params.id)).toObject());
+		await run(req);
+		return view((await stopSite(req.params.id)).toObject(), req.owner.project);
 	})
 );
 
 router.post(
 	'/:id/rerun',
-	...can('edit'),
+	can('edit'),
 	handle(async (req: any) => {
-		await run(req.params.id);
-		return view((await rereadSite(req.params.id, options(req.body))).toObject());
+		await run(req);
+		return view((await rereadSite(req.params.id, options(req))).toObject(), req.owner.project);
 	})
 );
 
 router.delete(
 	'/:id',
-	...can('delete'),
+	can('delete'),
 	handle(async (req: any) => {
-		const d = await run(req.params.id);
+		const d = await run(req);
+		const own = req.owner.project;
+		if (own && ['queued', 'running'].includes(d.knowledge?.status)) throw new HttpError(409, 'Hades is writing knowledge from that website. Stop it first.');
 		await deleteSite(d._id);
+		own?.changed();
+		own?.log(`deleted the website ${d.name} and what Hades knew from it`);
 		return { deleted: String(d._id) };
 	})
 );
 
-export default router;
+/** A project's own switch: whether Hades answers from this website's knowledge. It's kept either way. */
+router.put(
+	'/:id/use',
+	can('edit'),
+	handle(async (req: any) => {
+		const d = await run(req);
+		const own = req.owner.project;
+		if (!own || typeof req.body?.on !== 'boolean') throw new HttpError(400, 'Say whether Hades uses it: “on” is true or false.');
+		const now = await WebExtraction.findOneAndUpdate({ _id: d._id, ...req.owner.find }, { $set: { 'knowledge.off': !req.body.on, 'knowledge.changedAt': new Date() } }, { new: true }).lean();
+		own.changed();
+		return view(now, own);
+	})
+);
+
+/** The routes themselves: whoever mounts them says whose runs they are (owner.ts). */
+export { router as webExtractionRoutes };
+
+const admin = express.Router();
+admin.use((req: any, _res, next) => {
+	req.owner = { find: { scope: 'admin' }, allow: what => [adminProtect, adminPermissions([`${what}-web-extraction`])] } satisfies Owner;
+	next();
+});
+admin.use(router);
+export default admin;

@@ -9,6 +9,8 @@ import { call, ok, done, ROOT, projectKey } from './lib.mjs';
 
 const MONGO = process.env.SMOKE_MONGO || 'mongodb://127.0.0.1:27999/emint_tenancy_dev';
 if (!/127\.0\.0\.1|localhost/.test(MONGO)) throw new Error('SMOKE_MONGO must be a local scratch database');
+/** The website it reads (internet). */
+const SITE = process.env.SMOKE_SITE || 'https://hades.tcrypt.site';
 const stamp = Date.now();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, tries = 40, ms = 100) => {
@@ -169,7 +171,7 @@ ok('out of credits: the fallback line', (await say('hello')) === 'We will get ba
 ok('…without asking the AI', asked === before);
 r = await call('POST', `${P}/chatbot/try`, { messages: [{ role: 'user', text: 'hi' }] }, T);
 ok('the demo chat says why', r.status === 402 && r.body.code === 'out_of_credits' && /Billing/.test(r.body.message), `${r.status} ${r.body?.message}`);
-await call('PUT', `${P}/hades/business`, { name: 'Hades', website: 'https://hades.tcrypt.site', pages: 20 }, T);
+await call('PUT', `${P}/hades/business`, { name: 'Hades', website: SITE, pages: 20 }, T);
 r = await call('PUT', `${P}/hades/site-mode`, { mode: 'analysis' }, T);
 ok('a website analysis doesn’t start', r.status === 402 && r.body.code === 'out_of_credits' && (await call('GET', `${P}/hades`, null, T)).body.siteMode === 'pages', `${r.status} ${r.body?.message}`);
 const ObjectId = org.constructor;
@@ -215,7 +217,7 @@ await call('PUT', `${P}/hades/site-mode`, { mode: 'analysis' }, T);
 a = await settled();
 await until(async () => (await lines('analysis')).length);
 l = (await lines('analysis'))[0];
-ok('with enough, it runs and takes what it used, once', a?.status === 'done' && l?.amount < 0 && -l.amount === l.price && (await wallet()).balance === 500_000 + l.amount && l.note === 'https://hades.tcrypt.site', `${a?.status} ${a?.error} ${l?.amount} for ${l?.calls} call(s)`);
+ok('with enough, it runs and takes what it used, once', a?.status === 'done' && l?.amount < 0 && -l.amount === l.price && (await wallet()).balance === 500_000 + l.amount && l.note === SITE, `${a?.status} ${a?.error} ${l?.amount} for ${l?.calls} call(s)`);
 
 /* ------------------------------------------------------- others, prices */
 

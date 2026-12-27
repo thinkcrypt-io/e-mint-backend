@@ -39,6 +39,8 @@ import './keyValueKit.function.js';
 import '../siteBuilder/site.js';
 // …and a Hades's first chatbot settings (docs/hades-panel HD-02).
 import './hades.function.js';
+// …and the files and websites a Hades learned from go when it's deleted (docs/hades-panel HD-35).
+import './extract/project.js';
 // …and an accounting project's books: models, chart of accounts, defaults (docs/accounting AC-02).
 import './accounting/install.js';
 import ProjectWebhook from '../models/tenancy/projectWebhook.model.js';

@@ -36,7 +36,10 @@ export const NO_KEY = 'Add an Anthropic API key under Hades → Config first.';
 
 export type Chunk = { id: string; heading?: string[]; text: string; source?: any };
 export type Entry = { kind: 'article' | 'qa' | 'fact'; title: string; content: string; chunks: string[] };
-type Usage = { input: number; output: number };
+/** `calls` = how many requests they were spread over: a price can depend on one request's size. */
+export type Usage = { input: number; output: number; calls?: number };
+/** Who pays, when a build costs a customer credits (hadesPay/knowledgeCredits.ts): kept on the job. */
+export type Paid = { organization: any; hold: number };
 
 /** Something the same request would hit again: stop, don't retry. */
 export class FinalError extends Error {}
@@ -144,6 +147,7 @@ export const pricesFor = (plain: number, wide: number, calls: number) => {
 	return KNOWLEDGE_MODELS.map(m => ({
 		value: m.value as string,
 		label: m.label as string,
+		tokens: { low: { input: low + system, output: low * 0.5, calls }, high: { input: high + system, output: high * 1.5 + calls * 2000, calls } } as { low: Usage; high: Usage },
 		usd: { low: ((low + system) * m.input + low * 0.5 * m.output) / 1e6, high: ((high + system) * m.input + (high * 1.5 + calls * 2000) * m.output) / 1e6 },
 	}));
 };
@@ -222,7 +226,7 @@ const ask = async (client: Anthropic, model: string, batch: Chunk[], how: Asking
 		throw claudeError(e);
 	}
 	const u = res.usage || {};
-	const usage = { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0 };
+	const usage = { input: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, calls: 1 };
 	if (res.stop_reason !== 'end_turn') return { entries: [], usage, stop: res.stop_reason || 'unknown' };
 	try {
 		const text = (res.content || []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');
@@ -242,7 +246,7 @@ export const writeBatch = async (client: Anthropic, model: string, batch: Chunk[
 	const mid = Math.ceil(batch.length / 2);
 	const a = await writeBatch(client, model, batch.slice(0, mid), how);
 	const b = await writeBatch(client, model, batch.slice(mid), how);
-	return { entries: [...a.entries, ...b.entries], usage: { input: r.usage.input + a.usage.input + b.usage.input, output: r.usage.output + a.usage.output + b.usage.output }, lost: [...a.lost, ...b.lost] };
+	return { entries: [...a.entries, ...b.entries], usage: { input: r.usage.input + a.usage.input + b.usage.input, output: r.usage.output + a.usage.output + b.usage.output, calls: (r.usage.calls || 0) + (a.usage.calls || 0) + (b.usage.calls || 0) }, lost: [...a.lost, ...b.lost] };
 };
 
 /** An answer's entries as they're saved: known chunks only, and what a person should check. */
@@ -268,14 +272,14 @@ const runInline = (id: string) => {
 };
 
 /** Queue a build. What was built before stays on the page until the new one is finished. */
-export const startKnowledge = async (id: any, model: string) => {
+export const startKnowledge = async (id: any, model: string, paid?: Paid) => {
 	const { apiKey } = await hadesAiConfig('anthropic');
 	if (!apiKey) throw new ExtractError(NO_KEY);
 	const now = new Date();
 	const job: any = await DocExtraction.findOneAndUpdate(
 		{ _id: id, status: 'done', 'knowledge.status': { $nin: ['queued', 'running'] } },
 		{
-			$set: { 'knowledge.status': 'queued', 'knowledge.model': model, 'knowledge.build': new mongoose.Types.ObjectId(), 'knowledge.attempts': 0, 'knowledge.parts': 0, 'knowledge.doneParts': [], 'knowledge.usage': { input: 0, output: 0 }, 'knowledge.notes': [], 'knowledge.error': '', 'knowledge.queuedAt': now, 'knowledge.lockedBy': '' },
+			$set: { 'knowledge.status': 'queued', 'knowledge.model': model, 'knowledge.build': new mongoose.Types.ObjectId(), 'knowledge.attempts': 0, 'knowledge.parts': 0, 'knowledge.doneParts': [], 'knowledge.usage': { input: 0, output: 0, calls: 0 }, 'knowledge.organization': paid?.organization, 'knowledge.hold': paid?.hold || 0, 'knowledge.credits': 0, 'knowledge.notes': [], 'knowledge.error': '', 'knowledge.queuedAt': now, 'knowledge.lockedBy': '' },
 		},
 		{ new: true }
 	);
@@ -303,6 +307,17 @@ export const countEntries = async (run: any, build: any) => {
 	const rows = await DocKnowledge.aggregate([{ $match: { run, build } }, { $group: { _id: '$kind', n: { $sum: 1 }, check: { $sum: { $cond: [{ $gt: [{ $size: '$check' }, 0] }, 1, 0] } } } }]);
 	const of = (k: string) => rows.find(r => r._id === k)?.n || 0;
 	return { article: of('article'), qa: of('qa'), fact: of('fact'), check: rows.reduce((n, r) => n + r.check, 0) };
+};
+
+/**
+ * Takes the credits a project's build used and says how many. The wallet's code is loaded only when there is
+ * something to take, so the super admin's builds keep the worker as small as it was.
+ */
+export const settle = async (Runs: any, run: any): Promise<number> => {
+	const job: any = await Runs.findById(run, { name: 1, scope: 1, project: 1, knowledge: 1 }).lean();
+	if (job?.scope !== 'project') return 0;
+	const { takeCredits } = await import('../hadesPay/knowledgeCredits.js');
+	return takeCredits(job);
 };
 
 /** Claim the oldest queued build (or the one named) and write it. False when there was nothing to do. */
@@ -338,7 +353,7 @@ export const runNextKnowledge = async (worker: string, id?: string): Promise<boo
 					if (docs.length) await DocKnowledge.insertMany(docs.map(d => ({ ...d, run, build, part })));
 					await DocExtraction.updateOne(mine, {
 						$addToSet: { 'knowledge.doneParts': part, ...(r.lost.length && { 'knowledge.notes': `${r.lost.length === 1 ? 'One piece' : `${r.lost.length} pieces`} of the text couldn’t be turned into knowledge (${r.lost.map(c => c.id).slice(0, 5).join(', ')}).` }) },
-						$inc: { 'knowledge.usage.input': r.usage.input, 'knowledge.usage.output': r.usage.output },
+						$inc: { 'knowledge.usage.input': r.usage.input, 'knowledge.usage.output': r.usage.output, 'knowledge.usage.calls': r.usage.calls || 0 },
 						$set: { 'knowledge.lockedAt': new Date() },
 					});
 				} catch (e) {
@@ -350,8 +365,10 @@ export const runNextKnowledge = async (worker: string, id?: string): Promise<boo
 		if (failed) throw failed;
 		await dropRepeats(run, build);
 		const counts = await countEntries(run, build);
+		// Before it shows as done, so what it cost is there with it. A worker that stops in between can't take it twice.
+		const credits = await settle(DocExtraction, run);
 		const kept: any = await DocExtraction.findOneAndUpdate(mine, {
-			$set: { 'knowledge.status': 'done', 'knowledge.shown': build, 'knowledge.source': job.finishedAt, 'knowledge.counts': counts, 'knowledge.finishedAt': new Date(), 'knowledge.error': '', 'knowledge.lockedBy': '' },
+			$set: { 'knowledge.status': 'done', 'knowledge.shown': build, 'knowledge.source': job.finishedAt, 'knowledge.counts': counts, 'knowledge.credits': credits, 'knowledge.changedAt': new Date(), 'knowledge.finishedAt': new Date(), 'knowledge.error': '', 'knowledge.lockedBy': '' },
 			...(cut && { $addToSet: { 'knowledge.notes': `The file is very long, so only its first ${MAX_CHARS.toLocaleString('en-US')} characters were used.` } }),
 		});
 		// The old build goes only now. A run deleted while this was going leaves nothing behind.

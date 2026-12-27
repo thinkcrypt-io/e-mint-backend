@@ -18,7 +18,10 @@ export type AskInput = {
 	tools: Tool[];
 	onTool: (name: string, input: any) => Promise<string>;
 	maxTokens?: number;
+	/** More to answer from that changes with every question, so it goes after `system`, outside its cache. */
+	extra?: string;
 };
+const whole = (a: AskInput) => (a.extra ? `${a.system}\n\n${a.extra}` : a.system);
 /** The tokens one call used, as the provider counted them. */
 export type CallUsage = { input: number; output: number; cacheRead: number; cacheWrite5m: number };
 /** `calls` has one entry for each call it took: a price can depend on a single call's size, so they aren't added up. */
@@ -92,7 +95,7 @@ const askAnthropic = async (a: AskInput): Promise<AskResult> => {
 			res = await client.messages.create({
 				model: a.model,
 				max_tokens: a.maxTokens || 700,
-				system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }],
+				system: [{ type: 'text', text: a.system, cache_control: { type: 'ephemeral' } }, ...(a.extra ? [{ type: 'text', text: a.extra }] : [])],
 				...(tools.length && { tools }),
 				messages,
 			} as any);
@@ -127,7 +130,7 @@ const post = async (provider: string, url: string, headers: Record<string, strin
 };
 
 const askOpenAi = async (a: AskInput): Promise<AskResult> => {
-	const messages: any[] = [{ role: 'system', content: a.system }, ...a.turns.map(t => ({ role: t.role, content: t.content }))];
+	const messages: any[] = [{ role: 'system', content: whole(a) }, ...a.turns.map(t => ({ role: t.role, content: t.content }))];
 	const tools = a.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
 	const used = { provider: a.provider, model: a.model, calls: [] as CallUsage[] };
 	for (let i = 0; i < ROUNDS; i++) {
@@ -171,7 +174,7 @@ const askRunpod = async (a: AskInput): Promise<AskResult> => {
 		{ Authorization: `Bearer ${key}` },
 		{
 			model: a.model,
-			messages: [{ role: 'system', content: a.system }, ...a.turns.map(t => ({ role: t.role, content: t.content }))],
+			messages: [{ role: 'system', content: whole(a) }, ...a.turns.map(t => ({ role: t.role, content: t.content }))],
 			max_tokens: a.maxTokens || 700,
 			temperature: 0.4,
 			// Qwen3's thinking mode off: faster and cheaper, and the bot's replies are short
@@ -192,7 +195,7 @@ const askGemini = async (a: AskInput): Promise<AskResult> => {
 	const used = { provider: a.provider, model: a.model, calls: [] as CallUsage[] };
 	for (let i = 0; i < ROUNDS; i++) {
 		const out = await post('gemini', url, { 'x-goog-api-key': a.apiKey }, {
-			systemInstruction: { parts: [{ text: a.system }] },
+			systemInstruction: { parts: [{ text: whole(a) }] },
 			contents,
 			...(tools && { tools }),
 			generationConfig: { maxOutputTokens: a.maxTokens || 700 },

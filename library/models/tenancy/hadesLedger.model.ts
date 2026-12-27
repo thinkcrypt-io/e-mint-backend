@@ -4,7 +4,7 @@ import mongoose, { Schema } from 'mongoose';
  * Every change to a Hades wallet (docs/hades-panel CREDITS.md "The ledger"). Lines are only ever added. `key` says
  * what caused the line (a gateway's order, a plan's month), so the same cause can't be written twice.
  */
-export const LEDGER_KINDS = ['trial', 'topup', 'included', 'reply', 'analysis', 'refund', 'adjust'] as const;
+export const LEDGER_KINDS = ['trial', 'topup', 'included', 'reply', 'analysis', 'knowledge', 'refund', 'adjust'] as const;
 
 /** Tokens of each kind, over every call the reply or analysis took. */
 const usage = new Schema<any>(
@@ -25,7 +25,7 @@ const schema = new Schema<any>(
 		note: { type: String, default: '' },
 		/** Bought credits last this long (Plans & fees); null = no end. */
 		expiresAt: { type: Date, default: null },
-		/* What a `reply` or `analysis` line was for and how its price came about, so a charge can be explained later. */
+		/* What a `reply`, `analysis` or `knowledge` line was for and how its price came about, so a charge can be explained later. */
 		project: { type: Schema.Types.ObjectId },
 		conversation: { type: Schema.Types.ObjectId },
 		provider: { type: String },

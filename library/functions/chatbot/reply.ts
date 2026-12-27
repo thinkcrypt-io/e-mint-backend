@@ -4,6 +4,7 @@ import { open, isSealed } from '../../../lib/crypto/secret.js';
 import { fireAutomations } from '../automations.function.js';
 import { charge, powerOf, powerProblem } from '../hadesPay/metering.js';
 import { aiOf, HADES_AI, hadesDailyCap } from './hadesAi.js';
+import { lookUp } from './generated.js';
 import { buildKnowledge } from './knowledge.js';
 import { CHAT_ROUTES, chatModels } from './kit.js';
 import { botName } from './persona.js';
@@ -165,13 +166,16 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 	const power = s.provider === HADES_AI && today < limit ? await powerOf(project) : null;
 	if (today < limit && power?.ok !== false) {
 		try {
-			const { system } = await systemFor(project, s, page);
+			const { system, knowledge } = await systemFor(project, s, page);
+			const turns = toTurns(history);
+			const found = knowledge.searched ? await lookUp(project, s, turns) : null;
 			out = await ask({
 				provider: s.provider,
 				model: s.model,
 				apiKey: s.apiKey,
 				system,
-				turns: toTurns(history),
+				extra: found?.text,
+				turns,
 				tools: s.collectLeads !== false ? [LEAD_TOOL] : [],
 				onTool: async (_name, input) => {
 					try {
@@ -184,6 +188,7 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 					}
 				},
 			});
+			if (found?.calls.length) out.calls.unshift(...found.calls);
 			answer = out.refused ? '' : out.text;
 		} catch (e: any) {
 			console.error('chatbot reply:', e instanceof AiError ? e.message : e?.message);
@@ -234,11 +239,13 @@ export const tryChat = async (project: any, draft: any, messages: { role: string
 	if (power && !power.ok) throw new AiError(402, powerProblem(power));
 	const leads: any[] = [];
 	const started = Date.now();
+	const found = knowledge.searched ? await lookUp(project, s, turns) : null;
 	const out = await ask({
 		provider: s.provider,
 		model: s.model,
 		apiKey: s.apiKey,
 		system,
+		extra: found?.text,
 		turns,
 		tools: s.collectLeads !== false ? [LEAD_TOOL] : [],
 		onTool: async (_name, input) => {
@@ -246,12 +253,13 @@ export const tryChat = async (project: any, draft: any, messages: { role: string
 			return 'Saved. The team will follow up.';
 		},
 	});
+	if (found?.calls.length) out.calls.unshift(...found.calls);
 	if (power && out.text && !out.refused) await charge(project, power, { key: `try:${new mongoose.Types.ObjectId()}`, kind: 'reply', provider: out.provider, model: out.model, calls: out.calls, note: 'demo chat' });
 	return {
 		reply: out.refused ? s.fallback || '' : out.text || s.fallback || '',
 		refused: !!out.refused,
 		leads,
 		ms: Date.now() - started,
-		knowledge: { chars: knowledge.chars, articles: knowledge.counts.articles, records: knowledge.counts.records, trimmed: knowledge.trimmed },
+		knowledge: { chars: knowledge.chars, articles: knowledge.counts.articles, records: knowledge.counts.records, entries: knowledge.counts.entries || 0, trimmed: knowledge.trimmed },
 	};
 };

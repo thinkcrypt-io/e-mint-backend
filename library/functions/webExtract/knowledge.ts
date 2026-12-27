@@ -14,7 +14,7 @@ import WebKnowledge from '../../models/tenancy/webKnowledge.model.js';
 import WebPage from '../../models/tenancy/webPage.model.js';
 import WebPick from '../../models/tenancy/webPick.model.js';
 import { hadesAiConfig } from '../chatbot/hadesAi.js';
-import { type Asking, BATCH, type Chunk, chunkText, type Entry, FinalError, NO_KEY, pricesFor, tidyTitle, toDocs, WEBSITE_SYSTEM, wideIn, writeBatch } from '../extract/knowledge.js';
+import { type Asking, BATCH, type Chunk, chunkText, type Entry, FinalError, NO_KEY, type Paid, pricesFor, settle, tidyTitle, toDocs, WEBSITE_SYSTEM, wideIn, writeBatch } from '../extract/knowledge.js';
 import { extractMode } from '../extract/jobs.js';
 import { WebError } from './crawl.js';
 import { deletePicks, picksOf, stateOf } from './picks.js';
@@ -97,11 +97,13 @@ const runInline = (id: string) => {
 		.catch(e => console.error(`Web knowledge: ${e.message}`));
 };
 
-export const startWebKnowledge = async (id: any, model: string, again = false) => {
+/** `pay` is asked with what each model would use before anything is queued, and throws when there's too little to pay with. */
+export const startWebKnowledge = async (id: any, model: string, again = false, pay?: (models: ReturnType<typeof pricesFor>) => Promise<Paid>) => {
 	const plan = await planWeb(id, again);
 	if (!plan.write && !plan.out) throw new WebError('The knowledge base already has everything you selected.');
 	if (plan.tooMuch) throw new WebError(`That’s more than ${MAX_CHARS.toLocaleString('en')} characters, too much for one go. Select fewer pages.`);
 	if (plan.write && !plan.hasKey) throw new WebError(NO_KEY);
+	const paid = plan.write ? await pay?.(plan.models) : undefined;
 	const build = new mongoose.Types.ObjectId();
 	const now = new Date();
 	// Held by this call until the picks are marked, so no worker starts on half of them.
@@ -111,7 +113,7 @@ export const startWebKnowledge = async (id: any, model: string, again = false) =
 		{
 			$set: {
 				'knowledge.status': 'queued', 'knowledge.model': model, 'knowledge.build': build, 'knowledge.writing': plan.write, 'knowledge.removing': plan.out, 'knowledge.parts': 0, 'knowledge.doneParts': [], 'knowledge.lost': [],
-				'knowledge.usage': { input: 0, output: 0 }, 'knowledge.notes': [], 'knowledge.error': '', 'knowledge.attempts': 0, 'knowledge.queuedAt': now, 'knowledge.lockedBy': hold, 'knowledge.lockedAt': now,
+				'knowledge.usage': { input: 0, output: 0, calls: 0 }, 'knowledge.organization': paid?.organization, 'knowledge.hold': paid?.hold || 0, 'knowledge.credits': 0, 'knowledge.notes': [], 'knowledge.error': '', 'knowledge.attempts': 0, 'knowledge.queuedAt': now, 'knowledge.lockedBy': hold, 'knowledge.lockedAt': now,
 			},
 		}
 	);
@@ -130,7 +132,9 @@ export const stopWebKnowledge = async (id: any) => {
 	const job: any = await WebExtraction.findOneAndUpdate({ _id: id, 'knowledge.status': { $in: BUSY } }, { $set: { 'knowledge.status': 'failed', 'knowledge.error': 'Stopped. The knowledge base is as it was before.', 'knowledge.lockedBy': '' } }, { new: true });
 	if (!job) throw new WebError('The knowledge base isn’t being written.', 409);
 	await abandon(id, job.knowledge.build);
-	return job;
+	// What was already written is paid for; stopping only saves the rest.
+	const credits = await settle(WebExtraction, id);
+	return credits ? await WebExtraction.findOneAndUpdate({ _id: id, 'knowledge.build': job.knowledge.build }, { $set: { 'knowledge.credits': credits } }, { new: true }) : job;
 };
 const abandon = async (run: any, build: any) => {
 	await WebKnowledge.deleteMany({ run, build, live: false });
@@ -276,7 +280,7 @@ export const runNextWebKnowledge = async (worker: string, id?: string): Promise<
 						pages.forEach(k => lost.add(k));
 						await save({
 							$addToSet: { 'knowledge.doneParts': part, ...(pages.length && { 'knowledge.lost': { $each: pages } }) },
-							$inc: { 'knowledge.usage.input': r.usage.input, 'knowledge.usage.output': r.usage.output },
+							$inc: { 'knowledge.usage.input': r.usage.input, 'knowledge.usage.output': r.usage.output, 'knowledge.usage.calls': r.usage.calls || 0 },
 							$set: { 'knowledge.lockedAt': new Date() },
 						});
 						done.add(part);
@@ -296,7 +300,8 @@ export const runNextWebKnowledge = async (worker: string, id?: string): Promise<
 		}
 		await finish(run, build, [...lost]);
 		const notes = lost.size ? [`Some text on ${lost.size === 1 ? '1 page' : `${lost.size.toLocaleString('en')} pages`} couldn’t be turned into knowledge. Generate again to retry: ${[...lost].slice(0, 5).join(', ')}${lost.size > 5 ? '…' : ''}`] : [];
-		await save({ $set: { 'knowledge.status': 'done', 'knowledge.counts': await countWebEntries(run), 'knowledge.notes': notes, 'knowledge.finishedAt': new Date(), 'knowledge.error': '', 'knowledge.lockedBy': '' } });
+		const credits = await settle(WebExtraction, run);
+		await save({ $set: { 'knowledge.status': 'done', 'knowledge.credits': credits, 'knowledge.changedAt': new Date(), 'knowledge.counts': await countWebEntries(run), 'knowledge.notes': notes, 'knowledge.finishedAt': new Date(), 'knowledge.error': '', 'knowledge.lockedBy': '' } });
 	} catch (e: any) {
 		if (gone) return true;
 		if (!(e instanceof FinalError)) console.error(`Web knowledge ${run}: ${e?.message}`);

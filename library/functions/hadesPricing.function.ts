@@ -10,7 +10,7 @@ import HadesPricing from '../models/tenancy/hadesPricing.model.js';
 export type Usage = { input?: number; cacheWrite5m?: number; cacheWrite1h?: number; cacheRead?: number; output?: number };
 const KINDS = ['input', 'cacheWrite5m', 'cacheWrite1h', 'cacheRead', 'output'] as const;
 
-/** Anthropic's prices on 2026-12-16 (platform.claude.com/docs/en/about-claude/pricing), US$ per million tokens. */
+/** Anthropic's prices on 2026-12-27 (platform.claude.com/docs/en/about-claude/pricing), US$ per million tokens. */
 export const DEFAULT_MODELS = [
 	{
 		model: 'claude-haiku-5-5',
@@ -25,7 +25,9 @@ export const DEFAULT_MODELS = [
 		long: { input: 0.5, cacheWrite5m: 0.625, cacheWrite1h: 1, cacheRead: 0.05, output: 2.5 },
 	},
 	{ model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', provider: 'anthropic', input: 2, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1, output: 10, longAbove: 0 },
+	{ model: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', provider: 'anthropic', input: 2, cacheWrite5m: 2.5, cacheWrite1h: 4, cacheRead: 0.1, output: 10, longAbove: 0 },
 	{ model: 'claude-opus-5-5', label: 'Claude Opus 5.5', provider: 'anthropic', input: 4, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2, output: 20, longAbove: 0 },
+	{ model: 'claude-opus-5-6', label: 'Claude Opus 5.6', provider: 'anthropic', input: 4, cacheWrite5m: 5, cacheWrite1h: 8, cacheRead: 0.2, output: 20, longAbove: 0 },
 ];
 
 /** The website's plans (mint-ai-website content/plans.json) until the super admin saves their own. */

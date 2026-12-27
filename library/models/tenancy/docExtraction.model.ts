@@ -45,6 +45,13 @@ const schema = new Schema<any>(
 			lockedAt: Date,
 			queuedAt: Date,
 			finishedAt: Date,
+			/** A project's build is paid in credits: whose, the least it needs (milli-credits, held while it runs), and what it took. */
+			organization: Schema.Types.ObjectId,
+			hold: Number,
+			credits: Number,
+			/** When what Hades knows from it last changed, and whether its owner has told him not to use it. */
+			changedAt: Date,
+			off: Boolean,
 		},
 		error: { type: String, default: '' },
 		attempts: { type: Number, default: 0 },
@@ -52,7 +59,7 @@ const schema = new Schema<any>(
 		lockedAt: { type: Date },
 		startedAt: { type: Date },
 		finishedAt: { type: Date },
-		/** Where it was started: the super admin's /doc-extraction now, a project later. */
+		/** Where it was started: the super admin's /doc-extraction, or a project's Hades (docs/hades-panel HD-35). */
 		scope: { type: String, enum: ['admin', 'project'], default: 'admin' },
 		project: { type: Schema.Types.ObjectId },
 		createdBy: { type: Schema.Types.ObjectId },
@@ -61,6 +68,8 @@ const schema = new Schema<any>(
 );
 schema.index({ status: 1, createdAt: 1 });
 schema.index({ scope: 1, createdAt: -1 });
+/** A project's own runs; `sparse` can't leave the super admin's out of a compound index, a filter can. */
+schema.index({ project: 1, createdAt: -1 }, { partialFilterExpression: { scope: 'project' } });
 schema.index({ 'knowledge.status': 1, 'knowledge.queuedAt': 1 }, { sparse: true });
 
 export default mongoose.model<any>('DocExtraction', schema, 'doc-extractions');

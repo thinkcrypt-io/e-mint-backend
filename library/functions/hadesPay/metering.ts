@@ -13,7 +13,7 @@ import { selling } from './settings.js';
 import { liveWallet, spend } from './wallet.js';
 
 /**
- * What Hades AI uses, paid in credits (docs/hades-panel HD-23, CREDITS.md). Before a reply or a website analysis,
+ * What Hades AI uses, paid in credits (docs/hades-panel HD-23, CREDITS.md). Before a reply, a website analysis or writing knowledge,
  * `powerOf` says whether the organization's live wallet lets it run; once it worked, `charge` takes what it used. A
  * failed one costs nothing. Only Hades AI comes here: on the owner's own key nothing is charged, and Mint's own model
  * (RunPod) is free.
@@ -37,9 +37,9 @@ export type Power = {
 
 const organizationOf = (project: any) => project.organization?._id || project.organization;
 
-/** Whether Hades AI may do something for this project now. */
-export const powerOf = async (project: any): Promise<Power> => {
-	const [ai, pricing, sale] = await Promise.all([hadesAiConfig(), hadesPricing(), selling()]);
+/** Whether Hades AI may do something for this project now. `using` = work on another model than the one that answers. */
+export const powerOf = async (project: any, using?: { provider: string; model: string }): Promise<Power> => {
+	const [ai, pricing, sale] = await Promise.all([using || hadesAiConfig(), hadesPricing(), selling()]);
 	const needed = sale?.mode === 'live';
 	if (ai.provider === 'runpod') return { ok: true, free: true, needed, balance: 0, pricing };
 	const wallet = await liveWallet(organizationOf(project), pricing);
@@ -64,7 +64,7 @@ export const powerProblem = (p: Power) =>
 type Used = {
 	/** What caused it, so it's never charged twice. */
 	key: string;
-	kind: 'reply' | 'analysis';
+	kind: 'reply' | 'analysis' | 'knowledge';
 	provider: string;
 	model: string;
 	calls: Usage[];
@@ -153,18 +153,18 @@ const zoneOf = (tz?: string) => {
 export const creditUse = async (organization: any, balance: number, tz?: string) => {
 	const timezone = zoneOf(tz);
 	const match = { organization: new mongoose.Types.ObjectId(String(organization)), mode: 'live', createdAt: { $gte: new Date(Date.now() - WINDOW * DAY) } };
-	const SPENT = ['reply', 'analysis'];
+	const SPENT = ['reply', 'analysis', 'knowledge'];
 	const count = (kind: string) => ({ $sum: { $cond: [{ $eq: ['$kind', kind] }, 1, 0] } });
 	const [days, added, week, replies]: any[][] = await Promise.all([
 		HadesLedger.aggregate([
 			{ $match: { ...match, kind: { $in: SPENT } } },
-			{ $group: { _id: { $dateToString: { date: '$createdAt', format: '%Y-%m-%d', timezone } }, amount: { $sum: '$amount' }, replies: count('reply'), analyses: count('analysis') } },
+			{ $group: { _id: { $dateToString: { date: '$createdAt', format: '%Y-%m-%d', timezone } }, amount: { $sum: '$amount' }, replies: count('reply'), analyses: count('analysis'), knowledge: count('knowledge') } },
 			{ $sort: { _id: -1 } },
 		]),
 		HadesLedger.find({ ...match, kind: { $nin: SPENT } }, { kind: 1, amount: 1, note: 1, createdAt: 1 }).sort({ createdAt: -1 }).limit(50).lean(),
 		HadesLedger.aggregate([
 			{ $match: { ...match, kind: { $in: SPENT }, createdAt: { $gte: new Date(Date.now() - 7 * DAY) } } },
-			{ $group: { _id: null, amount: { $sum: '$amount' }, first: { $min: '$createdAt' } } },
+			{ $group: { _id: null, amount: { $sum: '$amount' }, first: { $min: '$createdAt' }, once: { $sum: { $cond: [{ $eq: ['$kind', 'knowledge'] }, '$amount', 0] } } } },
 		]),
 		HadesLedger.aggregate([{ $match: { ...match, kind: 'reply', price: { $gt: 0 } } }, { $group: { _id: null, price: { $sum: '$price' }, n: { $sum: 1 } } }]),
 	]);
@@ -172,7 +172,8 @@ export const creditUse = async (organization: any, balance: number, tz?: string)
 	const used = week[0] ? -week[0].amount : 0;
 	// A Hades that started two days ago is measured over two days, not seven.
 	const over = week[0] ? Math.min(7, Math.max(1, (Date.now() - new Date(week[0].first).getTime()) / DAY)) : 7;
-	const perDay = used / over;
+	// Writing knowledge is done now and then: it says nothing about how long the rest lasts.
+	const perDay = (used + (week[0]?.once || 0)) / over;
 	const each = replies[0]?.n >= 5 ? replies[0].price / replies[0].n : 0;
 	return {
 		usedLast7Days: used / 1000,
@@ -181,8 +182,8 @@ export const creditUse = async (organization: any, balance: number, tz?: string)
 		daysLeft: each && perDay ? Math.max(0, Math.floor(balance / perDay)) : null,
 		// A day's use goes above what was added that day.
 		history: [
-			...days.map(d => ({ day: d._id, kind: 'used', note: '', replies: d.replies, analyses: d.analyses, credits: d.amount / 1000 })),
-			...added.map(l => ({ day: dayOf(l.createdAt), kind: l.kind, note: l.note, replies: 0, analyses: 0, credits: l.amount / 1000 })),
+			...days.map(d => ({ day: d._id, kind: 'used', note: '', replies: d.replies, analyses: d.analyses, knowledge: d.knowledge, credits: d.amount / 1000 })),
+			...added.map(l => ({ day: dayOf(l.createdAt), kind: l.kind, note: l.note, replies: 0, analyses: 0, knowledge: 0, credits: l.amount / 1000 })),
 		]
 			.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
 			.slice(0, 40),

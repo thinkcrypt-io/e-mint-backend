@@ -5,6 +5,7 @@ import { compiledModel, syncDynamicModels } from '../dynamicModels.function.js';
 import { currentScope } from '../tenantScope.function.js';
 import { liveFind } from '../drafts.function.js';
 import { CHAT_ROUTES } from './kit.js';
+import { generatedSources, generatedText, pageKey } from './generated.js';
 import { siteBase, websitesText } from './websites.js';
 
 /**
@@ -12,6 +13,8 @@ import { siteBase, websitesText } from './websites.js';
  *   - the business (the project's business details, or its organization's)
  *   - the active Chatbot knowledge articles — topic "rules" are instructions, the rest are facts
  *   - records of the project's own models picked on the Chatbot page: all of them, only some, or all but some
+ *   - what Hades wrote from the project's files and websites (generated.ts): whole when it fits, else looked up for
+ *     each question (`searched`)
  *   - every page of the websites listed there (websites.ts), last — the first to be trimmed
  * Kept for 2 minutes per project and settings version. Capped at the AI's share (MAX, or MAX_LARGE for the big
  * hosted models), the articles first.
@@ -24,7 +27,7 @@ export const maxFor = (provider?: string) => (provider && !['runpod', 'hades'].i
 const PER_RECORD = 1500;
 const cache = new Map<string, { at: number; out: Knowledge }>();
 
-export type Knowledge = { rules: string; text: string; chars: number; trimmed: boolean; counts: { articles: number; records: number; pages?: number } };
+export type Knowledge = { rules: string; text: string; chars: number; trimmed: boolean; counts: { articles: number; records: number; pages?: number; entries?: number }; /** The entries didn't fit: look the question up (generated.ts). */ searched?: boolean };
 
 /** Fields a bot never reads: secrets, files and links to other records. */
 const SKIP_KINDS = new Set(['password', 'image', 'images', 'file', 'files', 'color', 'reference', 'references', 'icon', 'json', 'vseo', 'seo', 'location']);
@@ -115,8 +118,20 @@ const recordsText = async (src: any) => {
 	return { text: `## ${src.label || def.title || def.name}\n${lines.join('\n')}`, count: rows.length };
 };
 
+/** The websites' text (websites.ts) without the pages Hades has already written knowledge from. */
+const without = (text: string, pages: Set<string>) => {
+	if (!pages.size) return text;
+	const kept = text.split(/^(?=### Page: |## The website )/m).filter(part => {
+		const url = /^### Page: (\S+)/.exec(part)?.[1];
+		return !url || !pages.has(pageKey(url));
+	});
+	// A website with no page left has only its heading.
+	return kept.filter((part, i) => part.startsWith('### Page: ') || !part.startsWith('## The website ') || kept[i + 1]?.startsWith('### Page: ')).join('').trim();
+};
+
 export const buildKnowledge = async (project: any, settings: any, { fresh = false } = {}): Promise<Knowledge> => {
-	const key = `${currentScope()?.project || 'admin'}:${new Date(settings?.updatedAt || 0).getTime()}`;
+	const made = await generatedSources(project);
+	const key = `${currentScope()?.project || 'admin'}:${new Date(settings?.updatedAt || 0).getTime()}:${made.version}`;
 	const hit = cache.get(key);
 	if (!fresh && hit && Date.now() - hit.at < TTL) return hit.out;
 
@@ -138,18 +153,23 @@ export const buildKnowledge = async (project: any, settings: any, { fresh = fals
 		records += r.count;
 	}
 
+	const max = maxFor(settings?.provider);
+	// Up to three fifths of the room, and never more than what's left after the facts above.
+	const learned = await generatedText(made.sources, Math.min(max * 0.6, max - parts.join('\n\n').length));
+	if (learned.text) parts.push(learned.text);
+
 	// HD-33: a website the AI has analysed is read from its notes, not page by page
 	const notes = settings?.hades?.siteMode === 'analysis' && settings?.hades?.siteAnalysis?.status === 'done' && settings.hades.siteAnalysis.text ? settings.hades.siteAnalysis : null;
 	if (notes) parts.push(`# The website ${notes.website}, as read by AI on ${new Date(notes.doneAt).toISOString().slice(0, 10)}\nIf these notes and the facts above disagree, go by the facts above.\n\n${notes.text}`);
 	const raw = (settings?.websites || []).filter((w: string) => !notes || siteBase(w) !== siteBase(notes.website));
 	const sites = raw.length ? await websitesText(raw).catch(() => null) : null;
-	if (sites?.text) parts.push(`# Websites, word for word\nIf a page here and the facts above disagree, go by the facts above.\n\n${sites.text}`);
+	const pages = sites?.text ? without(sites.text, learned.pages) : '';
+	if (pages) parts.push(`# Websites, word for word\nIf a page here and the facts above disagree, go by the facts above.\n\n${pages}`);
 
-	const max = maxFor(settings?.provider);
 	let text = parts.join('\n\n');
 	const trimmed = text.length > max;
 	if (trimmed) text = `${text.slice(0, max)}\n[…the rest didn’t fit]`;
-	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records, pages: (sites?.pages || 0) + (notes?.pages || 0) } };
+	const out: Knowledge = { rules: rules.join('\n'), text, chars: text.length, trimmed, counts: { articles: articles.length, records, pages: (sites?.pages || 0) + (notes?.pages || 0), entries: learned.entries }, searched: learned.searched };
 	if (cache.size > 500) cache.delete(cache.keys().next().value as string);
 	// A website still being read: ask again on the next message
 	if (!sites || sites.complete) cache.set(key, { at: Date.now(), out });
