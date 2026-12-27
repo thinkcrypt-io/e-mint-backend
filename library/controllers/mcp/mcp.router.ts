@@ -30,6 +30,7 @@ import { CONTENT_INSTRUCTIONS, CONTENT_TOOLS } from './content.tools.js';
 import { STORE_INSTRUCTIONS, STORE_TOOLS } from './store.tools.js';
 import { SEARCH_INSTRUCTIONS, SEARCH_TOOLS } from './search.tools.js';
 import { REPORT_INSTRUCTIONS, REPORT_TOOLS } from './reports.tools.js';
+import { PLATFORM_INSTRUCTIONS, PLATFORM_TOOLS } from './platform.tools.js';
 
 /**
  * /mcp — the Model Context Protocol endpoint an admin's own AI connects to
@@ -41,7 +42,11 @@ import { REPORT_INSTRUCTIONS, REPORT_TOOLS } from './reports.tools.js';
  * The protocol itself (Streamable HTTP, stateless JSON-RPC) is transport.ts,
  * shared with the Templates MCP.
  *
- * Auth is an API key (Settings → API & MCP in the admin), acting as the admin
+ * The super admin's AI also gets the platform's own tools here — organizations,
+ * tenant users and projects, the waitlist, support tickets (platform.tools.ts,
+ * docs/multi-tenancy WO-64).
+ *
+ * Auth is an API key (Settings → Connect AI in the admin), acting as the admin
  * who made it and never beyond their role:
  *   - `Authorization: Bearer emk_…` for clients that send headers, or
  *   - the key in the path, `/mcp/emk_…`, for connectors that only take a URL
@@ -90,7 +95,7 @@ type Caller = {
 const authenticate = async (req: Request): Promise<Caller | { error: string }> => {
 	const header = String(req.headers.authorization || '');
 	const secret = (req.params as any).key || (header.startsWith('Bearer ') ? header.slice(7).trim() : '');
-	if (!secret || !secret.startsWith('emk_')) return { error: 'An e-mint API key is required (Settings → API & MCP)' };
+	if (!secret || !secret.startsWith('emk_')) return { error: 'An e-mint API key is required (Settings → Connect AI)' };
 	const key: any = await ApiKey.findOne({ hash: hashKey(secret) });
 	if (!key || key.revokedAt) return { error: 'This API key was revoked or doesn’t exist' };
 	if (key.expiresAt && key.expiresAt < new Date()) return { error: 'This API key has expired' };
@@ -115,6 +120,8 @@ const can = (c: Caller, scope: Scope, tool?: ToolDef) => {
 	if (!c.key.scopes?.includes(scope)) return `This key doesn't have the “${scope}” scope`;
 	// Records: each page's own view permission, checked by the tool.
 	if (scope === 'data') return null;
+	// The platform's tools: the page's own edit permission, checked by the tool (WO-64).
+	if (scope === 'manage') return null;
 	// Publishing entries: the person's Publish right on the model, checked by the tool (CMS-14).
 	if (scope === 'publish' && tool?.ownRight) return null;
 	// Publishing a site: the key's owner needs Build in the project (the tool checks it is a website).
@@ -125,15 +132,15 @@ const can = (c: Caller, scope: Scope, tool?: ToolDef) => {
 
 /* --------------------------------------------------------------- tools */
 
-type Scope = 'read' | 'build' | 'data' | 'publish';
+type Scope = 'read' | 'build' | 'data' | 'publish' | 'manage';
 
 type ToolDef = {
 	name: string;
 	title: string;
 	description: string;
 	scope: Scope;
-	/** Only offered inside a tenant project, a website project, or a store (e-commerce project). */
-	only?: 'project' | 'website' | 'ecommerce' | 'site';
+	/** Only offered inside a tenant project, a website project, or a store (e-commerce project) — or, `admin`, on the super admin's /mcp alone. */
+	only?: 'project' | 'website' | 'ecommerce' | 'site' | 'admin';
 	/** A publish-scope tool that checks the person's own right itself (publish_entry: Publish on the model), not Build. */
 	ownRight?: boolean;
 	inputSchema: any;
@@ -939,6 +946,7 @@ const TOOLS: ToolDef[] = [
 	...STORE_TOOLS,
 	...SEARCH_TOOLS,
 	...REPORT_TOOLS,
+	...PLATFORM_TOOLS,
 ];
 
 /**
@@ -983,7 +991,7 @@ Call list_models first to see the store's tables (their routes and fields), then
 /** Whether a tool is offered to this caller: some only make sense in a project, a website project or a store. */
 const available = (t: ToolDef, caller: Caller) =>
 	(!caller.panel || PANEL_TOOLS.has(t.name)) &&
-	(!t.only || (t.only === 'project' ? !!caller.project : t.only === 'site' ? ['website', 'ecommerce'].includes(caller.project?.type as string) : caller.project?.type === t.only));
+	(!t.only || (t.only === 'admin' ? !caller.project && !caller.scope : t.only === 'project' ? !!caller.project : t.only === 'site' ? ['website', 'ecommerce'].includes(caller.project?.type as string) : caller.project?.type === t.only));
 
 /* ------------------------------------------------------------ JSON-RPC */
 
@@ -996,7 +1004,7 @@ export const makeMcpRouter = (authenticateWith: Authenticate) =>
 		instructions: caller =>
 			caller.panel
 				? (caller.project?.type === 'ecommerce' ? PANEL_INSTRUCTIONS + STORE_INSTRUCTIONS + SEARCH_INSTRUCTIONS : APP_PANEL_INSTRUCTIONS) + REPORT_INSTRUCTIONS
-				: (caller.project?.type === 'website' ? INSTRUCTIONS + SITE_BUILDER_INSTRUCTIONS + WEBSITE_INSTRUCTIONS : INSTRUCTIONS) + (caller.project ? API_ENDPOINT_INSTRUCTIONS + AUTOMATION_INSTRUCTIONS + EMAIL_DESIGN_INSTRUCTIONS + CONTENT_INSTRUCTIONS + REPORT_INSTRUCTIONS : '') +
+				: (caller.project?.type === 'website' ? INSTRUCTIONS + SITE_BUILDER_INSTRUCTIONS + WEBSITE_INSTRUCTIONS : INSTRUCTIONS) + (caller.project ? API_ENDPOINT_INSTRUCTIONS + AUTOMATION_INSTRUCTIONS + EMAIL_DESIGN_INSTRUCTIONS + CONTENT_INSTRUCTIONS + REPORT_INSTRUCTIONS : PLATFORM_INSTRUCTIONS) +
 			(caller.project?.type === 'ecommerce' ? STORE_INSTRUCTIONS + SEARCH_INSTRUCTIONS : ''),
 		// Website projects: "Build my site" and "Add a list" in the AI client's prompt menu (SB-12).
 		prompts: caller => (caller.project?.type === 'website' ? SITE_PROMPTS(caller.project) : []),

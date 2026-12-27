@@ -10,6 +10,7 @@ import { TEMPLATE_MAX_STEPS, buildFeature, modelCatalog, planFeature, planProble
 import { FEATURE_SCHEMA, catalogText, planFromAi, platformGuide } from './features.schema.js';
 import { starterPlan, starterTemplates } from '../../functions/templateSeed.function.js';
 import { ProjectTemplate } from '../../models/templates/_index.js';
+import { currentScope } from '../../functions/tenantScope.function.js';
 
 /**
  * /admin/api/builder/features — the feature wizard's API — and
@@ -201,6 +202,8 @@ export const hashKey = (secret: string) => crypto.createHash('sha256').update(se
 /** read: the models · build: build and change pages · data: read records (MCP query_records), only when asked for. */
 // publish: a website's site builder may go live through the MCP (docs/site-builder SB-12) — off unless asked for.
 const SCOPES = ['read', 'build', 'data', 'publish'];
+// manage: the platform's own tools (mcp/platform.tools.ts, WO-64) — a super admin's key only, never a project's.
+const ADMIN_SCOPES = [...SCOPES, 'manage'];
 const DEFAULT_SCOPES = ['read', 'build'];
 
 /** GET /builder/api-keys — the signed-in admin's keys (all keys for a '*' role). */
@@ -222,7 +225,7 @@ export const createApiKey = async (req: any, res: Response) => {
 	try {
 		const name = String(req.body?.name || '').trim().slice(0, 80);
 		if (!name) return fail(res, 400, 'Name the key (e.g. “Claude Desktop”)');
-		const scopes = (Array.isArray(req.body?.scopes) ? req.body.scopes : DEFAULT_SCOPES).filter((s: any) => SCOPES.includes(s));
+		const scopes = (Array.isArray(req.body?.scopes) ? req.body.scopes : DEFAULT_SCOPES).filter((s: any) => (currentScope() ? SCOPES : ADMIN_SCOPES).includes(s));
 		if (!scopes.length) return fail(res, 400, 'Pick at least one scope');
 		const days = Number(req.body?.expiresInDays);
 		const secret = `emk_${crypto.randomBytes(24).toString('base64url')}`;

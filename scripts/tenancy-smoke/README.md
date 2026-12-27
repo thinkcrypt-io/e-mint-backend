@@ -104,6 +104,7 @@ Then, from this folder:
 | `node hades-payments.mjs` | Hades's own payments (docs/hades-panel HD-24): the super admin picks Polar or Paddle, sandbox or live, and pastes a key; credits and plans bought, webhooks (forged, repeated, at once), refunds, renewals, cancelling, switching gateways. Stands in for both gateways itself: start the server with `HADES_POLAR_API` and `HADES_PADDLE_API` at `STUB` (http://127.0.0.1:5098) and `HADES_FRONTEND_URL=https://hades.test`; needs `SMOKE_MONGO`. Restart the server between runs (20 checkouts in 10 minutes) |
 | `node hades-credits.mjs` | Hades AI's credits (docs/hades-panel HD-23): trial credits, what a reply, test chat and website analysis take, nothing for failures or the owner's own key, twelve replies at once, running low and out, free at zero until a gateway is live, unpriced models refused. Stands in for Anthropic and Polar itself: start the server with `ANTHROPIC_BASE_URL=http://127.0.0.1:5099`, `HADES_POLAR_API` at http://127.0.0.1:5098 and `HADES_FRONTEND_URL=https://hades.test`; needs `SMOKE_MONGO` | scratch DB; the super admin from `seedTenancyAdmin.js` |
 | `node oversight.mjs` | the super admin's Organizations / Tenant users / Tenant projects | needs `seedTenancyAdmin.js` on the scratch DB |
+| `node platform-mcp.mjs` | the super admin's MCP (WO-64): platform tools, `manage` scope, permissions, no tenant key reaches them | needs `seedConnectAi.js` on the scratch DB; makes its own organization |
 
 `./run-all.sh` runs them all in order (exit 1 on any FAIL).
 

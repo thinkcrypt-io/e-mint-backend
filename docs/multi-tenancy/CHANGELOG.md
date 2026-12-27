@@ -2145,3 +2145,9 @@ Decisions D14–D17 (README).
 - `routeRegistry.function.ts`, `getFilters.controller.ts`, `builder.controller.ts`, `validate.ts`, `resolveRoute.function.ts`:
   project pages use their saved filters once set (`ownFilters`); `models.controller.ts` keeps has-value filters.
 - Verified with `page-filters.mjs` (new, 27 checks); see WORK_ORDERS WO-63. No migration.
+
+## 2026-12-27 — WO-64 The super admin's MCP and Connect AI page
+- `library/controllers/mcp/platform.tools.ts` (new), `mcp.router.ts` (`only: 'admin'`, scope `manage`), `apiKey.model.ts`,
+  `features.controller.ts` (`manage` only outside a project), `scripts/seedConnectAi.js` (new, sidebar link under Settings).
+- Admin: `/connect-ai`, `/docs/connect-ai`. Verified with `platform-mcp.mjs` (new, 44 checks); see WORK_ORDERS WO-64.
+  No migration; run `seedConnectAi.js` once per database.

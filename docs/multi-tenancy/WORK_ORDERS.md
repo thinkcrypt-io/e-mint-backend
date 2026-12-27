@@ -8,6 +8,12 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-27)
 
+**2026-12-27 — WO-64 The super admin's MCP + Settings → Connect AI.** The admins' `/mcp` also has the platform's tools
+(`mcp/platform.tools.ts`, `only: 'admin'`): overview, organizations, tenant projects and users, waitlist, support tickets.
+Reads need the key's `data` scope, changes the new `manage` scope (never on a project's key), and each tool checks the page's
+own permission. Admin page `/connect-ai` (`/model-builder/connect` still shows it), guide `/docs/connect-ai`, sidebar link by
+`scripts/seedConnectAi.js`. Smoke `platform-mcp.mjs`. Existing connectors need a new key with the new switches.
+
 **2026-12-27 — WO-63 A page's filters over MCP (not deployed).** `update_page { filters }` sets the filter row
 (`mcp/pageFilters.ts`), with `has-value` filters ("Has email" → `email_exists`); `get_model` lists `page.filters`. Project
 pages never read their saved filters (`filterRouteKey` knew only `/admin/api`); they do now, but only with `ownFilters: true`
@@ -1844,3 +1850,18 @@ The user (2026-12-27): a "has email" filter on the Thinkcrypt Website project's 
 - A has-value filter survives a change to its field's label and goes when the field does (models.controller).
 - Verified: `page-filters.mjs` 27, `form-steps.mjs --mcp` 26, `stack.mjs` 41, `panel-users.mjs` 74; a full store's 31 filter
   rows are the same on the old and new builds.
+
+## WO-64 — The super admin's MCP and Connect AI page (M) — done
+
+The user (2026-12-27): an MCP for the super admin, with a Connect AI item under Settings where keys are made as in the tenant panel.
+
+- `/mcp` was the model builder only and its key page had no sidebar link. Same endpoint and `emk_` keys, so connectors made
+  before keep working and see nothing new until they get a key with the new scopes.
+- Tools (`library/controllers/mcp/platform.tools.ts`): `platform_overview`, `list_organizations`, `get_organization`,
+  `list_tenant_projects`, `list_tenant_users`, `list_waitlist`, `list_support_tickets`, `get_support_ticket` (`data`);
+  `update_organization`, `update_tenant_project`, `update_tenant_user`, `update_waitlist_entry`, `reply_support_ticket` (`manage`).
+- Changes run the panel's own controllers (updateDocument with the oversight settings, sendSignupLink, the support thread's),
+  so the editable fields, History, emails and notifications are the panel's. No deleting, no admins, roles or keys.
+- `manage` is dropped from a project's new key, and `only: 'admin'` tools aren't there for a project caller even if it has it.
+- Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
+- Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
