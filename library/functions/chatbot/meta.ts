@@ -85,7 +85,7 @@ const firstTime = (mid?: string) => {
 const lastInbound = new Map<string, number>();
 
 /** What answering one Page needs: which app sends (to tell its own echoes), the Page's own ids, and its token. */
-export type PageLink = { appId: string; selfIds: string[]; pageToken: string };
+export type PageLink = { appId: string; selfIds: string[]; pageToken: string; /** the Page's id, noted on its chats (socialChats.ts) */ pageId?: string };
 
 /**
  * One messaging event. Call inside the project's scope. Throws a GraphError when sending fails (its `code` says
@@ -122,6 +122,7 @@ export const handleEvent = async (project: any, link: PageLink, channel: 'messen
 		text,
 		name,
 		page: channel === 'instagram' ? 'Instagram' : 'Facebook Page',
+		account: link.pageId,
 		onAnswering: () => typingOn(channel, from, link.pageToken),
 	});
 	if (out.reply) await sendText(channel, from, out.reply, link.pageToken);
@@ -142,7 +143,7 @@ export const handleMetaCall = async (project: any, s: any, body: any) => {
 	await note({ metaLastEventAt: new Date() });
 	if (channel === 'messenger' ? s.metaMessenger === false : s.metaInstagram === false) return;
 	if (!s.pageToken) return note({ metaLastError: 'A message came in, but there’s no Page access token to answer with.', metaLastErrorAt: new Date() });
-	const link: PageLink = { appId: String(s.metaAppId || ''), selfIds: [String(s.metaPageId || '')].filter(Boolean), pageToken: s.pageToken };
+	const link: PageLink = { appId: String(s.metaAppId || ''), selfIds: [String(s.metaPageId || '')].filter(Boolean), pageToken: s.pageToken, pageId: String(s.metaPageId || '') };
 	for (const event of entries.flatMap((e: any) => e?.messaging || [])) {
 		try {
 			await handleEvent(project, link, channel, event);

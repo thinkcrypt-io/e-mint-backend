@@ -51,7 +51,7 @@ const routeEntry = async (channel: 'messenger' | 'instagram', entry: any) => {
 	if (!project || project.isActive === false) return;
 	await noteConnection(c._id, { lastEventAt: new Date() });
 	if (channel === 'messenger' ? c.messenger === false : c.instagram === false) return;
-	const link = { appId: mintMetaApp().id, selfIds: [c.pageId, c.igId].filter(Boolean), pageToken: c.pageToken };
+	const link = { appId: mintMetaApp().id, selfIds: [c.pageId, c.igId].filter(Boolean), pageToken: c.pageToken, pageId: String(c.pageId) };
 	const scope = { organization: project.organization, project: project._id };
 	for (const event of entry?.messaging || []) {
 		try {

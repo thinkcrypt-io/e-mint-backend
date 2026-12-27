@@ -1,6 +1,7 @@
 import { WhatsAppConnection, WhatsAppPending } from '../../models/tenancy/whatsappConnection.model.js';
 import { open, seal, last4 } from '../../../lib/crypto/secret.js';
 import { GRAPH_VERSION, graph } from './graph.js';
+import { deleteChats } from './socialChats.js';
 import { ConnectError, mintMetaApp } from './socialConnect.js';
 import { numbersOf, phoneOf, registerNumber, subscribeWaba, unsubscribeWaba } from './whatsapp.js';
 
@@ -158,7 +159,7 @@ export const connectNumber = async (a: { pending: string; phoneNumberId: string;
 	return { connected: waView(c), moved: taken ? { phoneNumberId: n.id, from: String(taken.project) } : null };
 };
 
-export const listWa = async (project: string) => ((await WhatsAppConnection.find({ project }).sort({ connectedAt: 1 }).lean()) as any[]).map(waView);
+export const listWa = async (project: string) => ((await WhatsAppConnection.find({ project, status: { $ne: 'disconnected' } }).sort({ connectedAt: 1 }).lean()) as any[]).map(waView);
 
 export const updateWa = async (project: string, phoneNumberId: string, set: { on?: boolean }) => {
 	const c: any = await WhatsAppConnection.findOneAndUpdate({ project, phoneNumberId }, { $set: set }, { new: true }).lean();
@@ -166,10 +167,24 @@ export const updateWa = async (project: string, phoneNumberId: string, set: { on
 	return waView(c);
 };
 
-/** Forget the number. The WABA stops sending to Mint's app only when no other connected number uses it. */
-export const disconnectWa = async (project: string, phoneNumberId: string) => {
+/**
+ * Forget the number. The WABA stops sending to Mint's app only when no other connected number uses it. With `chats`, its
+ * saved chats are deleted for good first (socialChats.ts); if that fails, the number stays connected.
+ */
+export const disconnectWa = async (project: string, phoneNumberId: string, { chats = false } = {}) => {
 	const c: any = await WhatsAppConnection.findOne({ project, phoneNumberId }).select('+token').lean();
 	if (!c) throw new ConnectError(404, 'That number isn’t connected to this project.', 'wa_no_number');
+	let deletedChats = 0;
+	if (chats) {
+		await WhatsAppConnection.updateOne({ _id: c._id }, { $set: { status: 'disconnected' } });
+		try {
+			deletedChats = await deleteChats(project, 'whatsapp', phoneNumberId);
+		} catch (e: any) {
+			console.error('disconnect WhatsApp, chats:', e?.message);
+			await WhatsAppConnection.updateOne({ _id: c._id }, { $set: { status: c.status } });
+			throw new ConnectError(500, 'Its chats couldn’t all be deleted, so the number is still connected. Try again.', 'chats_not_deleted');
+		}
+	}
 	await WhatsAppConnection.deleteOne({ _id: c._id });
 	let unsubscribed = false;
 	if (!(await WhatsAppConnection.exists({ wabaId: c.wabaId }))) {
@@ -179,14 +194,14 @@ export const disconnectWa = async (project: string, phoneNumberId: string) => {
 			unsubscribed = false;
 		}
 	}
-	return { phoneNumberId, unsubscribed };
+	return { phoneNumberId, unsubscribed, deletedChats };
 };
 
 /* ------------------------------------------------------------ the webhook's lookup and token health */
 
 export const connectionForNumber = async (phoneNumberId: string) => {
 	if (!phoneNumberId) return null;
-	const c: any = await WhatsAppConnection.findOne({ phoneNumberId }).select('+token').lean();
+	const c: any = await WhatsAppConnection.findOne({ phoneNumberId, status: { $ne: 'disconnected' } }).select('+token').lean();
 	if (!c) return null;
 	let token = '';
 	try {

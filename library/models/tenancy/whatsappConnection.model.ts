@@ -31,7 +31,7 @@ const schema = new Schema<any>(
 		fbUserId: { type: String, default: '', index: true, maxlength: 40 },
 
 		on: { type: Boolean, default: true },
-		status: { type: String, enum: ['active', 'token_invalid'], default: 'active', index: true },
+		status: { type: String, enum: ['active', 'token_invalid', 'disconnected'], default: 'active', index: true },
 
 		lastEventAt: { type: Date },
 		lastError: { type: String, default: '', maxlength: 300 },

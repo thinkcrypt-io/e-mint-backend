@@ -6,6 +6,7 @@ import { charge, powerOf, powerProblem } from '../hadesPay/metering.js';
 import { aiOf, HADES_AI, hadesDailyCap } from './hadesAi.js';
 import { lookUp } from './generated.js';
 import { buildKnowledge } from './knowledge.js';
+import { noteChat } from './socialChats.js';
 import { CHAT_ROUTES, chatModels } from './kit.js';
 import { botName } from './persona.js';
 import { AiError, ask, type AskResult, type Tool, type Turn } from './providers.js';
@@ -102,13 +103,13 @@ const startOfDay = () => {
 };
 
 /** onAnswering: called once the bot is going to answer (not paused, not closed) — e.g. Messenger's typing dots */
-export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; /** saved on a new conversation (WhatsApp knows it) */ phone?: string; page?: string; onAnswering?: () => unknown; /** 'voice' when the visitor spoke it (docs/voice D7) */ via?: 'voice' };
+export type ReplyInput = { project: any; channel: string; externalId: string; text: string; name?: string; /** saved on a new conversation (WhatsApp knows it) */ phone?: string; page?: string; /** the Facebook Page or WhatsApp number it came through (socialChats.ts) */ account?: string; onAnswering?: () => unknown; /** 'voice' when the visitor spoke it (docs/voice D7) */ via?: 'voice' };
 
 /**
  * One message in → the reply ('' = stay quiet: the bot is off in that chat, the team wrote lately, or it's closed).
  * Without the super admin's switch, the bot turned off, a key or the models: the fallback, nothing saved.
  */
-export const reply = async ({ project, channel, externalId, text, name, phone, page, onAnswering, via }: ReplyInput): Promise<{ reply: string; conversation?: string; messageId?: string }> => {
+export const reply = async ({ project, channel, externalId, text, name, phone, page, account, onAnswering, via }: ReplyInput): Promise<{ reply: string; conversation?: string; messageId?: string }> => {
 	const found: any = await settingsOf({ withKey: true });
 	const s = found && { ...found, provider: aiOf(project, found.provider) };
 	const fallback = s?.fallback || 'Thanks for your message! Our team will get back to you soon.';
@@ -131,6 +132,7 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 			if (!convo) return { reply: fallback };
 		}
 	}
+	await noteChat(chatId, account);
 	// `via` only where the project's Chat messages model has the field (ensureViaField adds it when voice is turned on)
 	const hasVia = via && (m.defs[CHAT_ROUTES.messages]?.fields || []).some((f: any) => f.key === 'via');
 	await m.messages.create({ conversation: convo._id, role: 'user', text: message, ...(hasVia && { via }) });
@@ -197,7 +199,8 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 	const answered = !!answer;
 	if (!answer) answer = fallback;
 	const saved: any = await m.messages.create({ conversation: convo._id, role: 'assistant', text: answer.slice(0, 8000) });
-	await touch({ lastMessage: answer.slice(0, 200), lastMessageAt: new Date() });
+	// Deleted while the AI was answering (its Page disconnected with its chats): don't leave the messages behind
+	if (!(await touch({ lastMessage: answer.slice(0, 200), lastMessageAt: new Date() }))) await m.messages.deleteMany({ conversation: convo._id });
 	if (power && out && answered) await charge(project, power, { key: `reply:${saved._id}`, kind: 'reply', provider: out.provider, model: out.model, calls: out.calls, conversation: convo._id, note: channel });
 	return { reply: answer, conversation: String(convo._id), messageId: String(saved?._id || '') };
 };

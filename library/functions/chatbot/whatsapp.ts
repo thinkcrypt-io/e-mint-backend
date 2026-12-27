@@ -203,6 +203,7 @@ export const handleWaChange = async (project: any, link: WaLink, field: string, 
 			name: (names.get(from) || '').slice(0, 120),
 			phone: `+${from}`,
 			page: 'WhatsApp',
+			account: link.phoneNumberId,
 			onAnswering: () => (m.id ? readAndTyping(link.phoneNumberId, String(m.id), link.token) : null),
 		});
 		if (out.reply) await sendWa(link.phoneNumberId, from, out.reply, link.token);

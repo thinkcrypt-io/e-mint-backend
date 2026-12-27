@@ -71,6 +71,8 @@ Person writes on Messenger / Instagram
 - **D6: The bot's brain doesn't change.** It is the same reply(), the project's own AI key or Mint AI, the knowledge and
   model sources, save_lead, handover and the staff pause. Nothing new to learn for the tenant. Chats land in
   chat-conversations with channel `messenger` / `instagram` as today.
+- **D12: Disconnecting can delete the chats** (MB-11). It asks each time and keeps them unless ticked. Both privacy policies
+  (mintapp.shop/privacy, hades.tcrypt.site/privacy-policy) say so: change them with it.
 - **D7: Locked like the chatbot.** Connect works only when `chatbotEnabled` is on and an AI is set. Otherwise the
   button explains what is missing.
 - **D8: Token health.** Page tokens made from a long-lived user token don't expire. They break when the person loses

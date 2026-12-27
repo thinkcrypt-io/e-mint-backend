@@ -32,6 +32,7 @@ import { ADAPTERS, VOICE_CAN, VoiceError, forgetVoices, isProvider, keyOf, keysV
 import { newWaVerifyToken, phoneOf, subscribeWaba, waSettings, waWebhookUrl } from '../library/functions/chatbot/whatsapp.js';
 import { connectInfo, connectNumber, disconnectWa, finishSignup, listWa, mintWaReady, updateWa, waPendingView } from '../library/functions/chatbot/whatsappConnect.js';
 import { WhatsAppConnection } from '../library/models/tenancy/whatsappConnection.model.js';
+import { countChats } from '../library/functions/chatbot/socialChats.js';
 import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaReady, pendingView, updateConnection } from '../library/functions/chatbot/socialConnect.js';
 
 /**
@@ -65,7 +66,9 @@ import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaRead
  *   POST   /meta/pages              { pending, pages: [pageId], move? } — connect the picked Pages (409 meta_taken
  *                                   when one is in another project and move isn't set)
  *   PATCH  /meta/pages/:pageId      { messenger?, instagram? }
- *   DELETE /meta/pages/:pageId      unsubscribe the Page and forget it
+ *   GET    /meta/pages/:pageId/chats   { chats, older, unsure, shared, canDelete } — what Disconnect could delete
+ *   DELETE /meta/pages/:pageId      unsubscribe the Page and forget it; ?chats=delete also deletes its saved chats
+ *                                   for good (needs delete on Chat conversations)
  *
  * WhatsApp (docs/social-connect/WHATSAPP.md):
  *   PUT    /whatsapp                 own app: { appId?, appSecret?, token?, phoneNumberId?, wabaId?, on?, clear? } —
@@ -77,7 +80,8 @@ import { connectPages, connectUrl, disconnectPage, listConnections, mintMetaRead
  *   GET    /whatsapp/numbers         the project's connected numbers
  *   POST   /whatsapp/numbers         { pending, phoneNumberId, pin, move? } — subscribe, register, save (409 wa_taken)
  *   PATCH  /whatsapp/numbers/:id     { on }
- *   DELETE /whatsapp/numbers/:id     forget the number
+ *   GET    /whatsapp/numbers/:id/chats   as for a Page
+ *   DELETE /whatsapp/numbers/:id     forget the number; ?chats=delete as for a Page
  *
  * Connect Cloudflare for the chat (CB-13, chatCloudflare.function.ts): Mint installs its mint-chat Worker into the
  * owner's own Cloudflare account with their token — the Worker's code is never served publicly.
@@ -675,12 +679,29 @@ router.patch(
 	})
 );
 
+/** Deleting chats is deleting records: the role needs that too, not only `build`. */
+const canDeleteChats = (req: any) => grants(req.permissions, [`delete-${CHAT_ROUTES.conversations}`]) && grants(req.permissions, [`delete-${CHAT_ROUTES.messages}`]);
+const withChats = (req: any) => {
+	if (req.query?.chats !== 'delete') return false;
+	if (!canDeleteChats(req)) throw new TenancyError(403, 'Your role can’t delete chats. Disconnect without deleting them, or ask someone who can.', 'chats_forbidden');
+	return true;
+};
+const andChats = (n: number) => (n ? ` and deleted its ${n} chat${n === 1 ? '' : 's'}` : '');
+
+router.get(
+	'/meta/pages/:pageId/chats',
+	handle(async (req: any) => {
+		may(req);
+		return { ...(await countChats(String(req.project._id), 'page', pageIdOf(req))), canDelete: canDeleteChats(req) };
+	})
+);
+
 router.delete(
 	'/meta/pages/:pageId',
 	handle(async (req: any) => {
 		may(req);
-		const out = await disconnectPage(String(req.project._id), pageIdOf(req));
-		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: 'disconnected a Facebook Page from the social bot' });
+		const out = await disconnectPage(String(req.project._id), pageIdOf(req), { chats: withChats(req) });
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: `disconnected a Facebook Page from the social bot${andChats(out.deletedChats)}` });
 		return { ...out, pages: await listConnections(String(req.project._id)) };
 	})
 );
@@ -816,12 +837,20 @@ router.patch(
 	})
 );
 
+router.get(
+	'/whatsapp/numbers/:id/chats',
+	handle(async (req: any) => {
+		may(req);
+		return { ...(await countChats(String(req.project._id), 'whatsapp', numberIdOf(req))), canDelete: canDeleteChats(req) };
+	})
+);
+
 router.delete(
 	'/whatsapp/numbers/:id',
 	handle(async (req: any) => {
 		may(req);
-		const out = await disconnectWa(String(req.project._id), numberIdOf(req));
-		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: 'disconnected a WhatsApp number from the social bot' });
+		const out = await disconnectWa(String(req.project._id), numberIdOf(req), { chats: withChats(req) });
+		recordProjectEvent({ req, model: 'ChatbotSettings', modelPath: 'chatbot', document: req.project._id, name: 'Chatbot', text: `disconnected a WhatsApp number from the social bot${andChats(out.deletedChats)}` });
 		return { ...out, numbers: await listWa(String(req.project._id)) };
 	})
 );

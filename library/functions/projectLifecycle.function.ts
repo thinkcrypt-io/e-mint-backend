@@ -54,6 +54,7 @@ import CourierConnection from '../models/tenancy/courierConnection.model.js';
 import CourierWebhookEvent from '../models/tenancy/courierEvent.model.js';
 import CourierAreaMap from '../models/tenancy/courierAreaMap.model.js';
 import PhoneCheck from '../models/tenancy/phoneCheck.model.js';
+import SocialChat from '../models/tenancy/socialChat.model.js';
 import MailAccount from '../models/tenancy/mailAccount.model.js';
 import MailDesign from '../models/tenancy/mailDesign.model.js';
 import DeletedRecord from '../models/deleted-record/model.js';
@@ -121,6 +122,8 @@ const SCOPED = [
 	CourierAreaMap,
 	// Its buyers' phone checks and who looked them up (docs/couriers BUYER_CHECK.md BC3).
 	PhoneCheck,
+	// Which Page or WhatsApp number each chat came through (docs/social-connect MB-11).
+	SocialChat,
 ];
 
 /** Every document and collection the project holds (not the TenantProject itself). */

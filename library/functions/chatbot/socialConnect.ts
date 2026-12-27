@@ -3,6 +3,7 @@ import { SocialConnection, SocialConnectPending, SocialDataDeletion } from '../.
 import { open, seal, last4 } from '../../../lib/crypto/secret.js';
 import { GRAPH_VERSION, graph, subscribePage, unsubscribePage } from './graph.js';
 import { apiBase } from './meta.js';
+import { deleteChats } from './socialChats.js';
 
 /**
  * Mint's own Meta app, "Mint Social" (docs/social-connect): a project connects its Facebook Page (and the Page's
@@ -248,10 +249,25 @@ export const updateConnection = async (project: string, pageId: string, set: { m
 	return connectionView(c);
 };
 
-/** Stop Meta sending the Page's messages (best effort: a dead token can't) and forget the Page. */
-export const disconnectPage = async (project: string, pageId: string) => {
+/**
+ * Stop Meta sending the Page's messages (best effort: a dead token can't) and forget the Page. With `chats`, its saved
+ * chats are deleted for good first (socialChats.ts); if that fails, the Page stays connected so it can be tried again.
+ */
+export const disconnectPage = async (project: string, pageId: string, { chats = false } = {}) => {
 	const c: any = await SocialConnection.findOne({ project, pageId }).select('+pageToken').lean();
 	if (!c) throw new ConnectError(404, 'That Page isn’t connected to this project.', 'meta_no_page');
+	let deletedChats = 0;
+	if (chats) {
+		// Its messages stop being answered now, so none is saved behind the delete
+		await SocialConnection.updateOne({ _id: c._id }, { $set: { status: 'disconnected' } });
+		try {
+			deletedChats = await deleteChats(project, 'page', pageId);
+		} catch (e: any) {
+			console.error('disconnect Page, chats:', e?.message);
+			await SocialConnection.updateOne({ _id: c._id }, { $set: { status: c.status } });
+			throw new ConnectError(500, 'Its chats couldn’t all be deleted, so the Page is still connected. Try again.', 'chats_not_deleted');
+		}
+	}
 	let unsubscribed = false;
 	try {
 		unsubscribed = (await unsubscribePage(pageId, open(c.pageToken))).ok;
@@ -259,7 +275,7 @@ export const disconnectPage = async (project: string, pageId: string) => {
 		unsubscribed = false;
 	}
 	await SocialConnection.deleteOne({ _id: c._id });
-	return { pageId, unsubscribed };
+	return { pageId, unsubscribed, deletedChats };
 };
 
 /* ------------------------------------------------------------ the webhook's lookup */
