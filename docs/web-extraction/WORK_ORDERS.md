@@ -37,7 +37,7 @@ the same day: [CONTENTS_AND_KNOWLEDGE.md](CONTENTS_AND_KNOWLEDGE.md).
 | WX-10 | Generate knowledge base from what is ticked: cost and what will change first, progress, entries with their page's address; shared builder with documents | backend + admin | L | done 2026-12-23 |
 | WX-11 | After reading a website again: show which ticked pages changed or are gone, and generate only those | backend + admin | M | done 2026-12-23 |
 | WX-13 | Chat tab: ask a website's knowledge base questions, answered only from its entries, with sources, checked numbers and cost; nothing saved | backend + admin | M | done 2026-12-23 |
-| WX-12 | Send entries to a project's `chatbot-knowledge` (with DX-24's remaining part) | backend + admin | M | todo |
+| WX-12 | Send entries to a project's `chatbot-knowledge` (with DX-24's remaining part) | backend + admin | M | todo; Hades projects have their own since HD-35 (docs/hades-panel) |
 
 No real Claude build has been run yet: the first one on production is the test of the writing itself.
 

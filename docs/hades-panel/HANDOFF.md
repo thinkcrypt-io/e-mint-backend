@@ -5,13 +5,18 @@ Keep this current after every change (Handoff + Status).
 ## Where things are
 
 - Plan and decisions: `README.md` (D3: mint-hades is a mint-tenant copy with the Hades theme).
-- Work orders: `WORK_ORDERS.md` (HD-01…HD-34).
+- Work orders: `WORK_ORDERS.md` (HD-01…HD-35).
 - App: `e-mint/mint-hades` → github `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`
   (prj_v43S1OIdAn7pP2L5G1p7Lib9567o), **https://hades.mintapp.dev**. Push to `main` = deploy. Port 3800 locally
   (`mint-hades` in e-mint/.claude/launch.json). No node_modules of its own yet: `npm install` before `npm run dev`
   (Turbopack refuses a symlinked node_modules; for a typecheck only, symlink mint-tenant's and remove it after).
 
-## Status (2026-12-26)
+## Status (2026-12-27)
+
+- **HD-35 done and deployed** (2026-12-27): Knowledge tab learns from files and websites for credits; package credits on
+  Knowledge and Billing. As built in `WORK_ORDERS.md`. Next: one real build on prod to compare the estimate with what it took.
+- **Never point a smoke test or a crawl at a live storefront** (tech.tcrypt.site and the like): each page asks the prod API for
+  menus and products, and 20 pages at once ran it out of memory on 2026-12-27.
 
 - **HD-01 done** (mint-hades e3918ce, ea7c319): live at hades.mintapp.dev. Sign-in, register, forgot password,
   `/setup` wizard, Hades-only pages and sidebar, Hades theme.

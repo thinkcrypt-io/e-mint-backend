@@ -76,6 +76,7 @@ The backend deploy is manual (the user), so a panel feature that needs new backe
 | HD-32 | **Hades configuration in the super admin** (user asked 2026-12-16): **Hades → Hades AI** picks which AI answers (Anthropic, OpenAI, Google Gemini or RunPod) with a key and model for each; **Hades → Plans & fees** (plans: basic fee in $ and ৳, trial/once/month/year, credits included, limits; credit packs; how long bought credits last); **Hades → Token pricing** (VAT, overhead, gateway, markup, credit price, each model's price per kind of token with the long-prompt price, cost examples). One `hades-pricing` document (`library/functions/hadesPricing.function.ts`, `routes-admin/hadesPricing.router.ts`); a token-pricing save bumps its version for HD-23's ledger. Guides `/docs/hades-ai`, `/docs/hades-pricing`. The pricing half of HD-26 | backend + admin | S | done 2026-12-16 (backend not deployed) |
 | HD-33 | **How Hades learns the website** (user asked 2026-12-16: "when a website link is given, ai should read the whole website … a modal that if users want ai analysis of website or just read the sitemap, ai analytics would cost them tokens - from {amount} to {amount}"): after step 1 saves a website (and from *Teach Hades*) the panel asks **Just read the pages** (free, word for word as before) or **AI analysis**. `POST hades/site-estimate` reads the pages (the chatbot's reader, 80 pages, 6000 chars) and prices the analysis as a credit range on the Hades AI model (3–4.5 chars a token; notes 6%+300 to 25%+800 tokens a call, 200K chars a call); own key → a $ range billed by their provider; Hades's own model → free. `PUT hades/site-mode` `analysis` runs in the background (`hadesSiteAnalysis.function.ts`, `providers.write` returns token usage) and saves `hades.siteAnalysis` (status, notes, usage, credits, pricingVersion); `knowledge.ts` uses the notes instead of that site's pages. Provider errors on Hades AI reach the customer as one plain line. Credits are worked out and stored, **not taken** until HD-23. Docs: hades.tcrypt.site/docs/websites#ai-analysis. Smoke: `scripts/tenancy-smoke/hades-site-analysis.mjs`. | | | |
 | HD-34 | **A daily cap on Hades AI**: Hades → Hades AI → Replies a day (`dailyCap`, 500 until set, 1…1,000,000). An agent on Hades AI answers at most `min(its owner's own "answers a day", the cap)`; past it visitors get the fallback line and the AI isn't asked. The tenant Chatbot page is told the cap (`hadesCap`). Smoke `hades-ai-cap.mjs` | backend + admin + mint-hades | S | done 2026-12-17 (backend not deployed) |
+| HD-35 | **Hades learns from files and websites, for credits** (user asked 2026-12-27: "make the knowledge generation from pdf or website like what we did on the superadmin panel … selected package should have the number of credits. upon knowledge generation or chat, the credits would decrease"): the super admin's Document and Web extraction in Chatbot → Knowledge, with credits instead of dollars; the package and its credits on Knowledge and Billing. See below | backend + mint-hades + mint-docs | L | done 2026-12-27 |
 
 Order: HD-01 → 02 → 03 → 04 to 11 (the wizard, in step order) → 13 → 17 → 18 → 19 → 23 → 27. Then the rest by the
 user's pick. HD-25 waits for the answer to question 1.
@@ -224,3 +225,25 @@ Mounted at `/tenant/api/p/:projectId/hades`, for the owner and project members:
   owners of an organization with a Hades), shown by the admin's generic table page. Seed permissions and sidebar
   once: `npm run build && node scripts/seedHadesAdmin.js`.
 - Smoke `scripts/tenancy-smoke/hades-countries.mjs`.
+
+### HD-35: learning from files and websites (done 2026-12-27, as built)
+
+- **API** `/tenant/api/p/:id/hades/knowledge` (`routes-tenant/hadesKnowledge.router.ts`): `GET /` (credits, package, limits,
+  counts), `/files/*` and `/websites/*`. Those two are the super admin's own routers, given an owner
+  (`library/functions/extract/owner.ts`): what it may see, who pays, how things are worded. The website chat, the audit
+  wording and dollars stay with the super admin. Limits per project: 50 files, 10 websites, 1,000 pages a website; 60
+  readings and 60 writings an hour. robots.txt is always followed.
+- **Reading is free, writing takes credits**, always on Hades AI's Anthropic key, also when the owner chats on their own
+  key (`hadesPay/knowledgeCredits.ts`). Three ways to write: Standard (Haiku 5.5), Better writing (Sonnet 5.6), Most
+  careful (Opus 5.6). A way without a row under Hades → Token pricing isn't offered.
+- **Credits:** the low end of the estimate is held while it's written, and refused with 402 `out_of_credits` when it isn't
+  there, also before a payment gateway is live (chat still answers free at zero until then). It takes what was really
+  used, one ledger row per build (`knowledge:<build>`). Failed: nothing. Stopped: what was written.
+- **Answers:** entries go in the prompt (`chatbot/generated.ts`); when they don't fit, the question's words find the right
+  ones. Entries with a number that isn't in the source are left out until someone presses "It's correct". A page with
+  entries isn't also sent word for word. "Hades answers from this" switches a source off.
+- **Panel:** `mint-hades/src/app/chatbot/_components/learn/`, calls in `store/services/hadesKnowledgeApi.ts`. An open file or
+  website is in the address (`?tab=knowledge&file=` / `&website=`).
+- Deleting a project deletes its files, websites and entries (`extract/project.ts`).
+- Smoke `hades-knowledge.mjs` (36 checks); the panel was walked through in Chrome against a scratch server with a stand-in
+  AI. **Not run yet: a real build on the real AI.**

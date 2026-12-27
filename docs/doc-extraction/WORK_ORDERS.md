@@ -40,5 +40,5 @@ and write the status and hashes here. The backend deploy to Heroku is manual (th
 
 | WO | Title | Repo | Size | Status |
 |---|---|---|---|---|
-| DX-30 | Hades Knowledge tab + setup step 3: Upload files (Phase 1 result at once), "Let Hades write it up" (Phase 2, credits) | backend + mint-hades | M | todo |
+| DX-30 | Hades Knowledge tab + setup step 3: Upload files (Phase 1 result at once), "Let Hades write it up" (Phase 2, credits) | backend + mint-hades | M | done as HD-35 (docs/hades-panel) 2026-12-27; setup step 3 not changed |
 | DX-31 | Hades docs + website: the file upload help article and feature copy | mint-ai-website | S | todo |

@@ -113,6 +113,13 @@ credits), `refund`, `adjust` (the super admin, with a reason).
 - **Most expensive chats**, so the owner can see what uses the credits.
 - **Own key**: no balance. They see tokens by day and an estimate of what their AI provider will bill.
 
+## Knowledge from files and websites (HD-35)
+
+- Reading a file or website takes nothing. Writing entries takes what the AI used, at the same formula and the price of the
+  way chosen; the range is shown first and its low end is held while it's written.
+- Always Hades AI, so it always takes credits, whichever key the chat runs on. Too few credits: it doesn't start, gateway
+  or not. Failed: nothing. Stopped: what was written. Ledger kind `knowledge`.
+
 ## Website analysis (HD-33)
 
 An AI reading of the business's website is charged like replies: by the tokens the AI used, through `creditsFor` on the
