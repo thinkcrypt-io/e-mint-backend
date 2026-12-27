@@ -22,6 +22,8 @@ import { applyFormulasLinked, formulasOf, stripFormulaKeys } from '../library/fu
 import { fillDoc } from '../library/functions/linkedFill.function.js';
 import { recalculateDependents } from '../library/functions/formulaDependents.function.js';
 import { rateLimit } from '../library/functions/rateLimit.function.js';
+import { busyGate } from '../library/functions/busyGate.function.js';
+import { sharedRead } from '../library/functions/scopeReads.function.js';
 import { TenancyError, handle } from '../library/functions/tenancy.function.js';
 import { loadSite, publicConfig, publicSettings, robotsTxt, siteOrigin, siteTags } from '../library/functions/siteConfig.function.js';
 import { sitemapEntries, sitemapResponse } from '../library/functions/sitemap.function.js';
@@ -80,6 +82,7 @@ import {
 	listSelect,
 	listSort,
 	outKeys,
+	projectDefs,
 	publicDefs,
 	publicReach,
 	refPopulates,
@@ -163,6 +166,8 @@ router.use((req: any, _res: any, next: any) => {
 	next();
 });
 router.use(apiLimit);
+// Reads take turns, so a storefront's burst can't fill the memory. Not the chat's, which waits on an AI, nor checkout's.
+router.use(busyGate({ max: 16, waitMs: 20_000, skip: req => req.method !== 'GET' || /^\/(chatbot|checkout)(\/|$)/.test(req.path) }));
 
 /** Where a call gets the project key: `?apiKey=` or the `X-Api-Key` header. */
 const projectKeyOf = (req: any) => {
@@ -1283,10 +1288,13 @@ const roleAdmits = (ep: any, customer: any) => {
 	return !roles.length || (!!customer?.customerRole && roles.includes(customer.customerRole));
 };
 
+/** The project's endpoints, shared between calls (scopeReads): read them, never change them. */
+const projectEndpoints = (): Promise<any[]> => sharedRead('endpoints', () => ApiEndpoint.find({}).lean().exec() as any);
+
 /** The endpoint answering this call — or 404, 401 (sign in / a server key), 403 (a customer role it doesn't admit), as its "who" says. */
 const open = async (req: any): Promise<Ctx> => {
-	await ensureEndpoints();
-	const endpoints: any[] = await ApiEndpoint.find({ enabled: true }).lean();
+	await sharedRead('endpoints-ready', ensureEndpoints);
+	const endpoints: any[] = (await projectEndpoints()).filter(e => e.enabled);
 	const hit = matchEndpoint(endpoints, req.method, req.path);
 	if (!hit) throw new TenancyError(404, 'Not found');
 	const { ep, id } = hit;
@@ -1294,7 +1302,7 @@ const open = async (req: any): Promise<Ctx> => {
 	// Every call it answered, refused ones too — as its Logs tab shows them (AB-06).
 	ApiEndpoint.updateOne({ _id: ep._id }, { $inc: { 'stats.calls': 1 }, $set: { 'stats.lastCalledAt': new Date() } }).catch(() => undefined);
 	await syncDynamicModels({ app: req.app });
-	const def: any = await ModelDefinition.findOne({ route: ep.model, active: { $ne: false } }).lean();
+	const def: any = (await projectDefs()).find(d => d.route === ep.model && d.active !== false);
 	const Model = def && compiledModel(def.name);
 	if (!def || !Model) throw new TenancyError(404, 'Not found');
 	if (id !== undefined && !isId(id)) throw new TenancyError(404, 'Not found');
@@ -1351,7 +1359,7 @@ const accessFor = (req: any, ctx: Ctx): Access => {
 		if (seen.has(target.route)) return seen.get(target.route);
 		let out: any = null;
 		if (target.publicApi?.enabled) {
-			const eps: any[] = await ApiEndpoint.find({ model: target.route, standard: true, enabled: true, action: { $in: ['get', 'list'] } }).lean();
+			const eps: any[] = (await projectEndpoints()).filter(e => e.model === target.route && e.standard && e.enabled);
 			const ep = eps.find(e => e.action === 'get') || eps.find(e => e.action === 'list');
 			const who = ep?.access?.who || 'anyone';
 			const may = ep && (who === 'anyone' || (who === 'customer' && ctx.customer && roleAdmits(ep, ctx.customer)) || (who === 'key' && (await keyOf(req, ctx))));
@@ -1365,7 +1373,7 @@ const accessFor = (req: any, ctx: Ctx): Access => {
 /** The links this call fills (`?populate=`, among what the endpoint offers) — checked before anything is read. */
 const linksFor = async (req: any, ctx: Ctx) => {
 	if (req.query.populate === undefined || req.query.populate === '') return null;
-	const defs = defsByName(await ModelDefinition.find({ active: { $ne: false } }).lean());
+	const defs = defsByName((await projectDefs()).filter(d => d.active !== false));
 	const paths = askedPopulate(ctx.ep.populate ?? defaultPopulate(ctx.def, defs), req.query.populate);
 	return paths.length ? { paths, defs } : null;
 };

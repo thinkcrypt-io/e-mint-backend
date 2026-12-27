@@ -1,5 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 import { tenantScoped } from '../../functions/tenantScope.function.js';
+import { forgetsScopeReads } from '../../functions/scopeReads.function.js';
 
 /**
  * One endpoint of a project's public API (docs/api-builder): an action on one
@@ -80,5 +81,6 @@ const schema = new Schema<any>(
 schema.index({ organization: 1, project: 1, method: 1, path: 1 }, { unique: true });
 schema.index({ model: 1, standard: 1 });
 schema.plugin(tenantScoped);
+schema.plugin(forgetsScopeReads);
 
 export default mongoose.model<any>('ApiEndpoint', schema, 'apiendpoints');

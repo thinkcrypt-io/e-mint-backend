@@ -1,5 +1,6 @@
 import mongoose, { Schema } from 'mongoose';
 import { tenantScoped } from '../../functions/tenantScope.function.js';
+import { forgetsScopeReads } from '../../functions/scopeReads.function.js';
 
 /** The unique index on super-admin models' collections (tenantIndexes.function.ts replaces the old global one). */
 export const PLATFORM_COLLECTION_INDEX = 'collectionName_platform';
@@ -149,6 +150,7 @@ const schema = new Schema<any>(
 
 // Tenant documents carry organization/project; every query is confined to its scope (docs/multi-tenancy).
 schema.plugin(tenantScoped);
+schema.plugin(forgetsScopeReads);
 // Names and routes are unique per scope (the super admin's, or one project's);
 // a tenant model is compiled under an internal name (D6). Collections are global.
 schema.index({ organization: 1, project: 1, name: 1 }, { unique: true });

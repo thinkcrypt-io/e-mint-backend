@@ -1,11 +1,12 @@
 import { getErrorMessage } from '../../imports.js';
-import { Vercel } from '@vercel/sdk';
 
 const BACKEND = 'https://e-mint-c5a78779aa41.herokuapp.com';
 
 const getDeploymentStatus = async (req: any, res: any) => {
 	try {
 		const { id } = req.params;
+		// Loaded when it's used: it takes 85 MB.
+		const { Vercel } = await import('@vercel/sdk');
 		const vercel = new Vercel({
 			bearerToken: process.env.VERCEL_TOKEN,
 		});

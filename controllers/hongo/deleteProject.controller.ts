@@ -1,6 +1,5 @@
 import { getErrorMessage } from '../../imports.js';
 import { Shop, Deployment, PurchasedTheme } from '../../models/index.js';
-import { Vercel } from '@vercel/sdk';
 
 const deleteProject = async (req: any, res: any) => {
 	try {
@@ -10,6 +9,8 @@ const deleteProject = async (req: any, res: any) => {
 			return res.status(404).json({ message: 'Deployment Not found' });
 		}
 
+		// Loaded when it's used: it takes 85 MB.
+		const { Vercel } = await import('@vercel/sdk');
 		const vercel = new Vercel({
 			bearerToken: process.env.VERCEL_TOKEN,
 		});

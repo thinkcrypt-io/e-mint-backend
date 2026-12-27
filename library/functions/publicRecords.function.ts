@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import ModelDefinition from '../models/builder/modelDefinition.model.js';
 import { displayFieldOf } from './dynamicModels.function.js';
+import { sharedRead } from './scopeReads.function.js';
 import { TenancyError } from './tenancy.function.js';
 
 /**
@@ -12,6 +13,9 @@ import { TenancyError } from './tenancy.function.js';
  * SB-09), so a builder page can never show more than the public API would.
  * Runs inside the project's scope.
  */
+
+/** All of the project's models, shared between calls (scopeReads): read them, never change them. */
+export const projectDefs = (): Promise<any[]> => sharedRead('defs', () => ModelDefinition.find({}).lean().exec() as any);
 
 /** The project's models with a public API, by route. */
 export const publicDefs = async () => {
@@ -28,7 +32,7 @@ export const outKeys = (def: any) => [...SYSTEM_OUT, ...def.fields.map((f: any) 
  * applied to a query here — awaiting a Mongoose query runs it).
  */
 export const refPopulates = async (def: any) => {
-	const defs: any[] = await ModelDefinition.find({}, { name: 1, fields: 1, displayField: 1, code: 1 }).lean();
+	const defs: any[] = await projectDefs();
 	const byName = new Map(defs.map(d => [d.name, d]));
 	return def.fields
 		.filter((f: any) => (f.kind === 'reference' || f.kind === 'references') && byName.get(f.ref))

@@ -1,6 +1,5 @@
 import { getErrorMessage } from '../../imports.js';
 import { Shop, Deployment, PurchasedTheme } from '../../models/index.js';
-import { Vercel } from '@vercel/sdk';
 
 const GIT_REPO = 'hongo';
 const ORG_NAME = 'aiasifistiaque';
@@ -15,6 +14,8 @@ const deployProject = async (req: any, res: any) => {
 			return res.status(400).json({ message: 'Name is required' });
 		}
 
+		// Loaded when it's used: it takes 85 MB.
+		const { Vercel } = await import('@vercel/sdk');
 		const vercel = new Vercel({
 			bearerToken: process.env.VERCEL_TOKEN,
 		});

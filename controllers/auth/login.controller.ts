@@ -3,7 +3,7 @@ import User from '../../models/user/user.model.js';
 import bcrypt from 'bcrypt';
 import { Request, Response } from 'express';
 import sendMail from '../../library/controllers/marketing/mail/sendMail.controller.js';
-import geoip from 'geoip-lite';
+import { ipPlace } from '../../library/functions/ipPlace.function.js';
 import { Shop } from '../../models/index.js';
 import { UAParser } from 'ua-parser-js';
 
@@ -46,7 +46,7 @@ const loginController = async (req: RequestType, res: Response): Promise<Respons
 		const deviceDetails: any = userAgent && parser.setUA(userAgent).getResult();
 
 		const ip = req.clientIp || req.ip || 'Unknown IP';
-		const geo = geoip.lookup(ip); // Get location details from IP
+		const geo = await ipPlace(ip); // Get location details from IP
 
 		const location = geo ? `${geo?.city}, ${geo?.region}, ${geo?.country}` : 'Unknown Location';
 

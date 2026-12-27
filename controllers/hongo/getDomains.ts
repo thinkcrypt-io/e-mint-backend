@@ -1,6 +1,5 @@
 import { getErrorMessage } from '../../imports.js';
 import { Deployment } from '../../models/index.js';
-import { Vercel } from '@vercel/sdk';
 
 const checkDomainConfig = async (req: any, res: any) => {
 	try {
@@ -9,6 +8,8 @@ const checkDomainConfig = async (req: any, res: any) => {
 		const deployment = await Deployment.findOne({ shop: req.shop });
 		if (!deployment) return res.status(400).json({ message: 'Deployment not found' });
 
+		// Loaded when it's used: it takes 85 MB.
+		const { Vercel } = await import('@vercel/sdk');
 		const vercel = new Vercel({
 			bearerToken: process.env.VERCEL_FULL_ACCESS,
 		});
