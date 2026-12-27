@@ -2139,3 +2139,9 @@ Decisions D14–D17 (README).
 - Verified: stack.mjs 41/41, navsearch 41/41, formula-links 25/25, empty-search 11/11 on private backends; browser pane on
   mint-tenant :3047 (filtered walk to the end and back, tab kept, no filters, 375px). `projects.mjs` has 2 failures (model
   count, delete an empty project) that are the same without this change.
+
+## 2026-12-27 — WO-63 A page's filters over MCP
+- `library/controllers/mcp/pageFilters.ts` (new), `mcp.router.ts`: `update_page { filters }`, `get_model` `page.filters`.
+- `routeRegistry.function.ts`, `getFilters.controller.ts`, `builder.controller.ts`, `validate.ts`, `resolveRoute.function.ts`:
+  project pages use their saved filters once set (`ownFilters`); `models.controller.ts` keeps has-value filters.
+- Verified with `page-filters.mjs` (new, 27 checks); see WORK_ORDERS WO-63. No migration.

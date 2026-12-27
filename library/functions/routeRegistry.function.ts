@@ -36,10 +36,15 @@ export type FilterSource = {
  * Built from `baseUrl` + the route's own pattern rather than `originalUrl`, so
  * custom endpoints like '/top-selling/get/filters' under '/products' key as
  * 'products/top-selling' — the same thing the walker derives from the stack.
+ * A tenant project's routes key without the project: '/tenant/api/p/<id>/leads' is 'leads' (WO-63 — before, they
+ * had no key, so a project's published filters were never used).
  */
+const TENANT_PROJECT_PREFIX = /^\/tenant\/api\/p\/[^/]+\//;
 const routeKey = (req: any, suffix: RegExp): string | null => {
 	const routePath = typeof req?.route?.path === 'string' ? req.route.path : '';
 	const full = `${req?.baseUrl || ''}${routePath}`.replace(suffix, '');
+	const tenant = full.match(TENANT_PROJECT_PREFIX);
+	if (tenant) return full.slice(tenant[0].length) || null;
 	if (!full.startsWith(`${ADMIN_API_PREFIX}/`)) return null;
 	return full.slice(ADMIN_API_PREFIX.length + 1) || null;
 };

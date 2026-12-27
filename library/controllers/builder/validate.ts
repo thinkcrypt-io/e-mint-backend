@@ -236,6 +236,8 @@ export const configDraftSchema = Joi.object({
 	// The same for the record page and quick view: { field: rule }.
 	viewRules: rulesSchema,
 	filters: Joi.array().items(filterSchema),
+	// Somebody set this page's filters: a project shows them instead of all its model gives (getFilters, WO-63).
+	ownFilters: Joi.boolean(),
 	// Saving a record changes the records it picks (linkedRelationships.function.ts).
 	linkedRelationships: linkedRulesSchema,
 });

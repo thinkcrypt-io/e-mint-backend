@@ -28,13 +28,20 @@ const getFilters = ({
 			// apply, so a route nobody has configured behaves as it always did.
 			const route = filterRouteKey(req);
 			const published = route ? await getActiveConfig(route) : null;
-			const source: any[] = Array.isArray(published?.data?.filters)
-				? published!.data.filters
-				: filters;
+			// A project's page uses its saved filters once somebody has set them (`ownFilters`, WO-63). Until then it shows
+			// every filter its model gives, as project pages always have: the lists saved when a page is made are shorter.
+			const inProject = !!currentScope()?.project;
+			const useSaved = Array.isArray(published?.data?.filters) && (!inProject || published!.data.ownFilters);
+			const source: any[] = useSaved ? published!.data.filters : filters;
+
+			// Draft / Published comes with a model's drafts: a list set before they were turned on doesn't have it.
+			// An empty list still means no filter row.
+			const drafts = inProject && useSaved && filters?.find((f: any) => f?.field === 'publishStatus');
+			const list = drafts && source.length && !source.some(f => f?.field === 'publishStatus') ? [...source, drafts] : source;
 
 			let filtersToSend: FilterResponse[] = [];
 
-			for (const filter of source) {
+			for (const filter of list) {
 				const { key, model, category, roles, ...rest } = filter;
 				let newFilter: any = { ...rest };
 

@@ -6,7 +6,12 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-26)
+## Handoff — read this first (kept current; last updated 2026-12-27)
+
+**2026-12-27 — WO-63 A page's filters over MCP (not deployed).** `update_page { filters }` sets the filter row
+(`mcp/pageFilters.ts`), with `has-value` filters ("Has email" → `email_exists`); `get_model` lists `page.filters`. Project
+pages never read their saved filters (`filterRouteKey` knew only `/admin/api`); they do now, but only with `ownFilters: true`
+on the config, set by update_page or by a page-builder publish that changes the filters. Smoke `page-filters.mjs`.
 
 **2026-12-26 — WO-62 Previous / Next on record pages.** Prev / Next beside a record's breadcrumb (mint-tenant), through
 the table's filtered, searched and sorted records. `GET /<route>/get/stack/:id?<the list's parameters>` → `{prev, next}`
@@ -1825,3 +1830,17 @@ no next or previous.
   it), `RecordStackNav.tsx`, `PageHeader` `beside`, `getStack` in commonApi; row click, row menu, quick view's Open full
   page, the edit page and the full-page editor keep the filters.
 - Not covered: the store's own order and return pages (`/store/orders/<id>`), which have their own lists.
+
+## WO-63 — A page's filters over MCP (S) — done, not deployed
+
+The user (2026-12-27): a "has email" filter on the Thinkcrypt Website project's Sales leads table, through the MCP.
+
+- `update_page` takes `filters`: the whole row in order. An item is a key (a filter already there, or a field, which gets its
+  usual filter) or `{ field, type: "has-value", label?, title? }`, a Yes / No filter on `<field>_exists`. One bad item refuses
+  the whole change. `has-value` is refused on lists, yes/no fields, sections and passwords.
+- A project page's saved filters were never used, so filters set in the page builder never showed. Using them everywhere
+  would have changed the filter row on 23 of a store's 31 pages, so a project page uses them only with `ownFilters`; until
+  then it shows every filter its model gives.
+- A has-value filter survives a change to its field's label and goes when the field does (models.controller).
+- Verified: `page-filters.mjs` 27, `form-steps.mjs --mcp` 26, `stack.mjs` 41, `panel-users.mjs` 74; a full store's 31 filter
+  rows are the same on the old and new builds.

@@ -689,7 +689,8 @@ const makePatchers = async (
 		}
 		if (Array.isArray(out.filters)) {
 			const replaced = new Set([...removed, ...kindChanged, ...changed]);
-			const kept = out.filters.filter((f: any) => !replaced.has(f.name));
+			// A has-value filter (`email_exists`, WO-63) goes only with its field: a new label or kind leaves it as it is.
+			const kept = out.filters.filter((f: any) => !replaced.has(f.name) || (f.field === `${f.name}_exists` && !removed.has(f.name)));
 			const wanted = new Set([...added, ...kindChanged, ...changed]);
 			out.filters = [...kept, ...genFilters.filter((f: any) => wanted.has(f.name))];
 		}

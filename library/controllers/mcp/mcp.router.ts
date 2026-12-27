@@ -10,7 +10,7 @@ import { BuildError } from '../builder/models.controller.js';
 import { hashKey } from '../builder/features.controller.js';
 import { buildFeature, modelCatalog, planFeature, planProblems, FeaturePlan, Step } from '../builder/features.service.js';
 import { FEATURE_SCHEMA, catalogText, planFromAi, platformGuide } from '../builder/features.schema.js';
-import { effectiveConfig, effectiveSettings, publishConfigPatch, routeModel, routePermission } from '../builder/builder.controller.js';
+import { effectiveConfig, effectiveSettings, generatedFilters, shownFilters, publishConfigPatch, routeModel, routePermission } from '../builder/builder.controller.js';
 import { PROTECTED_ROUTES } from '../builder/validate.js';
 import { runInScope, TenantScope } from '../../functions/tenantScope.function.js';
 import DashboardConfig from '../../models/builder/dashboardConfig.model.js';
@@ -24,6 +24,7 @@ import { AUTOMATION_INSTRUCTIONS, AUTOMATION_TOOLS } from './automations.tools.j
 import { EMAIL_DESIGN_INSTRUCTIONS, EMAIL_DESIGN_TOOLS } from './emailDesigns.tools.js';
 import { COMPONENT_TOOLS } from './components.tools.js';
 import { ROW_MENU_HELP, rowMenuOf, rowMenuText } from './rowMenu.js';
+import { FILTERS_HELP, filtersText, filtersView, pageFiltersOf } from './pageFilters.js';
 import { createMcpRouter } from './transport.js';
 import { CONTENT_INSTRUCTIONS, CONTENT_TOOLS } from './content.tools.js';
 import { STORE_INSTRUCTIONS, STORE_TOOLS } from './store.tools.js';
@@ -405,7 +406,7 @@ const TOOLS: ToolDef[] = [
 	{
 		name: 'get_model',
 		title: 'Get a model',
-		description: 'One model in detail: its fields, its page (table columns, form sections and pages, detail tabs) and the models that link to it.',
+		description: 'One model in detail: its fields, its page (table columns, filters, form sections and pages, detail tabs) and the models that link to it.',
 		scope: 'read',
 		inputSchema: { type: 'object', required: ['name'], properties: { name: { type: 'string' } } },
 		annotations: { readOnlyHint: true, openWorldHint: false },
@@ -415,12 +416,14 @@ const TOOLS: ToolDef[] = [
 			const m = catalog.find(c => c.name.toLowerCase() === name || c.title.toLowerCase() === name || c.route === name);
 			if (!m) return { text: `No model named “${args?.name}”. Call list_models to see them.`, isError: true };
 			const config = await effectiveConfig(req.app, m.route);
+			const filters = shownFilters(req.app, m.route, config);
 			const linkedBy = catalog.flatMap(c => c.fields.filter((f: any) => f.ref === m.name).map((f: any) => `${c.name}.${f.key}`));
 			const data = {
 				...m,
 				page: {
 					url: caller.page(m.route),
 					table: config?.table || [],
+					filters: filtersView(filters),
 					tabs: (config?.viewTabs || []).map((t: any) => ({ title: t.title, related: t.related, field: t.foreignField || t.localField, ...(t.via?.route && { via: t.via.route }) })),
 					linkedRelationships: config?.linkedRelationships || [],
 					rowMenu: config?.route?.menu || [],
@@ -436,6 +439,7 @@ const TOOLS: ToolDef[] = [
 					'|---|---|---|---|',
 					...m.fields.map(kindLine),
 					`Table columns: ${(data.page.table || []).join(', ') || '—'}`,
+					`Filters: ${filtersText(filters) || '—'}`,
 					`Tabs: ${data.page.tabs.map((t: any) => t.title).join(', ') || '—'}`,
 					`Row menu (⋯ on each row): ${rowMenuText(data.page.rowMenu) || '—'}`,
 					formPagesText(config),
@@ -539,7 +543,7 @@ const TOOLS: ToolDef[] = [
 		name: 'update_page',
 		title: 'Change a page layout',
 		description:
-			'Changes an existing page: its table columns, the row menu (the ⋯ buttons on each row — Download PDF, Mark as paid, Add payment…, each shown only on the rows that match), create/edit form sections, the form in pages (a stepper: Basic info → Pricing → … with an optional Review page), detail-page sections, add-button title, user guidelines, Bulk upload (on/off and its options), or its Linked Relationships (rules that update the records it picks on save). Published straight away (a version is kept in the route builder). Field keys must be the model’s.',
+			'Changes an existing page: its table columns, the filters above the table, the row menu (the ⋯ buttons on each row — Download PDF, Mark as paid, Add payment…, each shown only on the rows that match), create/edit form sections, the form in pages (a stepper: Basic info → Pricing → … with an optional Review page), detail-page sections, add-button title, user guidelines, Bulk upload (on/off and its options), or its Linked Relationships (rules that update the records it picks on save). Published straight away (a version is kept in the route builder). Field keys must be the model’s.',
 		scope: 'build',
 		inputSchema: {
 			type: 'object',
@@ -547,6 +551,21 @@ const TOOLS: ToolDef[] = [
 			properties: {
 				route: { type: 'string', description: 'The page’s route, e.g. "leaverequests"' },
 				table: { type: 'array', items: { type: 'string' }, description: 'Column keys, in order' },
+				filters: {
+					description: FILTERS_HELP,
+					type: 'array',
+					maxItems: 40,
+					items: {
+						anyOf: [
+							{ type: 'string' },
+							{
+								type: 'object',
+								required: ['field'],
+								properties: { field: { type: 'string' }, type: { type: 'string', enum: ['has-value'] }, label: { type: 'string' }, title: { type: 'string' } },
+							},
+						],
+					},
+				},
 				rowMenu: {
 					description: `The table's row menu — the ⋯ buttons on each row. Replaces the whole menu, in order: read it first with get_model (page.rowMenu) and send back what should stay. Each item: { type, title, showIf?: [{field, op: is|not|in|gt|gte|lt|lte|contains|empty|filled, value}], showMatch?: "all"|"any" (default all) — the item shows only on rows that match, ...its parameters }. Types: ${ROW_MENU_HELP}. download-pdf's template is a template id or exact name from list_pdf_templates. A paid bill gets a receipt and an unpaid one an invoice: {type:"download-pdf", title:"Download receipt", template:"<receipt id>", showIf:[{field:"status", op:"is", value:"paid"}]} and {type:"download-pdf", title:"Download invoice", template:"<invoice id>", showIf:[{field:"status", op:"not", value:"paid"}]}.`,
 					type: 'array',
@@ -701,6 +720,13 @@ const TOOLS: ToolDef[] = [
 				if (r.problems) return { text: ['The row menu wasn’t saved:', ...r.problems.map(p => `- ${p}`)].join('\n'), isError: true };
 				menu = r.items;
 			}
+			let filters: any[] | undefined;
+			if (args?.filters !== undefined) {
+				const model = (await modelCatalog(req.app)).find(c => c.route === route);
+				const r = pageFiltersOf(args.filters, { fields: model?.fields || [], current: shownFilters(req.app, route, await effectiveConfig(req.app, route)), generated: generatedFilters(req.app, route) });
+				if (r.problems) return { text: ['The filters weren’t saved:', ...r.problems.map(p => `- ${p}`)].join('\n'), isError: true };
+				filters = r.items;
+			}
 			// Form in pages: the pages, and every section's page checked against them before anything is saved.
 			let steps: Exclude<ReturnType<typeof formStepsOf>, string> | undefined;
 			if (args?.formSteps !== undefined) {
@@ -761,6 +787,7 @@ const TOOLS: ToolDef[] = [
 							const { bulkUpload, ...rest } = next.route || {};
 							next.route = upload ? { ...rest, bulkUpload: upload } : rest;
 						}
+						if (filters) Object.assign(next, { filters, ownFilters: true });
 						if (menu) next.route = { ...(next.route || {}), menu };
 						if (steps === false) {
 							if (next.formSteps) next.formSteps = { ...next.formSteps, enabled: false };
@@ -781,7 +808,7 @@ const TOOLS: ToolDef[] = [
 				return { text: e?.message || 'Could not change the page', isError: true };
 			}
 			return {
-				text: `Updated /${route}: ${caller.page(route)}${menu ? `\nRow menu: ${rowMenuText(menu) || 'empty'}` : ''}${
+				text: `Updated /${route}: ${caller.page(route)}${filters ? `\nFilters: ${filtersText(filters) || 'none'}` : ''}${menu ? `\nRow menu: ${rowMenuText(menu) || 'empty'}` : ''}${
 					steps ? `\nForm in ${steps.steps.length} pages: ${steps.steps.map(p => `${p.title} [${p.key}]`).join(' → ')}${steps.review ? ' → Review' : ''}` : steps === false ? '\nForm pages: off' : ''
 				}${bad.length ? `\nSkipped unknown keys: ${[...new Set(bad)].join(', ')}` : ''}${
 					noGuidelines ? '\nGuidelines not saved: this page has no table header to show them from.' : ''

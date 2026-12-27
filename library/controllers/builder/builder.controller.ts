@@ -19,7 +19,7 @@ import { effectiveSource, getGlobalSources, invalidateRoute } from '../../functi
 import { PROTECTED_ROUTES, checkSettings, validateDraft, withSystemFields } from './validate.js';
 import { checkLinkedRelationships } from './linkedCheck.js';
 import { formulasOf, isFormulaType, recalculateFormulas, subFieldsOf } from '../../functions/formula.function.js';
-import { scopeKey } from '../../functions/tenantScope.function.js';
+import { currentScope, scopeKey } from '../../functions/tenantScope.function.js';
 
 type Kind = 'settings' | 'config';
 const KINDS: Kind[] = ['settings', 'config'];
@@ -75,6 +75,23 @@ const codeFor = (app: any, route: string) => {
 		config: resource || filterEntry ? configToData(resource?.source.frontendConfig, codeFilters) : null,
 	};
 };
+
+/** The filters a route's own model settings give it, whatever the page now shows. */
+export const generatedFilters = (app: any, route: string): any[] => codeFor(app, route).config?.filters || [];
+
+/** The filters a page shows now (getFilters): in a project its saved ones count only once somebody set them. */
+export const shownFilters = (app: any, route: string, config: any): any[] =>
+	Array.isArray(config?.filters) && (!currentScope()?.project || config.ownFilters) ? config.filters : generatedFilters(app, route);
+
+/** What makes two filter lists the same to people, whichever way each was written down. */
+const filtersSignature = (filters: any): string =>
+	JSON.stringify(
+		(Array.isArray(filters) ? filters : []).map((f: any) => {
+			const category = f.category || 'default';
+			const key = category === 'model' ? f.key || 'name' : category === 'distinct' ? f.key || f.name : '';
+			return [f.field || f.name, f.type, f.label || '', f.title || '', category, key, (category === 'model' && f.model) || '', category === 'default' ? (f.options || []).map((o: any) => [o.value, o.label]) : [], f.roles || []];
+		})
+	);
 
 const kind = (value: any): Kind | null => (KINDS.includes(value) ? value : null);
 
@@ -320,7 +337,8 @@ export const publishBuilderRoute = async (req: any, res: Response): Promise<Resp
 		let recalculated: number | undefined;
 		for (const { k, doc } of pending) {
 			const before = k === 'settings' ? formulaSignature(doc.data) : '';
-			doc.data = checked.get(k);
+			const own = k === 'config' && (doc.data?.ownFilters || filtersSignature((doc.data || codeFor(req.app, route).config)?.filters) !== filtersSignature(checked.get(k)?.filters));
+			doc.data = own ? { ...checked.get(k), ownFilters: true } : checked.get(k);
 			doc.draft = null;
 			doc.version = (doc.version || 0) + 1;
 			doc.publishedAt = new Date();

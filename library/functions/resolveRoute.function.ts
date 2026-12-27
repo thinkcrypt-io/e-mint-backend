@@ -168,7 +168,7 @@ export const resolveRoute = async (key: string | null, code: CodeRoute): Promise
 
 	// A RouteConfig that holds only filters (seeded for a route without a
 	// config file) doesn't make the route a generic page.
-	const { filters, ...configRest } = config?.data || {};
+	const { filters, ownFilters, ...configRest } = config?.data || {};
 	if (config && Object.keys(configRest).length) {
 		resolved = { ...resolved, frontendConfig: configRest };
 		resolved.sources = { ...resolved.sources, config: 'db' };
