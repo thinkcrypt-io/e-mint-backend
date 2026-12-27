@@ -10,6 +10,7 @@ import { hadesDefaults } from '../library/functions/hades.function.js';
 import { SiteReadError, readBusinessSite } from '../library/functions/hadesSite.function.js';
 import hadesBillingRouter from './hadesBilling.router.js';
 import hadesKnowledgeRouter from './hadesKnowledge.router.js';
+import { hadesUsage } from '../library/functions/hadesPay/usage.js';
 import { analysisView, estimateSiteAnalysis, isRunning, runSiteAnalysis, useSitePages } from '../library/functions/hadesSiteAnalysis.function.js';
 
 /**
@@ -25,6 +26,7 @@ import { analysisView, estimateSiteAnalysis, isRunning, runSiteAnalysis, useSite
  *   POST /site-estimate { url? } → what an AI analysis of the website will cost (reads its pages) — HD-33
  *   /billing          credits, plan and buying them (hadesBilling.router.ts) — HD-24
  *   /knowledge        learning from files and websites, paid in credits (hadesKnowledge.router.ts) — HD-35
+ *   GET  /usage?tz=   credits left, what used them in 30 days, and today's limits (hadesPay/usage.ts) — HD-36
  *   PUT  /site-mode   { mode: 'pages' | 'analysis' } → 'analysis' starts the AI reading the site in the background
  */
 const router = express.Router({ mergeParams: true });
@@ -44,6 +46,15 @@ const check = (schema: Joi.Schema, body: any) => {
 	if (error) throw new TenancyError(400, error.details[0].message.replace(/"/g, ''));
 	return value;
 };
+
+router.get(
+	'/usage',
+	handle(async (req: any) => {
+		if (req.project?.edition !== 'hades') throw new TenancyError(404, 'This project isn’t a Hades.');
+		if (!grants(req.permissions, ['build']) && !grants(req.permissions, ['manage-projects'])) throw new TenancyError(403, 'Your role can’t see usage');
+		return hadesUsage(req.project, { tz: String(req.query?.tz || '').slice(0, 60), everyHades: grants(req.permissions, ['manage-organization']) });
+	})
+);
 
 export const SETUP_STEPS = ['business', 'agent', 'knowledge', 'skills', 'power', 'test', 'install'] as const;
 

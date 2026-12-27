@@ -96,10 +96,18 @@ const toTurns = (history: { role: string; text: string }[]): Turn[] => {
 	return turns;
 };
 
-const startOfDay = () => {
+/** The day the daily limit counts: the server's, which is UTC. */
+export const startOfDay = () => {
 	const d = new Date();
 	d.setHours(0, 0, 0, 0);
 	return d;
+};
+
+/** Answers a day. On Hades AI the platform pays, so the owner's own limit can only go below the super admin's cap (HD-34). */
+export const dailyLimitOf = async (s: any): Promise<{ limit: number; by: 'owner' | 'hades' }> => {
+	const own = s?.dailyLimit || 500;
+	const cap = s?.provider === HADES_AI ? await hadesDailyCap() : Infinity;
+	return cap < own ? { limit: cap, by: 'hades' } : { limit: own, by: 'owner' };
 };
 
 /** onAnswering: called once the bot is going to answer (not paused, not closed) — e.g. Messenger's typing dots */
@@ -162,8 +170,7 @@ export const reply = async ({ project, channel, externalId, text, name, phone, p
 	let answer = '';
 	let out: AskResult | null = null;
 	const today = await m.messages.countDocuments({ role: 'assistant', createdAt: { $gte: startOfDay() } });
-	// On Hades AI the platform pays, so the owner's own limit can only go below the super admin's cap (HD-34)
-	const limit = s.provider === HADES_AI ? Math.min(s.dailyLimit || 500, await hadesDailyCap()) : s.dailyLimit || 500;
+	const { limit } = await dailyLimitOf(s);
 	// Hades AI is paid in credits (HD-23); out of them, the customer gets the fallback line
 	const power = s.provider === HADES_AI && today < limit ? await powerOf(project) : null;
 	if (today < limit && power?.ok !== false) {

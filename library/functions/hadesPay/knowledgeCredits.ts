@@ -19,6 +19,9 @@ import { liveWallet } from './wallet.js';
  * build that fails takes nothing, and one that's stopped takes what was written until then.
  */
 
+/** The most one Hades learns from: files, websites, and pages of each website. */
+export const KNOWLEDGE_LIMITS = { files: 50, websites: 10, pages: 1000 };
+
 type Offer = { value: string; tokens: { low: Usage; high: Usage } };
 
 /** What customers see for each model: how it writes, not whose it is. */

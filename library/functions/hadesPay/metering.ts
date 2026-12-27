@@ -141,7 +141,7 @@ const warn = (wallet: any, project: any) => {
 const DAY = 24 * 3600 * 1000;
 const WINDOW = 30;
 
-const zoneOf = (tz?: string) => {
+export const zoneOf = (tz?: string) => {
 	try {
 		return new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC' }).resolvedOptions().timeZone;
 	} catch {

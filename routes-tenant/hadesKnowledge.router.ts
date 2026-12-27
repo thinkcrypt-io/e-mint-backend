@@ -4,7 +4,7 @@ import WebExtraction from '../library/models/tenancy/webExtraction.model.js';
 import ChatbotSettings from '../library/models/tenancy/chatbotSettings.model.js';
 import { forgetKnowledge } from '../library/functions/chatbot/knowledge.js';
 import type { Owner, What } from '../library/functions/extract/owner.js';
-import { canWrite, forCustomer, offerFor, reserve, writerName } from '../library/functions/hadesPay/knowledgeCredits.js';
+import { canWrite, forCustomer, KNOWLEDGE_LIMITS as LIMITS, offerFor, reserve, writerName } from '../library/functions/hadesPay/knowledgeCredits.js';
 import { planRuns, walletOf } from '../library/functions/hadesPay/wallet.js';
 import { hadesPricing } from '../library/functions/hadesPricing.function.js';
 import { rateLimit } from '../library/functions/rateLimit.function.js';
@@ -26,8 +26,6 @@ import { webExtractionRoutes } from '../routes-admin/webExtraction.router.js';
  * is a 402. Same roles as the chatbot (build or manage-projects); changes need Hades switched on.
  */
 const router = express.Router({ mergeParams: true });
-
-const LIMITS = { files: 50, websites: 10, pages: 1000 };
 
 router.use((req: any, res, next) => {
 	if (req.project?.edition !== 'hades') return res.status(404).json({ message: 'This project isn’t a Hades.' });

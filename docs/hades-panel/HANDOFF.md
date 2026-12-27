@@ -5,7 +5,7 @@ Keep this current after every change (Handoff + Status).
 ## Where things are
 
 - Plan and decisions: `README.md` (D3: mint-hades is a mint-tenant copy with the Hades theme).
-- Work orders: `WORK_ORDERS.md` (HD-01…HD-35).
+- Work orders: `WORK_ORDERS.md` (HD-01…HD-37).
 - App: `e-mint/mint-hades` → github `aiasifistiaque/mint-hades` (private), Vercel project `mint-hades`
   (prj_v43S1OIdAn7pP2L5G1p7Lib9567o), **https://hades.mintapp.dev**. Push to `main` = deploy. Port 3800 locally
   (`mint-hades` in e-mint/.claude/launch.json). No node_modules of its own yet: `npm install` before `npm run dev`
@@ -13,6 +13,9 @@ Keep this current after every change (Handoff + Status).
 
 ## Status (2026-12-27)
 
+- **HD-36 Usage and HD-37 pages instead of tabs: built, not deployed** (2026-12-27). Deploy the backend first (it also has
+  MB-11, deleting a Page's chats on disconnect), then mint-hades, mint-tenant, mint-docs, mint-ai-website and mint-webpage:
+  the guides and both privacy policies describe what the backend does. Without the backend, Usage says "isn't available yet".
 - **HD-35 done and deployed** (2026-12-27): Knowledge tab learns from files and websites for credits; package credits on
   Knowledge and Billing. As built in `WORK_ORDERS.md`. Next: one real build on prod to compare the estimate with what it took.
 - **Never point a smoke test or a crawl at a live storefront** (tech.tcrypt.site and the like): each page asks the prod API for
