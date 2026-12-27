@@ -8,13 +8,13 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-27)
 
-**2026-12-27 — WO-64 The super admin's MCP + Settings → Connect AI.** The admins' `/mcp` also has the platform's tools
+**2026-12-27 — WO-64 The super admin's MCP + Settings → Connect AI (deployed 2026-12-27, v351; sidebar link seeded on prod).** The admins' `/mcp` also has the platform's tools
 (`mcp/platform.tools.ts`, `only: 'admin'`): overview, organizations, tenant projects and users, waitlist, support tickets.
 Reads need the key's `data` scope, changes the new `manage` scope (never on a project's key), and each tool checks the page's
 own permission. Admin page `/connect-ai` (`/model-builder/connect` still shows it), guide `/docs/connect-ai`, sidebar link by
 `scripts/seedConnectAi.js`. Smoke `platform-mcp.mjs`. Existing connectors need a new key with the new switches.
 
-**2026-12-27 — WO-63 A page's filters over MCP (not deployed).** `update_page { filters }` sets the filter row
+**2026-12-27 — WO-63 A page's filters over MCP (deployed 2026-12-27, v351).** `update_page { filters }` sets the filter row
 (`mcp/pageFilters.ts`), with `has-value` filters ("Has email" → `email_exists`); `get_model` lists `page.filters`. Project
 pages never read their saved filters (`filterRouteKey` knew only `/admin/api`); they do now, but only with `ownFilters: true`
 on the config, set by update_page or by a page-builder publish that changes the filters. Smoke `page-filters.mjs`.
