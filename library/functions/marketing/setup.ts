@@ -180,6 +180,8 @@ export const saveSms = async (req: any, body: any) => {
 	if (!g.ready) throw new TenancyError(400, `${g.name} is coming soon. For now you can send SMS in Bangladesh, through BulkSMSBD.`, 'gateway_coming');
 	const was = await connectionDoc();
 	const mine = was?.gateway === g.id ? was : null;
+	// Read before the new ones are put in: they may be the same object.
+	const old = mine && keysOf(g, mine);
 	const credentials = asObject(mine?.credentials);
 	const shown = asObject(mine?.public);
 	for (const f of g.fields) {
@@ -200,6 +202,9 @@ export const saveSms = async (req: any, body: any) => {
 	const price = body?.price === undefined || body?.price === '' ? mine?.price || g.price.from : Number(body.price);
 	if (!Number.isFinite(price) || price < 0 || price > 1000) throw new TenancyError(400, 'The price of one SMS is a number, like 0.35.');
 	const b = await g.balance!({ keys });
+	// A mistyped key doesn't take the place of one that works: scheduled campaigns still need it.
+	if (!b.ok && old && mine.test?.ok && mine.test.keysHash === hashOf(g, old) && !mine.balance?.error && hashOf(g, keys) !== hashOf(g, old))
+		throw new TenancyError(400, `${b.message} Nothing was changed: the key you had is still in use.`, 'key_refused');
 	await settingsReady();
 	await MessagingConnection.updateOne(
 		{ channel: 'sms', gateway: g.id },

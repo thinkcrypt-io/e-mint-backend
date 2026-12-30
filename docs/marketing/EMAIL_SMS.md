@@ -247,6 +247,7 @@ All read or searched 2026-12-30; prices change.
 - **BulkSMSBD's answers are partly undocumented**: the balance field and per-number results of `smsapimany` are read
   leniently and were only tested against the stub. Before the first real campaign: connect a real account, send the test,
   then one campaign to two or three own numbers, and compare the report with BulkSMSBD's panel. §7's questions still stand.
+- **A mistyped API key never replaces a working one**: saving is refused and the old key stays in use.
 - **`marketing` is a reserved page name** in projects now. A project that already has a page at `marketing` would be hidden by
   the section: look for one before deploying.
-- Smoke: `scripts/tenancy-smoke/marketing.mjs` (96 checks) with `sms-stub.mjs`; nothing is sent outside the stub.
+- Smoke: `scripts/tenancy-smoke/marketing.mjs` (103 checks) with `sms-stub.mjs`; nothing is sent outside the stub.

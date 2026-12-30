@@ -1883,7 +1883,8 @@ appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and 
   `routes-public/smsLinks.ts`; `tenantNav` (section only when on), `tenantPermissions`, `projectLifecycle` (deleted with the project).
 - mint-tenant: `src/app/marketing/**`, `widgets/_components/MarketingCard.tsx`, `store/services/marketingApi.ts`.
 - mint-docs `/marketing`; mint-webpage `/l/:code` rewrite, feature, changelog.
-- Verified: `marketing.mjs` 96; widgets, widgets-setup, panel-users, commerce-panel, business, mail, demo-logins, navsearch,
+- Verified: `marketing.mjs` 103; widgets, widgets-setup, panel-users, commerce-panel, business, mail, demo-logins, navsearch,
   webhooks pass. `projects`, `project-invites` and `access` fail the same checks without this change (their expectations are
   older than the website kit and project deletion). Set-up, import (paste and Excel), compose, send, report, calendar drag, rule groups
-  and turning off were clicked through in Chrome, desktop and phone.
+  and turning off were clicked through in Chrome, desktop and phone; Undo, Settings, saved messages, contacts from a page, pause and
+  carry on, and every page in dark mode the same day.

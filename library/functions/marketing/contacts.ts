@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import ModelDefinition from '../../models/builder/modelDefinition.model.js';
 import { CampaignRecipient, MarketingCampaign, MarketingContact, MarketingGroup, MarketingSettings } from '../../models/tenancy/marketing.model.js';
 import { TenancyError, isId } from '../tenancy.function.js';
 import { currentScope } from '../tenantScope.function.js';
@@ -237,8 +238,11 @@ export const getContact = async (id: any) => {
 	if (!c) throw new TenancyError(404, 'This contact isn’t here any more.');
 	const sent: any[] = await CampaignRecipient.find({ contact: c._id }).sort({ createdAt: -1 }).limit(50).lean();
 	const names = new Map((await MarketingCampaign.find({ _id: { $in: sent.map(s => s.campaign) } }, { name: 1 }).lean()).map((x: any) => [String(x._id), x.name]));
+	// The page they came from by its name, still known after it's no longer read.
+	const page: any = c.source?.route && (await ModelDefinition.findOne({ route: c.source.route }, { title: 1, name: 1 }).lean());
 	return {
 		...view(c),
+		...(page && { source: { ...c.source, title: page.title || page.name } }),
 		sent: sent.map(s => ({ _id: String(s._id), campaign: String(s.campaign), name: names.get(String(s.campaign)) || 'Deleted campaign', state: s.state, reason: s.reason || '', at: s.sentAt || s.createdAt, clicked: !!s.clickedAt, stopped: !!s.stoppedAt })),
 	};
 };

@@ -56,6 +56,8 @@ ok('the test goes out (Bangla digits)', r.body.ok === true && (await stub('/sent
 r = await m('POST', '/on');
 ok('turned on', r.body.status === 'on', r.body?.message);
 ok('the section appears', (await section()).join() === 'Dashboard,Campaigns,Calendar,Contacts,Groups,Saved messages,Settings', (await section()).join());
+r = await m('PUT', '/sms', { country: 'BD', gateway: 'bulksmsbd', keys: { apiKey: 'mistyped' } });
+ok('a mistyped key doesn’t replace the working one', r.status === 400 && /still in use/.test(r.body?.message) && (await m('GET', '/')).body.sms.tested === true, r.body?.message);
 r = await m('PUT', '/sms', { country: 'BD', gateway: 'bulksmsbd', keys: { senderId: '8809617000002' } });
 ok('changing the sender asks for a new test', r.body.sms.tested === false && r.body.problems.length === 1);
 await m('PUT', '/sms', { country: 'BD', gateway: 'bulksmsbd', keys: { senderId: '8809617000001' } });
@@ -129,6 +131,10 @@ r = await m('GET', '/sources');
 ok('the page is offered with its phone guessed', r.body.choices.find(c => c.route === membersRoute)?.guess.phone === 'mobile', JSON.stringify(r.body.choices?.map(c => c.route)));
 r = await m('POST', '/sources', { route: membersRoute, fields: { name: 'name', phone: 'mobile' }, details: ['city'], group: '', agreed: true });
 ok('its people come in', r.body.doc?.[0]?.people === 1 && r.body.doc[0].skipped === 1, JSON.stringify(r.body.doc || r.body));
+{
+	const one = (await m('GET', '/contacts?search=Member')).body.doc[0];
+	ok('a contact names the page it came from', (await m('GET', `/contacts/${one._id}`)).body.source.title === 'Members', JSON.stringify(one?.source));
+}
 await member({ name: 'Member Two', mobile: '01611000555', city: 'Dhaka' });
 const id1 = m1.doc?._id || m1._id;
 await call('PUT', `/tenant/api/p/${project._id}/${membersRoute}/${id1}`, { name: 'Member One B', mobile: '01611000446' }, t);

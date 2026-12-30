@@ -2156,5 +2156,5 @@ Decisions D14–D17 (README).
 - Marketing widget for the team, BulkSMSBD on each project's own account, contacts, groups, campaigns, calendar, dashboard and
   stop links (`library/functions/marketing/`, `routes-tenant/marketing.router.ts`, `routes-public/smsLinks.ts`); `marketing` is a
   reserved page name; see WORK_ORDERS WO-65 and `docs/marketing/EMAIL_SMS.md` §15.
-- Verified with `marketing.mjs` (new, 96 checks) against `sms-stub.mjs`. No migration. Not deployed; mint-webpage's `/l/:code`
+- Verified with `marketing.mjs` (new, 103 checks) against `sms-stub.mjs`. No migration. Not deployed; mint-webpage's `/l/:code`
   rewrite goes live before the first campaign.
