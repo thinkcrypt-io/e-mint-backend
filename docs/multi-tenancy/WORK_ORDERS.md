@@ -8,7 +8,9 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-30)
 
-**2026-12-30 — WO-65 SMS marketing (docs/marketing/EMAIL_SMS.md ES-02…ES-09; not deployed).** A **Marketing** widget for the
+**2026-12-30 — WO-65 SMS marketing (docs/marketing/EMAIL_SMS.md ES-02…ES-09; website and backend v354 deployed 2026-12-31, **mint-tenant and mint-docs held**:
+mintapp.shop, the default address of the stop and short links, expired 2026-11-27 and shows a parking page. Renew it, or set `SHORT_LINK_BASE`
+(www.mintapp.site/l and www.mintapp.dev/l both work) before the panel goes out. v354 also carries MB-11 and HD-36's backend).** A **Marketing** widget for the
 team: Widgets → Add a widget → Marketing → connect BulkSMSBD (the project's own account), test, business, turn on. Then a
 Marketing sidebar section: dashboard, campaigns, calendar, contacts, groups, saved messages, settings. Three permissions:
 `marketing:view|write|send`. Sending is a locked tick in the web server (`functions/marketing/engine.ts`, started in
