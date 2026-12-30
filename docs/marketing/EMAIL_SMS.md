@@ -1,0 +1,252 @@
+# Email & SMS marketing — plan
+
+Status: **ES-01…ES-09 built 2026-12-30 (SMS, WO-65), not deployed.** The user's go-ahead: "SMS first. Build the widget,
+set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-10. What differs from the plan is in §15.
+Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
+`README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
+tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
+
+## 1. The user's words (2026-12-30)
+
+> on mint tenant, plan email/sms marketing widget. plan an extensive widget. Scheduled email/sms. write sms and
+> schedule the delivery, same for email. for sms gateway for now only we'd have bangladeshi, bulksmsbd that we
+> already have. plan other sms gateways internationally. emails should have options to design emails easy and fast -
+> the designer. sms should have word count. the marketing pages should be very easy to use so that people do not face
+> any difficulty. take reference from email/sms marketing applications which are the best globally. marketing tab
+> should have contacts/contact groups etc
+
+Then, after seeing the first version:
+
+> instead of every project having the section, must have widget, in the widget should have configuration, like sms +
+> email or just email then connect the email, choose sms country/provider. and then after configure a sidebar category
+> with items would appear that would help in the marketing campaign, also a marketing dashboard under the section, which
+> shows the calendar, marketing stuffs, analytics and all.
+
+## 2. The idea in six lines
+
+0. **Marketing is a widget.** Add it in Widgets, choose SMS, email or both, connect them, turn it on. Only then does a **Marketing** section appear in the sidebar.
+1. The section opens on a **Dashboard** (calendar, numbers, what's next). Under it: Campaigns, Calendar, Contacts, Groups, Templates, Settings.
+2. Email and SMS work the same way: **Who → Message → When → Check and send**. Learn one, know both.
+3. The panel always says, before sending, how many people get it, how many SMS that is, about what it costs and when it ends.
+4. Nobody starts from an empty page: emails start from a ready design in the business's own logo and colours.
+5. Every project sends through its own accounts (BulkSMSBD, email), as couriers and email accounts do today.
+
+## 3. What we take from the best apps
+
+| App | What it does well | What we do |
+|---|---|---|
+| Mailchimp | The campaign builder is a checklist; each finished part gets a tick, in any order | Four steps, each ticked when ready, any step can be opened; the draft saves itself |
+| Klaviyo | Counts characters and parts as you type (160 / 70), shortens links to count clicks, quiet hours, doesn't message the same person twice in 24 hours | All four, plus a word count and the cost in taka |
+| Brevo | Quick to a first campaign; email and SMS side by side in every plan | One Campaigns page for both; the dashboard shows what's left before a first send |
+| Omnisend | Email and SMS built around a store's orders | Product and coupon blocks, orders and revenue in the report (stores) |
+
+What we leave out on purpose: Mailchimp's audiences + segments + tags + groups. We have **contacts** and **groups**, nothing else.
+
+## 4. What exists already (checked 2026-12-30)
+
+| Piece | Where | Use |
+|---|---|---|
+| Email accounts per project (SMTP, test, default) | M-14 `mailAccount.model.ts`, `mail.function.ts` | Campaign emails go out through them; needs a separate username and an hourly / daily limit (ES-10) |
+| Email designs (logo, colours, footer) | M-03a `mailDesign.function.ts` | Becomes the **brand** every new email starts with |
+| BulkSMSBD sender | `library/controllers/marketing/sendSms.controller.ts` | The request only. It uses one key from env, plain `http`, and no log: the new adapter replaces it |
+| Drag-and-drop email editor + MJML renderer | SAMC CRM: `samc-crm/src/app/newsletters/[id]/edit/_editor` (≈ 2,700 lines), `samc-crm-backend/services/newsletter` (doc, email, lint, merge tags) | Moved into Mint. Same Chakra v3 panel library. Rich text in place and the image picker (their NL-07) aren't built there yet, so they are built here |
+| Minute tick with a lock, one job at a time | `automationDue.function.ts` | Same pattern sends campaigns |
+| Phone clean-up | courier code | Moves to `library/functions/phone.ts` (MK4), extended to all countries |
+| DNS checks (SPF, MX…) | `/tools/email-check` | "Is this address ready for bulk email?" (ES-10) |
+| Old `SendBulkSmsModal`, `buldSmsController` | old platform | Not used: it marks SMS "delivered" without knowing, and rounds Bangla parts wrongly |
+
+## 5. Decisions
+
+| # | Decision |
+|---|---|
+| E1 | **Marketing is a widget, off by default.** Any project type can add it (Widgets → Add a widget → Marketing); nothing about it shows anywhere until it is set up. Mint-tenant first; the commerce panel and the panel app follow in ES-20. |
+| E1a | **A second kind of widget.** Today's widgets go on the customer's website: each has a snippet, and its settings are read publicly by `mint.js`. Marketing is a tool for the team, with no snippet. The catalogue entry gets `kind: 'panel'`, and the picker has two headings: **For your website** and **For your team**. Its settings are **never** put in `SiteWidgets` (that document is public); they live in `MarketingSettings`, keys sealed in `MessagingConnection`. |
+| E1b | **Set-up, in the widget wizard people already know:** *Channels* (SMS and email / email only / SMS only) → *Email* (pick one of the project's email accounts, or connect one in the existing dialog, then a test) → *SMS* (choose the **country** you send to → the gateways that work there → key, sender ID, price per SMS → a test SMS and the balance) → *Your business* (name, address, logo, colours, time zone, sending hours; filled in from the project) → *Review and turn on*. Steps for a channel not chosen are skipped. It saves as you go and can be finished later. |
+| E1c | **It can only be turned on when every chosen channel has passed its test**, so the section never opens onto something that can't send. Turning it on goes straight to the Dashboard. |
+| E1d | **Only what was chosen is shown.** Email only: no SMS buttons, counters, balance or columns anywhere. Another channel, country or gateway is added later from Marketing → Settings, which is the same set-up. |
+| E1e | **Turning it off** hides the section and pauses what is scheduled, naming those campaigns first. **Removing it** cancels them. Both keep contacts, reports and unsubscribes, so adding it again picks up where it stopped; deleting the data is a separate, confirmed button. **Unsubscribe links in sent messages keep working either way.** |
+| E1f | **Who**: adding and setting up = people who may build (as widgets today) or manage the project. In the section, three new permissions: see marketing, write campaigns and contacts, **send**. Someone without *send* prepares a campaign and asks a manager to send it. |
+| E2 | **Contacts are their own list**, not the project's customer pages. One person = one contact, matched by email, then by phone. They come in five ways: typed; **Excel / CSV**; **from a page** (Customers, Leads… pick the page, the name / email / phone fields, and it stays in step); a sign-up form on the website; the public API. Unsubscribing a contact never changes the customer record. |
+| E3 | **Groups are the only way to sort people**, of two kinds: **picked by hand**, or **fills itself** by rules ("City is Dhaka", "Joined in the last 30 days", "Didn't open the last 3 emails"; stores add spent, orders, last order, bought product — the MK10 rules). A contact can be in many groups. A group shows how many can get SMS and how many can get email. |
+| E4 | **One campaign = one channel**, email or SMS, one or more groups, minus groups to leave out. People in two groups get it once. The list is frozen when sending starts; consent is checked again for each person at that moment. |
+| E5 | **Four steps, one draft**: Who, Message, When, Check and send. It saves by itself. A missing thing is said in words beside its step ("Connect BulkSMSBD first"), with the button that fixes it; Send is never just grey. |
+| E6 | **SMS counter**: words, characters, and how many SMS one message becomes. English 160 / 153 characters per part, Bangla or any special sign 70 / 67. It also catches the sign that turned an English message into a 70-character one (’ “ ” – ৳) and swaps it in one click. Names are counted at each person's real length in the Check step, so the total there is exact. Over 6 parts is refused. |
+| E7 | **The stop line**: marketing SMS end with `Stop: mintapp.shop/l/<8 letters>` (about 30 characters, counted). Bangladeshi gateways don't take replies, so "reply STOP" can't work there. This shortens MK9 / MK15's link: one path, the token knows what it is. |
+| E8 | **Emails start fast**, five ways: a **ready design** (12 starters: offer, new arrival, newsletter, event, Eid / Pohela Boishakh / New Year greeting, thank you, reminder, win-back…), a **quick email** (type the words, the brand does the rest), a **past email** copied, a **saved template**, or **blank**. All come in the project's logo, colours and footer. |
+| E9 | **The designer is blocks, not a free canvas**: heading, text, image, button, columns, products (stores), coupon (stores), gallery, video, quote, social, divider, space, footer. Drag in, click to edit in place, a short panel on the right. Undo, autosave, computer / phone preview. **What you preview is the real email** (server-rendered MJML). It can't be made to break in Outlook or on a phone, which a free canvas can. |
+| E10 | **Before-you-send check** for email: no subject, a picture without a description, an empty link, a button that goes nowhere, over 100 KB (Gmail cuts it), address missing from the footer. Problems open the block they are about. |
+| E11 | **When**: now, or a date and time in the project's time zone. "Now" waits 60 seconds with **Undo**. A scheduled one can be moved or cancelled until it starts, paused while it runs. Marketing SMS go out **9:00–21:00**: a time outside is moved to the next morning after telling the person. Repeats (every week, every month) come in ES-17. |
+| E12 | **It says when it will finish.** Each email account has an hourly and daily limit (presets: Private Email 500 an hour; the owner can change it). 5,000 emails at 500 an hour = about 10 hours, shown on Check and on the Calendar. Campaigns never use the last 10%, kept for order emails and password resets. |
+| E13 | **Bigger lists use a bulk email service through the same Email accounts page**: Amazon SES, Brevo, SendGrid, Mailgun and Resend all accept SMTP, so nodemailer stays (MD1′). It needs a username that isn't the address (SES, SendGrid) → ES-10. |
+| E14 | **Sending is a queue.** `CampaignRecipient` rows, claimed one batch at a time under a lock, so a restart carries on and nobody gets it twice. If the gateway doesn't answer, that batch is marked **"Not sure"** and is never sent again by itself: a second SMS costs money and annoys. It runs in the web server like the other ticks; it moves to its own dyno if memory or volume asks for it. The extraction worker isn't used: one big scan would hold up a 9:00 campaign. |
+| E15 | **Consent** per contact per channel: can receive / unsubscribed / bounced, with where and when. Imports ask one plain question: "Did these people agree to hear from you?" An unsubscribe is never undone by an import or sync. Stores keep MK8's choice (soft opt-in or opt-in only). |
+| E16 | **Don't pester**: people who got a campaign on the same channel in the last 24 hours are left out (Klaviyo's default), a switch in When. |
+| E17 | **Reports**: sent, delivered (where the gateway tells us), failed with reasons in words, opened ("about": Apple Mail opens everything), clicked per link, unsubscribed. Stores: orders and revenue (MK14). "Send again to people who didn't open" in ES-17. |
+| E18 | **Safety**: a test to yourself first; over 1,000 people asks you to type the number; an optional monthly SMS limit; a campaign stops itself when 10% of the first 200 fail, and says why. |
+| E19 | **Money**: the gateway bills the business. Mint shows an estimate from the price per SMS typed in Settings (gateways don't tell it over the API) and the balance left. Not enough balance is said in Check, before sending. |
+| E20 | **AI over MCP only** (the user's rule): the person's own AI can add contacts, write SMS and design emails as drafts, and send a test. Sending or scheduling is always done by a person in the panel. |
+| E21 | **Data**: shared, tenantScoped collections (the Atlas cap): `MarketingContact`, `MarketingGroup`, `MarketingCampaign`, `CampaignRecipient`, `EmailTemplate`, `MessagingConnection`, `ChannelMessage`, `ShortLink`, `MarketingSettings`, `MarketingDay`. Deleted with the project. |
+| E22 | **Explained everywhere**: a guide per page in mint-docs with a link on each card and dialog, in plain words. "Parts", "GSM-7", "DKIM" never appear without saying what they mean. |
+
+## 6. The pages
+
+**Dashboard.** What the section opens on. One period switch (7, 30, 90 days) for all of it, in this order:
+- *Buttons*: New SMS, New email.
+- *Needs attention*, only when there is something: low SMS balance, a failed campaign, a draft waiting for approval, a sending address that isn't ready.
+- *Numbers* against the period before: people you can reach, SMS sent and their cost, emails sent, opened, clicked, unsubscribed. Stores: orders and sales.
+- *Calendar*: this week and next, SMS and email in two colours; click a day to plan one, click a campaign to open it, drag to move.
+- *Chart*: messages sent per day or week, with clicks.
+- *Next out / going now*, with progress and the finish time.
+- *Last campaigns* side by side with their results, best links, contacts gained and lost, and the groups that react best.
+- Before the first send: two things to do instead (add contacts, make a campaign), so it is never a page of zeros.
+
+Numbers come from daily totals kept as things happen (`MarketingDay`), not counted from every message on each visit: the web server has 512 MB.
+
+**Campaigns.** One table: name, SMS or email, status (Draft, Scheduled, Sending, Paused, Sent, Stopped), people, clicked, date. Row menu: Edit, Copy, Move, Cancel, Report.
+- *Who*: groups to send to, groups to leave out, and the sum in words: "1,240 people. 1,312 in these groups, 41 have no mobile number, 23 unsubscribed, 8 got an SMS today."
+- *Message (SMS)*: the text, **Add name** and other details, **Add link** (shortened, clicks counted), saved messages, the counter, a phone showing the message as it arrives, *Send me a test*.
+- *Message (email)*: from, subject, preview line, and the design: start from §5 E8, then the designer full screen.
+- *When*: Now or Pick a time; quick choices (this evening 7:00, tomorrow 10:00, Friday 11:00).
+- *Check and send*: everything on one page, the exact number of SMS, about what it costs, the balance left, when it ends. One button: **Schedule for Fri 8 Jan, 11:00**.
+- *Report*: E17.
+
+**Calendar.** The dashboard's calendar full size: month and week; SMS and email in two colours; drag a scheduled one to another day; click a day to start one there.
+
+**Contacts.** Table with search and filters. Add one, import, bring in from a page, export. A contact's page: details, groups, can they get SMS / email, and everything they were sent, opened and clicked. *Import* is three steps: drop the file → match the columns (guessed) → see the result before saving ("812 new, 96 already here, 14 numbers aren't valid").
+
+**Groups.** Cards with a count of each. Make one by hand or by rules, with the people shown as the rules change.
+
+**Templates.** Saved emails and saved SMS; the 12 starters; Brand (logo, colours, font, footer, address).
+
+**Settings.** The widget's set-up again, one card per part. *SMS*: countries and gateways, sender ID, price per SMS, balance, test, which gateway for which country. *Email*: links to Email accounts, limits, "Is this address ready for bulk email?". *Rules*: sending hours, 24-hour rule, monthly limit, the stop line's wording, the unsubscribe page's words.
+
+## 7. BulkSMSBD (the only gateway at first)
+
+From its API page and FAQ, read 2026-12-30:
+
+- `POST https://bulksmsbd.net/api/smsapi` — one text to many numbers (comma-separated). `…/smsapimany` — a text of its own per number (names, stop links). `…/getBalanceApi` — balance.
+- `202` = accepted, **not delivered**. Every error code gets its own plain sentence: 1007 "Your BulkSMSBD balance is too low", 1002 "This sender ID isn't right or is switched off", 1012 "A brand-name sender can only send Bangla", 1032 "BulkSMSBD is blocking our server".
+- **Needs answers from BulkSMSBD's support** before ES-03 is finished: is there a delivery-report webhook or call (their login page shows one, their API page doesn't)? How many numbers per request (100 until we know)? Is the brand name (masking) allowed for offers?
+- **Server address:** BulkSMSBD can refuse servers whose IP isn't on its list, and recommends it. Heroku's address changes, so the owner must switch that check off, or Mint buys a fixed outgoing address (one add-on for all projects). The connect dialog explains it.
+- Prices on its site: number sender Tk 0.28–0.35, brand name Tk 0.48–0.55 + Tk 500 set-up. Brand names: A–Z and 0–9, up to 11, 3–5 working days.
+- Offers normally go from a number sender, in Bangla, between 9:00 and 21:00; a brand name is meant for service messages. This comes from industry articles and BulkSMSBD's own rules, **not from BTRC's text**, which we haven't seen. The composer warns when an offer is in English; it doesn't block.
+
+## 8. International gateways (planned, not in the first release)
+
+One adapter file per gateway behind one interface (README §5): fields to connect, test, balance, send one / many, delivery reports, replies. Adding one never touches campaigns.
+
+| Order | Gateway | For | Why | Watch out |
+|---|---|---|---|---|
+| Now | **BulkSMSBD** | Bangladesh | Already in Mint; about 100 times cheaper than international gateways there | No documented delivery report |
+| 1 | **Twilio** | Everywhere else | Widest coverage, best documented, test numbers, delivery reports, replies | US $0.0083 + carrier fee, UK $0.056, India $0.0832 per SMS |
+| 2 | **Any gateway** (fill in your own) | Local gateways anywhere | Paste the address, the fields and what "success" looks like; covers most small gateways with no code | Only public https addresses; needs a passing test |
+| 3 | **Infobip** | Gulf, Africa, Asia | Large international network | Prices by quote |
+| 4 | **Telnyx** | US and Canada in volume | US $0.004 + carrier fee, about half Twilio's | Registration as Twilio |
+| 5 | **MSG91** | Businesses inside India | Works with India's domestic registration (DLT) | Every sender name and template must be registered first |
+| Backup | **Alpha SMS / SSL Wireless** | Bangladesh | A second route when BulkSMSBD is down | Alpha SMS suspends English offers |
+
+Plivo, Vonage, Sinch and Bird do the same job as Twilio; one is added if a customer already has an account.
+
+**In set-up, the country comes first.** Choosing a country lists only the gateways that work there, cheapest first, with the price, what it needs and how long that takes. In the first release Bangladesh → BulkSMSBD is the only one that can be connected; the others show as "Coming". A project can add more countries.
+
+**The gateway follows the number.** `+880…` → BulkSMSBD, everything else → the project's international gateway; the owner can change it per country. Countries with no gateway are left out, and *Who* says so. An international gateway for Bangladesh gives a warning: Plivo lists $0.28–0.46 per SMS there, against about Tk 0.35.
+
+**Rules by country** sit in one table the composer reads:
+
+| Country | Before sending | In the message |
+|---|---|---|
+| Bangladesh | Sender ID from the gateway | Bangla for offers, 9:00–21:00, stop link |
+| US | The business registers itself and its messages (10DLC) in its own Twilio / Telnyx account; days to a week or more | "Reply STOP to opt out", replies handled |
+| UK | Nothing for most names; some protected brand names | Name as sender can't take replies → stop link |
+| India | From abroad: no DLT, but the sender shows as a foreign route. Domestic: DLT registration | No shortened links |
+
+These are what the gateways publish, not legal advice; the dialog links to the gateway's own page for each country.
+
+## 9. The email side: reaching the inbox
+
+- Gmail, Yahoo and Outlook want SPF, DKIM and DMARC from anyone sending 5,000 a day, one-click unsubscribe, and complaints under 0.3%. We hold every project to it: Settings checks the domain and shows the exact DNS lines to add.
+- Every campaign email has the one-click header, a visible unsubscribe link and the business's address. They can be styled, not removed.
+- An address that refuses mail for good is marked *bounced* and never mailed again. Over plain SMTP we only see refusals given at once; later ones need the bulk service's webhook (ES-18).
+- A `@gmail.com` sender gets a warning: Google limits it to a few hundred a day.
+- New sending addresses start gently: 200 on day one, doubling, as a suggestion.
+
+## 10. Not in this plan
+
+WhatsApp campaigns (MK-06 keeps it; the same four steps will take it as a third channel), a reply inbox (M-11), pop-ups, multi-branch journeys, buying phone numbers or SMS credit from Mint.
+
+## 11. What this replaces in the store marketing plan
+
+| Was | Now |
+|---|---|
+| MK-02 SMS channel | ES-03 |
+| MK-12 customer consent | ES-05; the store's own fields and checkout boxes stay MK-12 |
+| MK-13 segments | ES-09 (groups that fill themselves) |
+| MK-14 unsubscribe | ES-05 |
+| MK-15, MK-16 campaigns | ES-06, ES-07, ES-13; coupons and revenue ES-19 |
+| M-03 block templates, M-07, M-08 (docs/messaging) | ES-11 / ES-12, ES-05, ES-06…ES-13 |
+
+MK-03 (SMS in automations), MK-04 / MK-05 (order messages, ratings) and phases 2 and 4 stay as they are and use ES-03.
+
+## 12. Work orders
+
+Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test against a stub gateway (**never the live one**), a CHANGELOG entry and a commit.
+
+| WO | What | Size | Status |
+|---|---|---|---|
+| ES-01 | This plan | S | done 2026-12-30 |
+| **Phase 1 — the widget and SMS, start to finish** | | | |
+| ES-02 | The Marketing widget: `kind: 'panel'` in the catalogue, picker headings, set-up wizard, `MarketingSettings`, on / off / remove, sidebar section only when on (`project.router.ts` → `tenantNav`), permissions | M | done 2026-12-30, not deployed |
+| ES-03 | SMS step: country → gateway list, `MessagingConnection`, BulkSMSBD adapter, sealed key, balance, test, price, error sentences | M | done 2026-12-30, not deployed |
+| ES-04 | Contacts and Groups (by hand): models, table, contact page, Excel / CSV import, `phone.ts` | L | done 2026-12-30, not deployed |
+| ES-05 | Can receive / unsubscribed, short links, Mint-hosted unsubscribe page | M | done 2026-12-30, not deployed |
+| ES-06 | Campaign engine: freeze, queue, lock, hours, limits, undo, pause, stop, "not sure" | L | done 2026-12-30, not deployed |
+| ES-07 | SMS campaigns: four steps, counter, phone preview, saved messages, report | L | done 2026-12-30, not deployed |
+| ES-08 | **Dashboard** and Calendar: `MarketingDay` totals, numbers, calendar, chart, next out, last campaigns, needs attention | L | done 2026-12-30, not deployed |
+| ES-09 | Bring in from a page (stays in step), groups that fill themselves | M | done 2026-12-30, not deployed |
+| **Phase 2 — Email and the designer** | | | |
+| ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | open |
+| ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | open |
+| ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | open |
+| ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | open |
+| **Phase 3 — Growing** | | | |
+| ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | open |
+| ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | open |
+| ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | open |
+| ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
+| ES-18 | Bounce and complaint webhooks (SES, Brevo, SendGrid, Mailgun, Resend) | M | open |
+| ES-19 | Stores: product and coupon blocks, orders and revenue per campaign and on the Dashboard, shopping rules in groups | M | open |
+| ES-20 | MCP tools (drafts and tests only), commerce panel + panel app, marketing website | M | open |
+
+SMS goes first because it is shorter end to end and builds everything email needs: the widget, contacts, groups, consent, the queue, the four steps, the dashboard.
+
+## 13. Questions for the user
+
+1. SMS first, then email (as above), or email first? **SMS first** (2026-12-30).
+2. After BulkSMSBD, Twilio as the first international gateway?
+3. Someone asks BulkSMSBD's support the three questions in §7.
+
+## 14. Sources
+
+Mailchimp checklist: quickbooks.intuit.com help "Create, send regular email" · Klaviyo SMS: help.klaviyo.com 360035661191, 360040039971 · Brevo / Omnisend comparison (written by Omnisend): omnisend.com/blog/brevo-vs-mailchimp · BulkSMSBD: bulksmsbd.com/bulksms-api-bangladesh.php, /faq.php · Bangladesh practice: telerivet.com/blog/bangladesh-sms-compliance-btrc-masking, twilio.com/en-us/guidelines/bd/sms · Prices: twilio.com/en-us/sms/pricing/us, /gb, /in; plivo.com/sms/pricing/bd; telnyx.com/pricing/messaging; sms.net.bd/Pricing · Rules: twilio.com/en-us/guidelines/in/sms, /gb/sms; twilio.com/docs/messaging/compliance/a2p-10dlc · Bulk email: redsift.com/guides/bulk-email-sender-requirements.
+All read or searched 2026-12-30; prices change.
+
+## 15. As built (ES-02…ES-09), where it differs from the plan
+
+- **The card isn't in `WIDGET_TYPES`** (E1a): that catalogue is public. Marketing is its own card on the Widgets page
+  (`MarketingCard.tsx`) and a tile in **Add a widget**; no `kind: 'panel'`.
+- **No `ShortLink`, `ChannelMessage` or `EmailTemplate` collections** (E21). A recipient row holds its own code; links are
+  `<code><n>` on it. Models are all in `library/models/tenancy/marketing.model.ts`; logic in `library/functions/marketing/`;
+  panel API `routes-tenant/marketing.router.ts`; public links `routes-public/smsLinks.ts` (`/public/l/:code`).
+- **Files are read in the browser** (Excel, CSV, pasted) and sent 2,000 rows at a time, so a big file never sits in the web
+  dyno's memory. `check: true` is the dry run.
+- **`mintapp.shop/l/…` is a rewrite in mint-webpage** (`next.config.ts`). Deploy the website before or with the backend, or
+  the stop links in sent SMS go nowhere. `SHORT_LINK_BASE` changes the address.
+- **Keys are sealed with `SECRET_ENCRYPTION_KEY`**; without it a gateway can't be connected and the page says so.
+- **A blank from a ready-made message ("[shop name]", "[20]") stops the send**; other brackets are the writer's own. A new blank
+  in the panel's `starters.ts` also goes in `campaigns.ts` `BLANKS`.
+- **BulkSMSBD's answers are partly undocumented**: the balance field and per-number results of `smsapimany` are read
+  leniently and were only tested against the stub. Before the first real campaign: connect a real account, send the test,
+  then one campaign to two or three own numbers, and compare the report with BulkSMSBD's panel. §7's questions still stand.
+- **`marketing` is a reserved page name** in projects now. A project that already has a page at `marketing` would be hidden by
+  the section: look for one before deploying.
+- Smoke: `scripts/tenancy-smoke/marketing.mjs` (96 checks) with `sms-stub.mjs`; nothing is sent outside the stub.

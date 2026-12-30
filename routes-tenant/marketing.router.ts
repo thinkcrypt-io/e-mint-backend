@@ -1,0 +1,171 @@
+import express from 'express';
+import { handle } from '../library/functions/tenancy.function.js';
+import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
+import { need } from '../library/functions/marketing/common.js';
+import { balanceNow, deleteData, marketingView, openCampaigns, remove, saveMarketing, saveSms, testSms, turnOff, turnOn } from '../library/functions/marketing/setup.js';
+import { addDetails, deleteContacts, deleteGroup, exportContacts, getContact, importRows, listContacts, listGroups, lookGroup, moveContacts, saveContact, saveGroup } from '../library/functions/marketing/contacts.js';
+import {
+	askToSend,
+	calendar,
+	campaignOf,
+	campaignPeople,
+	campaignReport,
+	campaignView,
+	cancelCampaign,
+	checkCampaign,
+	createCampaign,
+	deleteCampaign,
+	deleteTemplate,
+	listCampaigns,
+	listTemplates,
+	moveCampaign,
+	pauseCampaign,
+	resumeCampaign,
+	saveCampaign,
+	saveTemplate,
+	sendCampaign,
+	testCampaign,
+	whoOf,
+} from '../library/functions/marketing/campaigns.js';
+import { dashboard } from '../library/functions/marketing/dashboard.js';
+import { listSources, removeSource, saveSource, syncNow } from '../library/functions/marketing/sources.js';
+
+/**
+ * /tenant/api/p/:projectId/marketing — the Marketing widget (docs/marketing/EMAIL_SMS.md). Who may do what is
+ * marketing/common.ts `need`: view, write, send, setup (E1f).
+ *
+ *   GET /                      status, what this person can do, channels, business, rules, the gateways for the country, problems
+ *   PUT /                      { channels?, business?, rules? }                                              setup
+ *   PUT /sms, POST /sms/test, GET /sms/balance       the SMS account; the key is never sent back              setup
+ *   GET /open, POST /on, /off, /remove, DELETE /data   on, off, removed; what that would stop                 setup
+ *   GET /dashboard?days, GET /calendar?from&to
+ *   /contacts, /contacts/import, /contacts/groups, /contacts/delete, /contacts/export.csv, /details
+ *   /sources (POST, DELETE /:id, POST /:id/sync)     pages whose records are kept as contacts
+ *   /groups, POST /groups/look
+ *   /campaigns, /campaigns/who, /campaigns/:id (GET check, report, people; POST send, move, cancel, pause, resume, test, ask)
+ *   /templates                 saved messages
+ */
+const router = express.Router({ mergeParams: true });
+const [view, write, send, setup] = (['view', 'write', 'send', 'setup'] as const).map(need);
+
+const note = (req: any, text: string, name = 'Marketing', path = 'marketing') => recordProjectEvent({ req, model: 'Marketing', modelPath: path, document: req.project._id, name, text });
+
+/* -------------------------------------------------------------- set-up */
+
+// People who may set it up see it before anyone has a marketing role.
+const either = (req: any, res: any, next: any) => need('setup')(req, { status: () => ({ json: () => need('view')(req, res, next) }) }, next);
+router.get('/', either, handle(async (req: any) => marketingView(req)));
+router.put('/', setup, handle(async (req: any) => {
+	const out = await saveMarketing(req, req.body);
+	note(req, 'changed the Marketing settings');
+	return out;
+}));
+router.put('/sms', setup, handle(async (req: any) => {
+	const out = await saveSms(req, req.body);
+	note(req, `connected ${(out.sms as any)?.name || 'an SMS gateway'} for SMS`);
+	return out;
+}));
+router.post('/sms/test', setup, handle(async (req: any) => testSms(req, req.body)));
+router.get('/sms/balance', either, handle(async () => ({ balance: await balanceNow(true) })));
+router.get('/open', setup, handle(async () => openCampaigns()));
+router.post('/on', setup, handle(async (req: any) => {
+	const out = await turnOn(req);
+	note(req, 'turned Marketing on');
+	return out;
+}));
+router.post('/off', setup, handle(async (req: any) => {
+	const out = await turnOff(req);
+	note(req, 'turned Marketing off');
+	return out;
+}));
+router.post('/remove', setup, handle(async (req: any) => {
+	const out = await remove(req);
+	note(req, 'removed Marketing');
+	return out;
+}));
+router.delete('/data', setup, handle(async (req: any) => {
+	const out = await deleteData(req);
+	note(req, 'deleted all marketing data');
+	return out;
+}));
+
+/* ------------------------------------------------ dashboard, calendar */
+
+router.get('/dashboard', view, handle(async (req: any) => dashboard(req.query)));
+router.get('/calendar', view, handle(async (req: any) => calendar(req.query)));
+
+/* ------------------------------------------------------------ contacts */
+
+router.get('/contacts', view, handle(async (req: any) => listContacts(req.query)));
+router.get('/contacts/export.csv', write, async (req: any, res: any) => {
+	try {
+		note(req, 'exported the marketing contacts');
+		await exportContacts(res);
+	} catch (e: any) {
+		console.error('contacts export:', e?.message);
+		if (!res.headersSent) res.status(500).json({ message: 'The list couldn’t be made. Try again.' });
+		else res.end();
+	}
+});
+router.post('/contacts', write, handle(async (req: any) => saveContact(req, null, req.body)));
+router.post('/contacts/import', write, handle(async (req: any) => importRows(req.body)));
+router.post('/contacts/imported', write, handle(async (req: any) => {
+	note(req, `imported ${Number(req.body?.people) || 0} contacts from ${String(req.body?.file || 'a file').slice(0, 120)}`);
+	return { ok: true };
+}));
+router.post('/contacts/groups', write, handle(async (req: any) => moveContacts(req.body)));
+router.post('/contacts/delete', write, handle(async (req: any) => {
+	const out = await deleteContacts(req.body);
+	note(req, `deleted ${out.deleted} marketing contact${out.deleted === 1 ? '' : 's'}`);
+	return out;
+}));
+router.get('/contacts/:id', view, handle(async (req: any) => getContact(req.params.id)));
+router.put('/contacts/:id', write, handle(async (req: any) => saveContact(req, req.params.id, req.body)));
+router.post('/details', write, handle(async (req: any) => ({ keys: await addDetails(Array.isArray(req.body?.labels) ? req.body.labels.slice(0, 30) : []) })));
+
+router.get('/sources', write, handle(async (req: any) => listSources(req.permissions)));
+router.post('/sources', write, handle(async (req: any) => saveSource(req, req.body)));
+router.post('/sources/:id/sync', write, handle(async (req: any) => syncNow(req, req.params.id)));
+router.delete('/sources/:id', write, handle(async (req: any) => removeSource(req, req.params.id)));
+
+/* -------------------------------------------------------------- groups */
+
+router.get('/groups', view, handle(async () => listGroups()));
+router.post('/groups/look', view, handle(async (req: any) => lookGroup(req.body)));
+router.post('/groups', write, handle(async (req: any) => saveGroup(null, req.body)));
+router.put('/groups/:id', write, handle(async (req: any) => saveGroup(req.params.id, req.body)));
+router.delete('/groups/:id', write, handle(async (req: any) => deleteGroup(req.params.id)));
+
+/* ----------------------------------------------------------- campaigns */
+
+router.get('/campaigns', view, handle(async (req: any) => listCampaigns(req.query)));
+router.post('/campaigns/who', view, handle(async (req: any) => whoOf({ everyone: req.body?.everyone === true, groups: req.body?.groups || [], exclude: req.body?.exclude || [], skipRecent: req.body?.skipRecent !== false })));
+router.post('/campaigns', write, handle(async (req: any) => createCampaign(req, req.body)));
+router.get('/campaigns/:id', view, handle(async (req: any) => campaignView(await campaignOf(req.params.id))));
+router.put('/campaigns/:id', write, handle(async (req: any) => saveCampaign(req.params.id, req.body)));
+router.delete('/campaigns/:id', write, handle(async (req: any) => deleteCampaign(req.params.id)));
+router.get('/campaigns/:id/check', view, handle(async (req: any) => checkCampaign(await campaignOf(req.params.id))));
+router.get('/campaigns/:id/report', view, handle(async (req: any) => campaignReport(req.params.id)));
+router.get('/campaigns/:id/people', view, handle(async (req: any) => campaignPeople(req.params.id, req.query)));
+router.post('/campaigns/:id/test', write, handle(async (req: any) => testCampaign(req, req.params.id, req.body)));
+router.post('/campaigns/:id/ask', write, handle(async (req: any) => askToSend(req, req.params.id)));
+router.post('/campaigns/:id/send', send, handle(async (req: any) => {
+	const c = await sendCampaign(req, req.params.id, req.body);
+	note(req, `scheduled the SMS campaign “${c.name}” to ${c.estimate?.people} people`, c.name, 'marketing/campaigns');
+	return c;
+}));
+router.post('/campaigns/:id/move', send, handle(async (req: any) => moveCampaign(req.params.id, req.body)));
+router.post('/campaigns/:id/cancel', send, handle(async (req: any) => {
+	const c = await cancelCampaign(req, req.params.id);
+	note(req, `${c.status === 'draft' ? 'cancelled' : 'stopped'} the SMS campaign “${c.name}”`, c.name, 'marketing/campaigns');
+	return c;
+}));
+router.post('/campaigns/:id/pause', send, handle(async (req: any) => pauseCampaign(req, req.params.id)));
+router.post('/campaigns/:id/resume', send, handle(async (req: any) => resumeCampaign(req.params.id)));
+
+router.get('/templates', view, handle(async () => listTemplates()));
+router.post('/templates', write, handle(async (req: any) => saveTemplate(null, req.body)));
+router.put('/templates/:id', write, handle(async (req: any) => saveTemplate(req.params.id, req.body)));
+router.delete('/templates/:id', write, handle(async (req: any) => deleteTemplate(req.params.id)));
+
+export default router;

@@ -25,6 +25,7 @@ import { courierWebhook } from '../library/functions/commerce/courierWebhooks.js
 import { resolveHost } from '../library/siteBuilder/render.js';
 import { projectByKey } from '../library/functions/projectKey.function.js';
 import { resetPage } from './resetPage.js';
+import smsLinksRouter from './smsLinks.js';
 import metaRouter from './meta.js';
 import whatsappRouter from './whatsapp.js';
 
@@ -324,6 +325,8 @@ router.get('/sites/resolve', async (req, res) => {
 router.use('/meta', metaRouter);
 router.use('/whatsapp', whatsappRouter);
 
+// Marketing SMS links: stop pages and counted clicks, reached as mintapp.shop/l/<code> (docs/marketing/EMAIL_SMS.md E7).
+router.use('/l', smsLinksRouter);
 router.use('/api', publicApiRouter);
 
 export default router;

@@ -1,5 +1,6 @@
 import { SidebarItemType } from '../controllers/config/getAdminSidebar.controller.js';
 import { grants } from './tenantPermissions.function.js';
+import { may } from './marketing/common.js';
 
 /**
  * The tenant panel's fixed sidebar sections (docs/multi-tenancy WO-14/15),
@@ -92,6 +93,20 @@ export const tenantLead = (permissions: string[], projectType?: string, store?: 
  */
 export const tenantContent = (hasContent: boolean): SidebarItemType[] =>
 	hasContent ? section('Content', 'file-pen-line', [{ title: 'All content', href: '/content', icon: 'files' }]) : [];
+
+/** The Marketing widget's section (docs/marketing/EMAIL_SMS.md): only while the project has it on, for those who may see it. */
+export const marketingNav = (permissions: string[]): SidebarItemType[] => {
+	if (!may(permissions, 'view')) return [];
+	return section('Marketing', 'megaphone', [
+		{ title: 'Dashboard', href: '/marketing', icon: 'layout-dashboard' },
+		{ title: 'Campaigns', href: '/marketing/campaigns', icon: 'send' },
+		{ title: 'Calendar', href: '/marketing/calendar', icon: 'calendar-days' },
+		{ title: 'Contacts', href: '/marketing/contacts', icon: 'contact-round' },
+		{ title: 'Groups', href: '/marketing/groups', icon: 'users-round' },
+		{ title: 'Saved messages', href: '/marketing/templates', icon: 'message-square-text' },
+		...(may(permissions, 'setup') ? [{ title: 'Settings', href: '/marketing/settings', icon: 'settings-2' }] : []),
+	]);
+};
 
 export const tenantNav = (
 	permissions: string[],

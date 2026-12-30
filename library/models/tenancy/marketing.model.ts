@@ -1,0 +1,268 @@
+import mongoose, { Schema } from 'mongoose';
+import { tenantScoped } from '../../functions/tenantScope.function.js';
+
+/**
+ * The Marketing widget's data (docs/marketing/EMAIL_SMS.md E21): settings, the
+ * SMS account, contacts and groups, campaigns and who got each one, saved
+ * messages and the daily totals its dashboard reads. Shared collections, every
+ * document tenantScoped; removed with the project (projectLifecycle).
+ *
+ * Nothing here is ever in SiteWidgets: that document is read by mint.js on
+ * customers' websites (E1a).
+ */
+
+const id = Schema.Types.ObjectId;
+
+/* ------------------------------------------------------------ settings */
+
+/** One per project, made when the widget is first set up. `status`: setup (not finished) → on ⇄ off; removed = no document's `added`. */
+const settings = new Schema<any>(
+	{
+		status: { type: String, enum: ['setup', 'on', 'off', 'removed'], default: 'setup' },
+		channels: { type: new Schema({ sms: { type: Boolean, default: true }, email: { type: Boolean, default: false } }, { _id: false }), default: () => ({}) },
+		/** What messages say the business is, where its clock is and when marketing may go out. */
+		business: {
+			type: new Schema({ name: { type: String, trim: true, maxlength: 80, default: '' }, address: { type: String, trim: true, maxlength: 300, default: '' }, timeZone: { type: String, default: '' } }, { _id: false }),
+			default: () => ({}),
+		},
+		rules: {
+			type: new Schema(
+				{
+					/** Sending hours in the business's time zone: from ≤ now < to. */
+					from: { type: Number, min: 0, max: 23, default: 9 },
+					to: { type: Number, min: 1, max: 24, default: 21 },
+					/** People who got a campaign in the last 24 hours are left out (E16) — the switch new campaigns start with. */
+					skipRecent: { type: Boolean, default: true },
+					/** SMS a month at most (0: no limit). */
+					monthlyLimit: { type: Number, min: 0, default: 0 },
+					/** The word before the stop link. */
+					stopWord: { type: String, trim: true, maxlength: 20, default: 'Stop' },
+				},
+				{ _id: false }
+			),
+			default: () => ({}),
+		},
+		/** Extra details contacts have (an import's columns): key → label. */
+		details: { type: [new Schema({ key: String, label: String }, { _id: false })], default: [] },
+		/** Pages whose records are kept as contacts (ES-09). */
+		sources: {
+			type: [
+				new Schema(
+					{
+						route: String,
+						title: String,
+						fields: { type: new Schema({ name: String, phone: String, email: String }, { _id: false }), default: () => ({}) },
+						details: { type: [new Schema({ key: String, from: String }, { _id: false })], default: [] },
+						group: { type: id, default: null },
+						/** The owner said these people agreed to hear from them. */
+						agreed: { type: Boolean, default: false },
+						/** Records changed after this are read next. */
+						syncedTo: { type: Date, default: null },
+						lastAt: { type: Date, default: null },
+						lastError: { type: String, default: '' },
+						people: { type: Number, default: 0 },
+						skipped: { type: Number, default: 0 },
+					},
+					{ timestamps: false }
+				),
+			],
+			default: [],
+		},
+		turnedOnAt: Date,
+		turnedOnBy: String,
+	},
+	{ timestamps: true, minimize: false }
+);
+settings.plugin(tenantScoped);
+settings.index({ organization: 1, project: 1 }, { unique: true });
+export const MarketingSettings = mongoose.model<any>('MarketingSettings', settings, 'marketingsettings');
+
+/* ------------------------------------------------------ the SMS account */
+
+/** A project's own account with an SMS gateway: secret keys sealed and never sent back (as couriers', docs/couriers CR3). */
+const connection = new Schema<any>(
+	{
+		channel: { type: String, enum: ['sms'], default: 'sms' },
+		gateway: { type: String, required: true },
+		/** The countries this account sends to (ISO codes). */
+		countries: { type: [String], default: [] },
+		credentials: { type: Map, of: String, select: false, default: () => ({}) },
+		public: { type: Map, of: String, default: () => ({}) },
+		/** What one SMS costs the business, typed from the gateway's price list (gateways don't say over the API). */
+		price: { type: Number, min: 0, default: 0 },
+		currency: { type: String, default: '' },
+		/** The last test SMS: `keysHash` ties it to the keys and sender it was sent with. */
+		test: { type: new Schema({ ok: Boolean, message: String, at: Date, to: String, keysHash: String }, { _id: false }), default: null },
+		balance: { type: new Schema({ amount: Number, at: Date, error: String }, { _id: false }), default: null },
+		connectedBy: String,
+	},
+	{ timestamps: true, minimize: false }
+);
+connection.plugin(tenantScoped);
+connection.index({ organization: 1, project: 1, channel: 1, gateway: 1 }, { unique: true });
+export const MessagingConnection = mongoose.model<any>('MessagingConnection', connection, 'messagingconnections');
+
+/* ------------------------------------------------- contacts and groups */
+
+/** Whether a channel may be used for someone (E15): yes, `off` (they unsubscribed — never undone by an import), `none` (hasn't agreed). */
+export const CONSENT = ['yes', 'off', 'none'] as const;
+const consent = () => ({
+	type: new Schema({ can: { type: String, enum: CONSENT, default: 'yes' }, at: Date, how: String }, { _id: false }),
+	default: () => ({ can: 'yes' }),
+});
+
+const contact = new Schema<any>(
+	{
+		name: { type: String, trim: true, maxlength: 120, default: '' },
+		/** +8801XXXXXXXXX — absent, never '', so the unique index only holds real ones. */
+		phone: { type: String, trim: true },
+		email: { type: String, trim: true, lowercase: true, maxlength: 255 },
+		country: { type: String, default: '' },
+		details: { type: Schema.Types.Mixed, default: () => ({}) },
+		groups: { type: [id], default: [] },
+		sms: consent(),
+		mail: consent(),
+		/** How they came: typed, import, page, form, api. */
+		source: { type: new Schema({ how: String, route: String, record: id, file: String }, { _id: false }), default: () => ({ how: 'typed' }) },
+		lastSmsAt: Date,
+		lastClickAt: Date,
+		/** Deleted by the business after they unsubscribed: kept, out of sight, so importing them again can't message them. */
+		deleted: Boolean,
+	},
+	{ timestamps: true, minimize: false }
+);
+contact.plugin(tenantScoped);
+contact.index({ project: 1, phone: 1 }, { unique: true, partialFilterExpression: { phone: { $type: 'string' } } });
+contact.index({ project: 1, email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
+contact.index({ project: 1, groups: 1 });
+contact.index({ project: 1, createdAt: -1 });
+export const MarketingContact = mongoose.model<any>('MarketingContact', contact, 'marketingcontacts');
+
+const group = new Schema<any>(
+	{
+		name: { type: String, trim: true, required: true, maxlength: 80 },
+		/** hand: people are put in it. auto: whoever matches the rules. */
+		kind: { type: String, enum: ['hand', 'auto'], default: 'hand' },
+		match: { type: String, enum: ['all', 'any'], default: 'all' },
+		rules: { type: [new Schema({ field: String, op: String, value: Schema.Types.Mixed }, { _id: false })], default: [] },
+	},
+	{ timestamps: true }
+);
+group.plugin(tenantScoped);
+group.index({ organization: 1, project: 1, name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
+export const MarketingGroup = mongoose.model<any>('MarketingGroup', group, 'marketinggroups');
+
+/* ----------------------------------------------------------- campaigns */
+
+export const CAMPAIGN_STATUS = ['draft', 'scheduled', 'sending', 'paused', 'sent', 'stopped'] as const;
+
+const campaign = new Schema<any>(
+	{
+		channel: { type: String, enum: ['sms'], default: 'sms' },
+		name: { type: String, trim: true, maxlength: 120, default: '' },
+		status: { type: String, enum: CAMPAIGN_STATUS, default: 'draft' },
+		/** Who (E4): everyone, or the people in any of `groups` — minus `exclude`. */
+		everyone: { type: Boolean, default: false },
+		groups: { type: [id], default: [] },
+		exclude: { type: [id], default: [] },
+		text: { type: String, maxlength: 2000, default: '' },
+		/** When: null = now. */
+		at: { type: Date, default: null },
+		skipRecent: { type: Boolean, default: true },
+		/** When it starts (scheduled); nothing goes out before `retryAt` (hours, a gateway that didn't answer). */
+		sendAt: { type: Date, default: null },
+		retryAt: { type: Date, default: null },
+		tries: { type: Number, default: 0 },
+		/** The recipients are being listed / are all listed. */
+		listed: { type: Boolean, default: false },
+		startedAt: Date,
+		finishedAt: Date,
+		/** Why it's paused or stopped, or what it's waiting for — in words. */
+		reason: { type: String, default: '' },
+		counts: {
+			type: new Schema(
+				Object.fromEntries(['people', 'sent', 'failed', 'unsure', 'skipped', 'parts', 'clicked', 'clicks', 'stopped'].map(k => [k, { type: Number, default: 0 }])),
+				{ _id: false }
+			),
+			default: () => ({}),
+		},
+		/** What was expected when it was scheduled: people, SMS, cost. */
+		estimate: { type: Schema.Types.Mixed, default: null },
+		price: { type: Number, default: 0 },
+		currency: { type: String, default: '' },
+		/** The addresses in the text, in order; a recipient's link n is <code><n> (E7). */
+		links: { type: [new Schema({ url: String, clicks: { type: Number, default: 0 }, people: { type: Number, default: 0 } }, { _id: false })], default: [] },
+		/** The code in test messages: its links work like a person's, and are never counted. */
+		testCode: String,
+		/** It already stopped once because a tenth failed (E18). */
+		checked: { type: Boolean, default: false },
+		/** Someone who can't send asked a manager to. */
+		askedBy: { type: String, default: '' },
+		askedAt: Date,
+		createdBy: { type: id, ref: 'TenantUser' },
+		createdByName: String,
+		/** Who sent or scheduled it: told when it ends or stops. */
+		scheduledBy: String,
+		sender: { type: id, ref: 'TenantUser' },
+	},
+	{ timestamps: true }
+);
+campaign.plugin(tenantScoped);
+campaign.index({ project: 1, createdAt: -1 });
+campaign.index({ status: 1, sendAt: 1 });
+campaign.index({ testCode: 1 }, { sparse: true });
+export const MarketingCampaign = mongoose.model<any>('MarketingCampaign', campaign, 'marketingcampaigns');
+
+/**
+ * One person of one campaign (E14): pending → sending (claimed by a server) → sent / failed / unsure (the gateway
+ * didn't say; never sent again by itself) / skipped. `code` is the 8 characters of their stop link; their link n is
+ * the code and the digit n.
+ */
+const recipient = new Schema<any>(
+	{
+		campaign: { type: id, required: true },
+		contact: { type: id, required: true },
+		name: { type: String, default: '' },
+		to: { type: String, required: true },
+		code: { type: String, required: true },
+		state: { type: String, enum: ['pending', 'sending', 'sent', 'failed', 'unsure', 'skipped'], default: 'pending' },
+		claim: String,
+		claimedAt: Date,
+		parts: { type: Number, default: 0 },
+		reason: { type: String, default: '' },
+		gatewayId: { type: String, default: '' },
+		sentAt: Date,
+		clickedAt: Date,
+		/** The links they opened, by number. */
+		opened: { type: [Number], default: undefined },
+		stoppedAt: Date,
+	},
+	{ timestamps: { createdAt: true, updatedAt: false } }
+);
+recipient.plugin(tenantScoped);
+recipient.index({ code: 1 }, { unique: true });
+recipient.index({ campaign: 1, contact: 1 }, { unique: true });
+recipient.index({ campaign: 1, state: 1 });
+recipient.index({ contact: 1, createdAt: -1 });
+recipient.index({ claim: 1 }, { sparse: true });
+export const CampaignRecipient = mongoose.model<any>('CampaignRecipient', recipient, 'campaignrecipients');
+
+/* ------------------------------------------- saved messages and totals */
+
+const template = new Schema<any>(
+	{ channel: { type: String, enum: ['sms'], default: 'sms' }, name: { type: String, trim: true, required: true, maxlength: 80 }, text: { type: String, required: true, maxlength: 2000 } },
+	{ timestamps: true }
+);
+template.plugin(tenantScoped);
+template.index({ project: 1, updatedAt: -1 });
+export const MarketingTemplate = mongoose.model<any>('MarketingTemplate', template, 'marketingtemplates');
+
+/** One day (in the business's time zone) of a project's marketing, added to as things happen — what the dashboard reads. */
+export const DAY_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'added', 'tests'] as const;
+const day = new Schema<any>({ day: { type: String, required: true }, ...Object.fromEntries(DAY_KEYS.map(k => [k, { type: Number, default: 0 }])) }, { timestamps: false });
+day.plugin(tenantScoped);
+day.index({ organization: 1, project: 1, day: 1 }, { unique: true });
+export const MarketingDay = mongoose.model<any>('MarketingDay', day, 'marketingdays');
+
+/** Everything a project holds here (projectLifecycle removes it; Settings → Delete marketing data too). */
+export const MARKETING_MODELS = [MarketingSettings, MessagingConnection, MarketingContact, MarketingGroup, MarketingCampaign, CampaignRecipient, MarketingTemplate, MarketingDay];

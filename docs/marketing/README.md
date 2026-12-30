@@ -1,5 +1,8 @@
 # Store marketing — overview
 
+> SMS campaigns, contacts and groups for **every** project are built (WO-65): read `EMAIL_SMS.md` first. It replaces
+> MK-02 and MK-12…MK-16 here.
+
 **Start here.** This folder is the plan for **marketing tools in e-commerce
 projects** (docs/ecommerce), in the tenant panel (mint-tenant): customer
 segments and campaigns (email, SMS, WhatsApp), SMS and WhatsApp order messages,

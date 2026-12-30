@@ -106,6 +106,7 @@ Then, from this folder:
 | `node hades-knowledge.mjs` | Hades learns from files and websites for credits (docs/hades-panel HD-35): reading free, the estimate, holding and taking credits, too few, failed and stopped builds, answers from the entries, the switch, other projects kept out, deleting. Stands in for Anthropic and serves its own website: see the script's top for the two addresses. `hades-credits.mjs` and `hades-site-analysis.mjs` read a real website, `SMOKE_SITE`. **Never a storefront on Mint's prod API**: reading one took prod down on 2026-12-27 |
 | `node oversight.mjs` | the super admin's Organizations / Tenant users / Tenant projects | needs `seedTenancyAdmin.js` on the scratch DB |
 | `node platform-mcp.mjs` | the super admin's MCP (WO-64): platform tools, `manage` scope, permissions, no tenant key reaches them | needs `seedConnectAi.js` on the scratch DB; makes its own organization |
+| `node marketing.mjs` | SMS marketing (WO-65, docs/marketing/EMAIL_SMS.md): set-up, keys sealed, test, contacts, import, consent, groups and rules, campaigns, counts, links, stop page, pause / resume, not sure, limits, permissions, turn off / remove / delete | `node sms-stub.mjs 4587` running, and the backend started with the SMS_ variables listed in run-all.sh; never a real gateway |
 
 `./run-all.sh` runs them all in order (exit 1 on any FAIL).
 

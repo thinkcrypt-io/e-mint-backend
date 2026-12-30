@@ -2151,3 +2151,10 @@ Decisions D14–D17 (README).
   `features.controller.ts` (`manage` only outside a project), `scripts/seedConnectAi.js` (new, sidebar link under Settings).
 - Admin: `/connect-ai`, `/docs/connect-ai`. Verified with `platform-mcp.mjs` (new, 44 checks); see WORK_ORDERS WO-64.
   No migration; run `seedConnectAi.js` once per database.
+
+## 2026-12-30 — WO-65 SMS marketing
+- Marketing widget for the team, BulkSMSBD on each project's own account, contacts, groups, campaigns, calendar, dashboard and
+  stop links (`library/functions/marketing/`, `routes-tenant/marketing.router.ts`, `routes-public/smsLinks.ts`); `marketing` is a
+  reserved page name; see WORK_ORDERS WO-65 and `docs/marketing/EMAIL_SMS.md` §15.
+- Verified with `marketing.mjs` (new, 96 checks) against `sms-stub.mjs`. No migration. Not deployed; mint-webpage's `/l/:code`
+  rewrite goes live before the first campaign.

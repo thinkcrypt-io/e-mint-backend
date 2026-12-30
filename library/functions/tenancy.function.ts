@@ -63,7 +63,7 @@ export const PANEL_PAGES = new Set([
 	'clickevents', 'clients', 'collections', 'components', 'contents', 'customer-ledger', 'customers', 'damages',
 	'dashboard-builder', 'dashboard', 'deliveries', 'doc', 'doc-extraction', 'docs', 'documents', 'emails', 'employees', 'expenses',
 	'features', 'fgroups', 'groups', 'heroku-doc', 'herokus', 'images', 'invoices-old', 'invoices', 'issues',
-	'jobapplications', 'jobposts', 'leads', 'leaves', 'maintenances', 'meetings', 'model-builder', 'modelattributes',
+	'jobapplications', 'jobposts', 'leads', 'leaves', 'maintenances', 'marketing', 'meetings', 'model-builder', 'modelattributes',
 	'not-found', 'notifications', 'npmlibraries', 'offers', 'orders', 'org', 'packages', 'passkey', 'payments',
 	'permissions', 'plannedfeatures', 'plannedmodels', 'plannedpages', 'plannedprojects', 'portfolios', 'print',
 	'preview', 'project-people', 'project-settings', 'automations', 'email-accounts', 'pdf-templates', 'privacy-policy', 'products', 'projects', 'props', 'public-api', 'purchased-themes', 'qr', 'report-issue', 'repos',

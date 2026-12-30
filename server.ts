@@ -22,6 +22,7 @@ import { scheduleContentTick } from './library/functions/contentSchedule.functio
 import { scheduleCourierSync } from './library/functions/commerce/courierSync.js';
 import { scheduleSearchIndex } from './library/functions/commerce/search/indexer.js';
 import { scheduleAutomationDue } from './library/functions/automationDue.function.js';
+import { scheduleMarketing } from './library/functions/marketing/engine.js';
 import { scheduleSeoWatch } from './library/functions/seoWatch.function.js';
 import { scheduleSocialSweep } from './library/functions/chatbot/socialConnect.js';
 import userRouter from './user-routes/user.router.js';
@@ -92,6 +93,8 @@ connectDb().then(() => {
 	scheduleSearchIndex();
 	// Automations' “when a date is reached” runs, every minute (docs/ecommerce/DISCOUNTS.md DS6).
 	scheduleAutomationDue();
+	// Marketing's SMS campaigns sent, and contacts kept in step with their pages (docs/marketing/EMAIL_SMS.md E14).
+	scheduleMarketing();
 	// Mint SEO's live sites checked again once a day; a lost connection → attention (docs/seo-panel SP-09).
 	scheduleSeoWatch();
 	// Connected Facebook Pages' tokens checked with Meta once a day (docs/social-connect MB-05).

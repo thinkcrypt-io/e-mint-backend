@@ -6,7 +6,15 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-27)
+## Handoff — read this first (kept current; last updated 2026-12-30)
+
+**2026-12-30 — WO-65 SMS marketing (docs/marketing/EMAIL_SMS.md ES-02…ES-09; not deployed).** A **Marketing** widget for the
+team: Widgets → Add a widget → Marketing → connect BulkSMSBD (the project's own account), test, business, turn on. Then a
+Marketing sidebar section: dashboard, campaigns, calendar, contacts, groups, saved messages, settings. Three permissions:
+`marketing:view|write|send`. Sending is a locked tick in the web server (`functions/marketing/engine.ts`, started in
+`server.ts`); a batch with no answer is "not sure" and never sent again. Stop and click links are `mintapp.shop/l/<code>`: a
+rewrite in mint-webpage to `/public/l/:code`, so the website goes live first. Needs `SECRET_ENCRYPTION_KEY`. No migration.
+Email shows as "Coming" (ES-10…13). BulkSMSBD's real answers are unverified: only the stub was used.
 
 **2026-12-27 — WO-64 The super admin's MCP + Settings → Connect AI (deployed 2026-12-27, v351; sidebar link seeded on prod).** The admins' `/mcp` also has the platform's tools
 (`mcp/platform.tools.ts`, `only: 'admin'`): overview, organizations, tenant projects and users, waitlist, support tickets.
@@ -1865,3 +1873,17 @@ The user (2026-12-27): an MCP for the super admin, with a Connect AI item under 
 - `manage` is dropped from a project's new key, and `only: 'admin'` tools aren't there for a project caller even if it has it.
 - Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
 - Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
+
+## WO-65 — SMS marketing (L) — done, not deployed
+
+The user (2026-12-30): marketing is a widget with its own set-up; a sidebar section with a dashboard, calendar and the rest
+appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and what differs: `docs/marketing/EMAIL_SMS.md`.
+
+- Backend: `models/tenancy/marketing.model.ts`, `functions/marketing/*`, `routes-tenant/marketing.router.ts`,
+  `routes-public/smsLinks.ts`; `tenantNav` (section only when on), `tenantPermissions`, `projectLifecycle` (deleted with the project).
+- mint-tenant: `src/app/marketing/**`, `widgets/_components/MarketingCard.tsx`, `store/services/marketingApi.ts`.
+- mint-docs `/marketing`; mint-webpage `/l/:code` rewrite, feature, changelog.
+- Verified: `marketing.mjs` 96; widgets, widgets-setup, panel-users, commerce-panel, business, mail, demo-logins, navsearch,
+  webhooks pass. `projects`, `project-invites` and `access` fail the same checks without this change (their expectations are
+  older than the website kit and project deletion). Set-up, import (paste and Excel), compose, send, report, calendar drag, rule groups
+  and turning off were clicked through in Chrome, desktop and phone.

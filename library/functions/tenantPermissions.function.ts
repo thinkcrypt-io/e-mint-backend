@@ -33,6 +33,10 @@ export const ORG_PERMISSIONS = [
 	{ key: 'create-projects', group: 'Projects', label: 'Create projects', description: 'Start new apps and websites' },
 	{ key: 'manage-projects', group: 'Projects', label: 'Manage projects', description: 'Rename, archive and delete the projects they can open' },
 	{ key: 'invite-to-projects', group: 'Projects', label: 'Invite to projects', description: 'Invite people into the projects they can open, and make roles there' },
+	// The Marketing widget (docs/marketing/EMAIL_SMS.md E1f). Managing a project includes all three (marketing/common.ts).
+	{ key: 'marketing:view', group: 'Marketing', label: 'See marketing', description: 'The dashboard, campaigns, contacts and their results' },
+	{ key: 'marketing:write', group: 'Marketing', label: 'Write campaigns', description: 'Prepare campaigns, and add or change contacts and groups' },
+	{ key: 'marketing:send', group: 'Marketing', label: 'Send campaigns', description: 'Send and schedule campaigns, which costs the business money' },
 	{ key: 'manage-members', group: 'Organization', label: 'Manage members', description: 'Invite people, change their roles and projects, remove them' },
 	{ key: 'manage-roles', group: 'Organization', label: 'Manage roles', description: 'Create, edit and delete roles' },
 	{ key: 'manage-organization', group: 'Organization', label: 'Edit the organization', description: 'Name, logo and business details' },
@@ -87,7 +91,7 @@ export const PROJECT_INVITE_ROLES = ['full', 'member', 'developer'] as const;
  * can ever hold: work inside a project — with Full access, its settings and
  * members (WO-50). Nothing organization-wide.
  */
-export const PROJECT_KEYS = [...ALL_RECORDS, 'build', 'manage-api-keys', 'manage-projects', 'invite-to-projects'];
+export const PROJECT_KEYS = [...ALL_RECORDS, 'build', 'manage-api-keys', 'manage-projects', 'invite-to-projects', 'marketing:view', 'marketing:write', 'marketing:send'];
 
 const onlyProjectKeys = (permissions: string[]) =>
 	permissions.includes('*') ? [...PROJECT_KEYS] : permissions.filter(k => PROJECT_KEYS.includes(k));

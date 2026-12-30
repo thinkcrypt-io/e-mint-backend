@@ -271,6 +271,7 @@ const TENANT_RESERVED_ROUTES = new Set([
 	'files', 'permissionlist', 'analytics', 'api-keys', 'public', 'mcp', 'site', 'track', 'customers', 'members', 'roles',
 	'sidebar-builder', 'dashboard-builder', 'account', 'switch', 'webhooks', 'api-overview', 'history', 'widgets', 'templates',
 	// The tenant panel's project pages (/<project>/<page>): a model's table is /<project>/<route>.
+	'marketing',
 	'images', 'public-api', 't',
 	// The navbar search (WO-54).
 	'search',
