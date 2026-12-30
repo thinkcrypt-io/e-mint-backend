@@ -239,6 +239,7 @@ All read or searched 2026-12-30; prices change.
   panel API `routes-tenant/marketing.router.ts`; public links `routes-public/smsLinks.ts` (`/public/l/:code`).
 - **Files are read in the browser** (Excel, CSV, pasted) and sent 2,000 rows at a time, so a big file never sits in the web
   dyno's memory. `check: true` is the dry run.
+- **Live links are `mintapp.site/l/…`** (`SHORT_LINK_BASE` on Heroku, 2026-12-31): mintapp.shop has expired. Links already sent need that address for good.
 - **`mintapp.shop/l/…` is a rewrite in mint-webpage** (`next.config.ts`). Deploy the website before or with the backend, or
   the stop links in sent SMS go nowhere. `SHORT_LINK_BASE` changes the address.
 - **Keys are sealed with `SECRET_ENCRYPTION_KEY`**; without it a gateway can't be connected and the page says so.
