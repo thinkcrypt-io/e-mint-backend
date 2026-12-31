@@ -2174,3 +2174,13 @@ Decisions D14–D17 (README).
 - Verified with `marketing-email-design.mjs` (new, 85 checks), `marketing` (103, email off), `marketing-mail` (37), `mail-designs`,
   `mail-accounts`, and beside MJML's version of the same email in Chrome (700 and 375 px). Not seen in real Outlook or Gmail.
   Not deployed; no migration. Nothing in the panel uses it before ES-12.
+
+## 2026-12-31 — WO-65 ES-12, the email designer
+- Backend: `functions/marketing/email/{draw,designs,starters}.ts` (new; `preview.ts` is now in `designs.ts`), `brand.ts` (saved brand), `render.ts` split,
+  `models/tenancy/marketing.model.ts` (`MarketingEmail`, `brand`), `/marketing/email/*` routes, `tenantNav` ("Templates" while email is on).
+- mint-tenant: `src/app/marketing/_email/**` (new), `marketing/templates/**` (tabs, new, quick, designer), `marketingApi.ts`, four guide links.
+- mint-docs `/marketing`: Saved emails, Designing an email, Preview and test, Your brand in emails.
+- Verified: `marketing-email-design` (103), `marketing-email-saved` (24, new), `marketing-mail` (37), `mail-designs` (24) with email on; `marketing` (103) and
+  `mail-accounts` (33) with it off; in Chrome: typing, names, links, lists, paste, dragging, columns, products, pictures, undo, autosave, two people at
+  once, a lost connection, preview, test, quick email, Brand, Bangla, light, dark, phone, and email off. Not deployed; no migration.
+  Not seen in real Outlook or Gmail, nor on a real phone.

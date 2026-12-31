@@ -1,6 +1,6 @@
 import type { Person } from '../sms.js';
 import { valueOf } from '../sms.js';
-import { esc } from './clean.js';
+import { esc } from './draw.js';
 
 /**
  * {{firstName|there}} in an email: the same details as in an SMS (sms.ts). The lengths are bounded, because an email's text

@@ -1,3 +1,4 @@
+import { FONTS } from './marketing/email/types.js';
 import Joi from 'joi';
 import mongoose from 'mongoose';
 import MailDesign from '../models/tenancy/mailDesign.model.js';
@@ -17,13 +18,7 @@ import { esc, mailPage, button as classicButton } from './mail.function.js';
  * CSS the big clients drop.
  */
 
-export const FONTS: Record<string, { label: string; stack: string }> = {
-	sans: { label: 'Clean (Helvetica, Arial)', stack: "'Helvetica Neue',Helvetica,Arial,sans-serif" },
-	system: { label: 'System (the reader’s own)', stack: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif" },
-	serif: { label: 'Classic (Georgia)', stack: "Georgia,'Times New Roman',serif" },
-	friendly: { label: 'Friendly (Trebuchet, Verdana)', stack: "'Trebuchet MS',Verdana,sans-serif" },
-	mono: { label: 'Typewriter (Courier)', stack: "'Courier New',Courier,monospace" },
-};
+export { FONTS };
 export const WIDTHS = [480, 560, 640];
 
 /** What a design starts as — and fills any colour it leaves out. */

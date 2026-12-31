@@ -9,6 +9,47 @@
 
 export const DOC_VERSION = 1;
 
+/** The fonts mail apps have, by key: a web font isn't shown by most of them. */
+export const FONTS: Record<string, { label: string; stack: string }> = {
+	sans: { label: 'Clean (Helvetica, Arial)', stack: "'Helvetica Neue',Helvetica,Arial,sans-serif" },
+	system: { label: 'System (the reader’s own)', stack: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif" },
+	serif: { label: 'Classic (Georgia)', stack: "Georgia,'Times New Roman',serif" },
+	friendly: { label: 'Friendly (Trebuchet, Verdana)', stack: "'Trebuchet MS',Verdana,sans-serif" },
+	mono: { label: 'Typewriter (Courier)', stack: "'Courier New',Courier,monospace" },
+};
+
+/** What an email gets when its design doesn't choose its own (brand.ts makes it). */
+export type Brand = {
+	name: string;
+	address: string;
+	website?: string;
+	logo?: string;
+	logoHeight: number;
+	header: string;
+	headerText: string;
+	page: string;
+	card: string;
+	text: string;
+	heading: string;
+	link: string;
+	button: string;
+	buttonText: string;
+	/** A key of FONTS. */
+	font: string;
+	/** Corners of buttons and boxes, in px. */
+	radius: number;
+	/** The footer's words: why they get it, and the word they unsubscribe with. */
+	why?: string;
+	unsubscribe?: string;
+	/** Its social pages, for a new social block. */
+	social?: { name: string; url: string }[];
+	/** Where a product opens, with {id} in it. */
+	products?: string;
+};
+
+/** Colours that follow the brand: its own, the words on it, and a light tint of it. Anything else is #hex. */
+export const TONES = ['brand', 'onBrand', 'soft'] as const;
+
 /** Each layout's column widths, of 1. */
 export const LAYOUTS = {
 	'1': [1],

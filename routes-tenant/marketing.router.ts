@@ -28,7 +28,8 @@ import {
 	testCampaign,
 	whoOf,
 } from '../library/functions/marketing/campaigns.js';
-import { previewEmail } from '../library/functions/marketing/email/preview.js';
+import { brandView, saveBrand } from '../library/functions/marketing/email/brand.js';
+import { createDesign, deleteDesign, emailProducts, getDesign, listDesigns, listStarters, previewEmail, ready, saveDesign, testEmail } from '../library/functions/marketing/email/designs.js';
 import { dashboard } from '../library/functions/marketing/dashboard.js';
 import { listSources, removeSource, saveSource, syncNow } from '../library/functions/marketing/sources.js';
 
@@ -47,7 +48,10 @@ import { listSources, removeSource, saveSource, syncNow } from '../library/funct
  *   /groups, POST /groups/look
  *   /campaigns, /campaigns/who, /campaigns/:id (GET check, report, people; POST send, move, cancel, pause, resume, test, ask)
  *   /templates                 saved messages
+ *   /email/designs             saved emails: their subject and design (PUT needs the `rev` it was opened with)
+ *   GET /email/starters?lang, GET /email/products?search, GET|PUT /email/brand
  *   POST /email/preview        { doc, subject, preview, contact? }: a design as the email one person gets, and its checks   write
+ *   POST /email/test           the same and { to }: sent to one address                                                     write
  */
 const router = express.Router({ mergeParams: true });
 const [view, write, send, setup] = (['view', 'write', 'send', 'setup'] as const).map(need);
@@ -179,6 +183,17 @@ router.post('/templates', write, handle(async (req: any) => saveTemplate(null, r
 router.put('/templates/:id', write, handle(async (req: any) => saveTemplate(req.params.id, req.body)));
 router.delete('/templates/:id', write, handle(async (req: any) => deleteTemplate(req.params.id)));
 
+router.use('/email', ready);
+router.get('/email/designs', view, handle(async (req: any) => listDesigns(req.query)));
+router.get('/email/designs/:id', view, handle(async (req: any) => getDesign(req.params.id)));
+router.post('/email/designs', write, handle(async (req: any) => createDesign(req, req.body)));
+router.put('/email/designs/:id', write, handle(async (req: any) => saveDesign(req, req.params.id, req.body)));
+router.delete('/email/designs/:id', write, handle(async (req: any) => deleteDesign(req.params.id)));
+router.get('/email/starters', view, handle(listStarters));
+router.get('/email/products', write, handle(emailProducts));
+router.get('/email/brand', view, handle(async (req: any) => brandView(req.project)));
+router.put('/email/brand', write, handle(async (req: any) => saveBrand(req.project, req.body)));
 router.post('/email/preview', write, handle(previewEmail));
+router.post('/email/test', write, handle(testEmail));
 
 export default router;

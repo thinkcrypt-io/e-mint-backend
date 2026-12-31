@@ -1,7 +1,8 @@
-import type { Brand } from './brand.js';
 import { toText } from './clean.js';
+import { READABLE, contrast, frameOf, lookOf, toneOf } from './draw.js';
+import { blankIn } from './starters.js';
 import { TAG, tagsIn } from './tags.js';
-import { blocksOf, type Block, type EmailDoc } from './types.js';
+import { blocksOf, type Block, type Brand, type EmailDoc } from './types.js';
 
 /**
  * What's in the way of an email, in words (docs/marketing/EMAIL_SMS.md ES-11): shown beside the design and on Check and
@@ -48,16 +49,6 @@ const textsOf = (b: Block): string[] => {
 	}
 };
 
-/** 1 (the same colour) to 21 (black on white). */
-const contrast = (a: string, b: string) => {
-	const light = (hex: string) => {
-		const [r, g, bl] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-		return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-	};
-	const [x, y] = [light(a), light(b)].sort((m, n) => n - m);
-	return (x + 0.05) / (y + 0.05);
-};
-
 export const checkEmail = (doc: EmailDoc, o: { brand: Brand; subject: string; preview?: string; details?: { key: string; label?: string }[]; html?: string }): EmailCheck[] => {
 	const out: EmailCheck[] = [];
 	const say = (stop: boolean, code: string, text: string, block?: string) => out.push({ stop, code, text, ...(block && { block }) });
@@ -70,31 +61,41 @@ export const checkEmail = (doc: EmailDoc, o: { brand: Brand; subject: string; pr
 		else if (/\{\{|\}\}/.test(text.replace(TAG, ''))) say(true, 'detail-broken', BROKEN, block);
 	};
 
+	/** A ready design's [blank] still in it. */
+	const blank = (text: string, block?: string) => {
+		const b = blankIn(text);
+		if (b) say(true, 'blank', `“${b}” is still to be filled in.`, block);
+	};
 	const subject = o.subject.trim();
 	if (!subject) say(true, 'subject', 'Write a subject. It’s the first thing people see.');
 	else {
 		details(subject);
+		blank(subject);
 		if (subject.length > 60) say(false, 'subject-long', 'The subject is long. Phones show about the first 40 letters.');
 		if (/[A-Z]{4}/.test(subject) && subject === subject.toUpperCase()) say(false, 'subject-loud', 'A subject all in capitals often lands in spam.');
 	}
-	if (o.preview) details(o.preview);
+	if (o.preview) {
+		details(o.preview);
+		blank(o.preview);
+	}
 	else say(false, 'preview', 'Add a preview line: the words the inbox shows after the subject.');
 
 	const shown = blocks.some(b => (b.type === 'text' && toText(b.html)) || (b.type === 'heading' && b.text.trim()) || (b.type === 'image' && b.src) || (b.type === 'gallery' && b.images.some(i => i.src)) || (b.type === 'products' && b.items.length) || (b.type === 'coupon' && b.code.trim()) || (b.type === 'quote' && b.text.trim()) || (b.type === 'video' && b.href));
 	if (!shown) say(true, 'empty', 'The email is empty. Add some words or a picture.');
 
 	const s = doc.settings;
-	const card = s.card || o.brand.card;
-	if (contrast(s.text || o.brand.text, card) < 3) say(false, 'faint', 'The words are hard to read on this background. Pick a darker or a lighter colour.');
+	const look = lookOf(s, o.brand);
+	if (contrast(look.text, look.card) < READABLE) say(false, 'faint', 'The words are hard to read on this background. Pick a darker or a lighter colour.');
 	for (const b of blocks) {
 		// Formatting in the middle of one breaks it too: it reads whole here, but isn't in the HTML.
 		const html = b.type === 'text' || b.type === 'footer' ? b.html || '' : '';
 		if (tagsIn(html).length < tagsIn(toText(html, false)).length) say(true, 'detail-broken', BROKEN, b.id);
 		else for (const text of textsOf(b)) if (text.includes('{{') || text.includes('}}')) details(text, b.id);
+		blank(textsOf(b).join(' \n'), b.id);
 		if (b.type === 'button') {
 			if (!b.label.trim()) say(true, 'button-words', 'A button has no words on it.', b.id);
 			else if (!b.href) say(true, 'button-link', `The button “${b.label}” goes nowhere yet. Add its link.`, b.id);
-			if (contrast(b.color || s.buttonText || o.brand.buttonText, b.background || s.button || o.brand.button) < 3) say(false, 'faint', 'The words on a button are hard to read on its colour.', b.id);
+			if (contrast(toneOf(b.color, look) || look.buttonText, toneOf(b.background, look) || look.button) < READABLE) say(false, 'faint', 'The words on a button are hard to read on its colour.', b.id);
 		}
 		if (b.type === 'image') {
 			if (!b.src) say(true, 'picture', 'A picture hasn’t been chosen yet.', b.id);
@@ -108,6 +109,11 @@ export const checkEmail = (doc: EmailDoc, o: { brand: Brand; subject: string; pr
 		if (b.type === 'products' && !b.items.length) say(true, 'products', 'Choose the products to show.', b.id);
 		if (b.type === 'coupon' && !b.code.trim()) say(true, 'coupon', 'A coupon has no code yet.', b.id);
 		if (b.type === 'social' && !b.links.some(l => l.url && l.name)) say(false, 'social', 'The social links are empty, so they won’t show.', b.id);
+	}
+	// Words given a colour of their own, on their row's.
+	for (const row of doc.rows) {
+		const { back } = frameOf(row, look);
+		for (const b of row.columns.flatMap(c => c.blocks)) if ((b.type === 'heading' || b.type === 'text') && b.color && contrast(toneOf(b.color, look)!, back) < READABLE) say(false, 'faint', 'These words are hard to read on their background. Pick another colour.', b.id);
 	}
 	const words = blocks.flatMap(textsOf).join(' ').trim().split(/\s+/).filter(Boolean).length;
 	if (shown && words < 15 && blocks.some(b => b.type === 'image' && b.src)) say(false, 'only-pictures', 'This is almost only pictures. Emails like that often land in spam, and show empty where pictures are off. Add some words.');

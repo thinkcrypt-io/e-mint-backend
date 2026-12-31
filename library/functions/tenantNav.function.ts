@@ -1,6 +1,7 @@
 import { SidebarItemType } from '../controllers/config/getAdminSidebar.controller.js';
 import { grants } from './tenantPermissions.function.js';
 import { may } from './marketing/common.js';
+import { emailReady } from './marketing/mail.js';
 
 /**
  * The tenant panel's fixed sidebar sections (docs/multi-tenancy WO-14/15),
@@ -103,7 +104,7 @@ export const marketingNav = (permissions: string[]): SidebarItemType[] => {
 		{ title: 'Calendar', href: '/marketing/calendar', icon: 'calendar-days' },
 		{ title: 'Contacts', href: '/marketing/contacts', icon: 'contact-round' },
 		{ title: 'Groups', href: '/marketing/groups', icon: 'users-round' },
-		{ title: 'Saved messages', href: '/marketing/templates', icon: 'message-square-text' },
+		{ title: emailReady() ? 'Templates' : 'Saved messages', href: '/marketing/templates', icon: 'message-square-text' },
 		...(may(permissions, 'setup') ? [{ title: 'Settings', href: '/marketing/settings', icon: 'settings-2' }] : []),
 	]);
 };

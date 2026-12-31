@@ -8,10 +8,17 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2026-12-31)
 
+**2026-12-31 — WO-65 ES-12, the email designer (built, not deployed).** Marketing → Templates: saved emails, SMS and Brand; a new email
+from a quick form, 12 ready designs (English, Bangla), a copy or blank; a designer you type in, with undo, autosave, preview, checks
+and a test. Hidden with `MARKETING_EMAIL` (then it's Saved messages, as today). `types.ts` and `draw.ts` in
+`functions/marketing/email/` and mint-tenant `src/app/marketing/_email/` are copies: change both. New collection `marketingemails`, no
+migration, no new package. Not seen in real Outlook or Gmail yet. `docs/marketing/EMAIL_SMS.md` §18. Next: ES-13, email campaigns.
+Deploy: backend, mint-tenant, mint-docs (with ES-10 and ES-11).
+
 **2026-12-31 — WO-65 ES-11, designs into emails (built, not deployed; backend only).** `functions/marketing/email/`: the design format, its
 validator, the HTML and plain text, one person's copy, and what's in the way of sending. No MJML: it holds about 100 MB, too much for
-the web dyno. `POST /marketing/email/preview` is the only route, off with `MARKETING_EMAIL`. Nothing uses it yet: ES-12 is the
-designer. Not seen in real Outlook or Gmail yet. No migration, no new package. `docs/marketing/EMAIL_SMS.md` §17. Next: ES-12.
+the web dyno. `POST /marketing/email/preview` is the only route, off with `MARKETING_EMAIL`. Not seen in real Outlook or Gmail yet.
+No migration, no new package. `docs/marketing/EMAIL_SMS.md` §17.
 
 **2026-12-31 — WO-65 ES-10, the email step of Marketing (built, not deployed).** Set-up and Settings can take email: which of the
 project's email accounts, a test, limits per hour and day, and a check of the domain (SPF, DKIM, DMARC). Hidden behind
@@ -1889,7 +1896,7 @@ The user (2026-12-27): an MCP for the super admin, with a Connect AI item under 
 - Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
 - Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
 
-## WO-65 — SMS marketing (L) — deployed 2026-12-31; email in progress (ES-10 and ES-11 done)
+## WO-65 — SMS marketing (L) — deployed 2026-12-31; email in progress (ES-10, ES-11 and ES-12 done)
 
 The user (2026-12-30): marketing is a widget with its own set-up; a sidebar section with a dashboard, calendar and the rest
 appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and what differs: `docs/marketing/EMAIL_SMS.md`.

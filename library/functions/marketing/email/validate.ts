@@ -1,7 +1,6 @@
 import { TenancyError } from '../../tenancy.function.js';
-import { FONTS } from '../../mailDesign.function.js';
 import { cleanColor, cleanImage, cleanLink, cleanWords } from './clean.js';
-import { DOC_VERSION, LAYOUTS, blocksOf, type BlockType, type EmailDoc } from './types.js';
+import { DOC_VERSION, FONTS, LAYOUTS, TONES, blocksOf, type BlockType, type EmailDoc } from './types.js';
 
 /**
  * A design as it's saved (docs/marketing/EMAIL_SMS.md ES-11): checked and cleaned, or a 400 naming what's wrong and where.
@@ -35,6 +34,8 @@ const whole = (min: number, max: number): Check => v => (Number.isInteger(v) && 
 const oneOf = (...values: any[]): Check => v => (values.includes(v) ? v : bad(`This is one of ${values.join(', ')}.`));
 const yes: Check = v => (typeof v === 'boolean' ? v : bad('This is true or false.'));
 const color: Check = v => cleanColor(v) ?? bad('A colour is written like #1f2937.');
+/** …or one of the brand's (TONES). */
+const tone: Check = v => ((TONES as readonly string[]).includes(v) ? v : color(v));
 const link: Check = v => cleanLink(v) ?? bad(String(v).includes('{{') ? 'A link can’t have a person’s details in it.' : 'A link starts with https://, like https://yourshop.com.');
 const image: Check = v => cleanImage(v) ?? bad('A picture’s address starts with https://.');
 const padding: Check = v => (Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n) && n >= 0 && n <= 80) ? [v[0], v[1]] : bad('Space around is two whole numbers from 0 to 80.'));
@@ -69,20 +70,20 @@ const take = (raw: any, fields: Fields): any => {
 
 const ALIGN = oneOf('left', 'center', 'right');
 export const BLOCKS: Record<BlockType, { fields: Fields; always?: Record<string, any> }> = {
-	header: { fields: { logo: image, hideLogo: yes, logoHeight: whole(16, 160), title: words(200), background: color, color } },
-	heading: { fields: { text: words(500), level: oneOf(1, 2, 3), color }, always: { text: '' } },
-	text: { fields: { html, size: whole(11, 28), color }, always: { html: '' } },
+	header: { fields: { logo: image, hideLogo: yes, logoHeight: whole(16, 160), title: words(200), background: tone, color: tone } },
+	heading: { fields: { text: words(500), level: oneOf(1, 2, 3), color: tone }, always: { text: '' } },
+	text: { fields: { html, size: whole(11, 28), color: tone }, always: { html: '' } },
 	image: { fields: { src: image, alt: words(300), href: link, width: whole(5, 100), radius: whole(0, 60) }, always: { alt: '' } },
-	button: { fields: { label: words(120), href: link, background: color, color, radius: whole(0, 60), wide: yes }, always: { label: '' } },
-	divider: { fields: { color, thickness: whole(1, 12) } },
+	button: { fields: { label: words(120), href: link, background: tone, color: tone, radius: whole(0, 60), wide: yes }, always: { label: '' } },
+	divider: { fields: { color: tone, thickness: whole(1, 12) } },
 	space: { fields: { height: whole(4, 200) }, always: { height: 24 } },
 	video: { fields: { href: link, picture: image, label: words(120) } },
 	gallery: { fields: { images: list(18, { src: image, alt: words(300), href: link }, { alt: '' }), columns: oneOf(2, 3) }, always: { images: [] } },
 	quote: { fields: { text: words(2000), by: words(200) }, always: { text: '' } },
 	social: { fields: { links: list(10, { name: words(40), url: link }, { name: '' }) }, always: { links: [] } },
 	products: { fields: { items: list(12, { title: words(200), image, price: words(40), was: words(40), href: link, record }, { title: '' }), columns: oneOf(1, 2, 3), button: words(60) }, always: { items: [] } },
-	coupon: { fields: { code: words(60), text: words(300), note: words(300), color }, always: { code: '' } },
-	footer: { fields: { html, why: words(300), unsubscribe: words(60), color } },
+	coupon: { fields: { code: words(60), text: words(300), note: words(300), color: tone }, always: { code: '' } },
+	footer: { fields: { html, why: words(300), unsubscribe: words(60), color: tone } },
 };
 
 const SETTINGS: Fields = { width: whole(480, 700), font: oneOf(...Object.keys(FONTS)), page: color, card: color, text: color, heading: color, link: color, button: color, buttonText: color };
@@ -131,7 +132,7 @@ export const checkDoc = (input: any): EmailDoc => {
 			return {
 				id,
 				layout,
-				...take(rest, { background: color, padding, middle: yes }),
+				...take(rest, { background: tone, padding, middle: yes }),
 				columns: columns.map((c: any, i: number) => {
 					if (!Array.isArray(c?.blocks)) return bad(`Column ${i + 1} has no list of blocks.`);
 					if (c.blocks.length > MAX.blocks) return bad(`A column can have ${MAX.blocks} blocks at most.`);

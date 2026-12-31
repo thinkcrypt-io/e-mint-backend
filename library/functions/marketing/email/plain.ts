@@ -1,6 +1,6 @@
-import type { Brand } from './brand.js';
 import { toText } from './clean.js';
-import { blocksOf, type Block, type EmailDoc, type FooterBlock } from './types.js';
+import { whyOf } from './draw.js';
+import { blocksOf, type Block, type Brand, type EmailDoc, type FooterBlock } from './types.js';
 
 /** The email's plain-text twin (docs/marketing/EMAIL_SMS.md ES-11): the same words in the same order, links written out. */
 
@@ -44,7 +44,7 @@ const say = (b: Block, brand: Brand): string => {
 export const plainText = (doc: EmailDoc, brand: Brand, unsubscribe: string) => {
 	const all = blocksOf(doc);
 	const f = (all.find(b => b.type === 'footer') || {}) as Partial<FooterBlock>;
-	const end = [f.html && toText(f.html), [brand.name, brand.address].filter(Boolean).join('\n'), `${f.why || `You get this because you’re on the list of ${brand.name}.`}\n${f.unsubscribe || 'Unsubscribe'}: ${unsubscribe}`];
+	const end = [f.html && toText(f.html), [brand.name, brand.address].filter(Boolean).join('\n'), `${f.why || brand.why || whyOf(brand)}\n${f.unsubscribe || brand.unsubscribe || 'Unsubscribe'}: ${unsubscribe}`];
 	return `${[...all.map(b => say(b, brand)), RULE, ...end]
 		.map(p => String(p || '').trim())
 		.filter(Boolean)

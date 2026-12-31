@@ -1,8 +1,8 @@
 # Email & SMS marketing — plan
 
-Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10 (email step) and ES-11 (designs into emails) built 2026-12-31, not
+Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10 (email step), ES-11 (designs into emails) and ES-12 (the designer) built 2026-12-31, not
 deployed, and hidden behind `MARKETING_EMAIL` until ES-13.** The user's go-ahead: "SMS first. Build the widget,
-set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-12. What differs from the plan is in §15, §16 and §17.
+set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-13. What differs from the plan is in §15 to §18.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -207,7 +207,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | **Phase 2 — Email and the designer** | | | |
 | ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | done 2026-12-31, not deployed (§16) |
 | ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | done 2026-12-31, not deployed; our own renderer, not MJML (§17) |
-| ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | open |
+| ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | done 2026-12-31, not deployed (§18) |
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | open |
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | open |
@@ -300,5 +300,33 @@ All read or searched 2026-12-30; prices change.
   the unsubscribe link). A newsletter of 82 blocks is 55 KB.
 - **For ES-13**: `Rendered.links` is the list clicks are counted by; `personalize` takes `link` and `open`. Links to the shop from the header count
   too; `mailto:`, `tel:` and unsubscribe never do.
-- **Not checked**: real Outlook, Gmail and phone mail apps. Only Chrome, beside MJML's version. Do it with a test send in ES-12.
+- **Not checked**: real Outlook, Gmail and phone mail apps. Only Chrome, beside MJML's version. It takes a test send from a real email account.
 - Smoke: `scripts/tenancy-smoke/marketing-email-design.mjs` (85; reads the built files in `dist/`, so run `npx tsc` first).
+
+## 18. As built: ES-12, the designer
+
+Backend `functions/marketing/email/`: `draw` (split from `render`: the drawing alone, no server imports), `designs` (saved emails, preview, test,
+products), `starters` (12 designs × English and Bangla), `brand` (`brandView`, `saveBrand`). Collection `marketingemails`; the brand is
+`MarketingSettings.brand`. Routes under `/marketing/email`: `designs`, `starters`, `products`, `brand`, `preview`, `test`. All refused while
+`MARKETING_EMAIL` is off, and Templates is then "Saved messages", as today.
+
+Panel `src/app/marketing/_email/`: `Designer` (takes a `Store` of save / overwrite / latest, so ES-13 can open a campaign's email in it), `Canvas`,
+`FormatBar`, `Settings`, `Preview`, `BrandForm`, `SavedEmails`. Pages `/marketing/templates` (Emails, SMS, Brand), `…/email/new`, `…/email/quick`,
+`…/email/[id]`.
+
+- **One drawing, two places.** `types.ts` and `draw.ts` are the same files in the panel (only `./types.js` → `./types`), so what's edited is what's
+  sent. **Change one, copy it over**; the smoke test compares them.
+- **No editor library.** The email is drawn in a frame; the block being written in becomes editable, and its words are read back as the few tags
+  the server allows (bold, italic, underline, colour, links, lists). Pasting from Word keeps only those.
+- **Names are chips** while writing and `{{firstName|there}}` in what's saved. They're put in by hand, not by the browser's command, which adds a line.
+- **Colours can follow the brand**: `brand`, `onBrand` and `soft` instead of a code. On a coloured band the words and the heading turn light or dark
+  together.
+- **Saving** is by itself, 1.5 seconds after the last change, with a `rev`. Someone else's change in between is a 409 `changed`: keep mine or use theirs.
+- **Brand** keeps only what's changed there; the rest follows Project → Email. The business's name and address stay in Settings.
+- **Quick email makes an ordinary design**, so the designer opens it. **Products** need the right to see them (`view-<route>`); their link comes from
+  the product page address in Brand.
+- **Not in it**: saving your own block, a picture editor, pictures cut to size, dark-mode versions of an email.
+- **For ES-13**: a `Store` for a campaign's own copy of a design; "Save as template" there; the dashboard's first steps (§16); remove the switch.
+- **Not checked**: real Gmail, Outlook and phone mail apps, still (needs a real email account), and touch dragging on a real phone (the
+  arrows on a block do the same).
+- Smoke: `marketing-email-design.mjs` (103) and `marketing-email-saved.mjs` (24; its own SMTP stand-in on 2587, so not beside `mail-accounts`).

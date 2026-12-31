@@ -56,6 +56,8 @@ const settings = new Schema<any>(
 			),
 			default: () => ({}),
 		},
+		/** How emails look (ES-12, marketing/email/brand.ts): only what this project set itself; the rest is its email design's. */
+		brand: { type: Schema.Types.Mixed, default: undefined },
 		/** Extra details contacts have (an import's columns): key → label. */
 		details: { type: [new Schema({ key: String, label: String }, { _id: false })], default: [] },
 		/** Pages whose records are kept as contacts (ES-09). */
@@ -271,6 +273,22 @@ template.plugin(tenantScoped);
 template.index({ project: 1, updatedAt: -1 });
 export const MarketingTemplate = mongoose.model<any>('MarketingTemplate', template, 'marketingtemplates');
 
+/** A saved email (ES-12): `design` is marketing/email/types.ts EmailDoc, checked on every save; `rev` goes up with each. */
+const email = new Schema<any>(
+	{
+		name: { type: String, trim: true, required: true, maxlength: 80 },
+		subject: { type: String, trim: true, maxlength: 200, default: '' },
+		preview: { type: String, trim: true, maxlength: 200, default: '' },
+		design: { type: Schema.Types.Mixed, required: true },
+		rev: { type: Number, default: 1 },
+		updatedBy: { type: String, default: '' },
+	},
+	{ timestamps: true, minimize: false }
+);
+email.plugin(tenantScoped);
+email.index({ project: 1, updatedAt: -1 });
+export const MarketingEmail = mongoose.model<any>('MarketingEmail', email, 'marketingemails');
+
 /** One day (in the business's time zone) of a project's marketing, added to as things happen — what the dashboard reads. */
 export const DAY_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'added', 'tests'] as const;
 const day = new Schema<any>({ day: { type: String, required: true }, ...Object.fromEntries(DAY_KEYS.map(k => [k, { type: Number, default: 0 }])) }, { timestamps: false });
@@ -279,4 +297,4 @@ day.index({ organization: 1, project: 1, day: 1 }, { unique: true });
 export const MarketingDay = mongoose.model<any>('MarketingDay', day, 'marketingdays');
 
 /** Everything a project holds here (projectLifecycle removes it; Settings → Delete marketing data too). */
-export const MARKETING_MODELS = [MarketingSettings, MessagingConnection, MarketingContact, MarketingGroup, MarketingCampaign, CampaignRecipient, MarketingTemplate, MarketingDay];
+export const MARKETING_MODELS = [MarketingSettings, MessagingConnection, MarketingContact, MarketingGroup, MarketingCampaign, CampaignRecipient, MarketingTemplate, MarketingEmail, MarketingDay];

@@ -1,6 +1,7 @@
 // Emails from designs (docs/marketing/EMAIL_SMS.md ES-11): what a design may hold, the HTML and plain text it becomes,
 // one person's copy, the checks — run on the built files in dist/ — then POST /email/preview on the server.
 // The backend needs MARKETING_EMAIL=on, SMS_STUB_URL and the SMS stub (to turn Marketing on). Nothing is sent.
+import fs from 'fs';
 import mongoose from 'mongoose';
 import { parseDocument } from 'htmlparser2';
 import { call, ok as say, done } from './lib.mjs';
@@ -10,6 +11,8 @@ const { checkDoc, BLOCKS } = await at('validate');
 const { renderEmail, personalize } = await at('render');
 const { checkEmail } = await at('checks');
 const { cleanWords, cleanLink, cleanImage, toText } = await at('clean');
+const { drawEmail, contrast } = await at('draw');
+const { startersFor } = await at('starters');
 
 const brand = { name: 'Tea & Co', address: '1 Road,\nDhaka', website: 'https://teaco.example/', logo: 'https://img.example/logo.png', logoHeight: 40, header: '#111827', headerText: '#ffffff', page: '#f4f4f5', card: '#ffffff', text: '#4b5563', heading: '#111827', link: '#0f766e', button: '#0f766e', buttonText: '#ffffff', font: 'sans', radius: 8 };
 let n = 0;
@@ -150,6 +153,41 @@ const c = [
 	['nearly too long', [T], { html: 'x'.repeat(95000) }, 'long'],
 ];
 for (const [what, blocks, o, want] of c) { const got = codes(blocks, o); ok(`check: ${what}`, got === want, `${got || 'none'} (wanted ${want || 'none'})`); }
+
+/* the brand's colours, and rows of another colour */
+const on = (background, blocks, o = {}) => renderEmail(checkDoc({ settings: {}, rows: [row(blocks, { background })] }), { ...brand, ...o }).html;
+ok('a brand colour follows the brand', on('brand', [T]).includes('bgcolor="#0f766e"') && on('brand', [T], { button: '#7c3aed' }).includes('bgcolor="#7c3aed"') && on('soft', [T]).includes('bgcolor="#e7f1f1"'), on('soft', [T]).match(/bgcolor="[^"]+"/g)?.join());
+const band = on('brand', [{ id: 'bh', type: 'heading', text: 'Sale' }, T], { button: '#0f766e' });
+ok('a heading turns white with the words beside it', /<h2[^>]*>Sale/.test(band) && !/color:#111827;"><h2/.test(band) && /color:#ffffff;"><h2/.test(band), band.match(/color:#\w+;"><h2/)?.[0]);
+ok('words on a dark row turn light by themselves', on('#111827', [T, b('heading', { text: 'x' })]).split('color:#ffffff').length >= 3 && !on('#fefce8', [T]).includes('color:#ffffff'));
+const lost = on('brand', [b('button', { label: 'Go', href: 'a.example' })]);
+ok('a button isn’t lost on a row of its own colour', lost.includes('bgcolor="#ffffff"') && lost.includes('color:#111827'), lost.match(/bgcolor="[^"]+"/g)?.join());
+ok('a colour chosen on purpose stays', on('#111827', [b('heading', { text: 'x', color: '#facc15' })]).includes('color:#facc15'));
+ok('check: words lost on their row', checkEmail(checkDoc({ rows: [row([T, b('text', { html: 'x', color: '#222222' })], { background: '#111827' })] }), good).some(x => x.code === 'faint'));
+
+/* in the designer, and its copy of the drawing code */
+const sketch = drawEmail(checkDoc({ rows: [row(Object.keys(BLOCKS).filter(k => k !== 'footer').map(k => b(k)))] }), brand, { sketch: true });
+ok('in the designer an unfinished block shows its place', ['Choose a picture', 'YOUR CODE', 'Product', 'Add your social pages', 'Paste the video'].every(x => sketch.includes(x)) && !balanced(sketch), balanced(sketch));
+const PANEL = process.env.SMOKE_PANEL || new URL('../../../../e-mint/mint-tenant/', import.meta.url).pathname;
+const copyOf = f => (fs.existsSync(`${PANEL}src/app/marketing/_email/${f}.ts`) ? fs.readFileSync(`${PANEL}src/app/marketing/_email/${f}.ts`, 'utf8') : null);
+for (const f of ['types', 'draw']) {
+	const [mine, theirs] = [fs.readFileSync(new URL(`../../library/functions/marketing/email/${f}.ts`, import.meta.url), 'utf8').replace(/\.js'/g, "'"), copyOf(f)];
+	if (theirs === null) console.log(`SKIP  mint-tenant isn’t beside this backend: its ${f}.ts wasn’t compared`);
+	else ok(`mint-tenant’s ${f}.ts is the same`, mine === theirs, 'copy it over, without the .js in its import');
+}
+
+/* the ready designs */
+for (const lang of ['en', 'bn']) {
+	const all = startersFor(brand, lang, new Date('2026-12-31'));
+	ok(`${lang}: twelve, each a design that saves and draws`, all.length === 12 && all.every(x => { const d = checkDoc(x.design); return JSON.stringify(d) === JSON.stringify(checkDoc(d)) && !balanced(renderEmail(d, brand).html); }));
+	const open = all.filter(x => !checkEmail(checkDoc(x.design), { brand, subject: x.subject, preview: x.preview }).some(c => c.stop)).map(x => x.key);
+	ok(`${lang}: none can go out with a [blank] in it`, open.every(k => !JSON.stringify(all.find(x => x.key === k)).includes('[')), open.join());
+	ok(`${lang}: its own language`, all.every(x => /[\u0980-\u09ff]/.test(x.subject + JSON.stringify(x.design)) === (lang === 'bn')), all.filter(x => /[\u0980-\u09ff]/.test(JSON.stringify(x.design)) !== (lang === 'bn')).map(x => x.key).join());
+}
+const yearOf = d => JSON.stringify(startersFor(brand, 'en', new Date(d)).filter(x => ['newyear', 'boishakh'].includes(x.key))).match(/(Year|Noboborsho) (\d+)/g).join();
+ok('the years are the next ones', yearOf('2026-12-31') === 'Noboborsho 1434,Year 2027' && yearOf('2027-01-01') === 'Noboborsho 1434,Year 2027' && yearOf('2027-04-20') === 'Noboborsho 1435,Year 2027', yearOf('2027-04-20'));
+ok('its name and website are filled in', (() => { const x = startersFor(brand, 'en'); return x.find(s => s.key === 'welcome').subject === 'Welcome to Tea & Co' && JSON.stringify(x[0].design).includes(brand.website); })());
+ok('the writer’s own brackets are fine', !checkEmail(checkDoc({ rows: [row([b('text', { html: words + ' [HINT] Sale' })])] }), good).length);
 
 /* how big */
 const typical = renderEmail(docOf(row([b('header')]), row([b('heading', { text: 'This week' }), T, b('button', { label: 'Shop', href: 'https://teaco.example' })]), ...Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, layout: '1-1', columns: [0, 1].map(k => ({ blocks: [b('image', { src: pic, alt: 'tea' }), b('heading', { text: `Tea ${i}${k}`, level: 3 }), b('text', { html: words }), b('button', { label: 'Order', href: 'https://teaco.example/' + i })] })) }))), brand);

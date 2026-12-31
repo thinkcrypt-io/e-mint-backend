@@ -1,4 +1,5 @@
 import { parseDocument } from 'htmlparser2';
+import { esc } from './draw.js';
 
 /**
  * What an email's words, links and pictures may hold (docs/marketing/EMAIL_SMS.md ES-11). Words keep a short list of tags
@@ -11,8 +12,6 @@ const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'head', 't
 const BLOCKS = new Set(['p', 'ul', 'ol']);
 /** Deeper than anyone writes; keeps a hostile document from filling the stack. */
 const DEEPEST = 30;
-
-export const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** https://, http://, mailto: or tel:, tidied ("shop.com/tea" gets its https://) — undefined when it isn't a link. */
 export const cleanLink = (v: any): string | undefined => {
