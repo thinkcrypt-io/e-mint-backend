@@ -28,6 +28,7 @@ import {
 	testCampaign,
 	whoOf,
 } from '../library/functions/marketing/campaigns.js';
+import { previewEmail } from '../library/functions/marketing/email/preview.js';
 import { dashboard } from '../library/functions/marketing/dashboard.js';
 import { listSources, removeSource, saveSource, syncNow } from '../library/functions/marketing/sources.js';
 
@@ -46,6 +47,7 @@ import { listSources, removeSource, saveSource, syncNow } from '../library/funct
  *   /groups, POST /groups/look
  *   /campaigns, /campaigns/who, /campaigns/:id (GET check, report, people; POST send, move, cancel, pause, resume, test, ask)
  *   /templates                 saved messages
+ *   POST /email/preview        { doc, subject, preview, contact? }: a design as the email one person gets, and its checks   write
  */
 const router = express.Router({ mergeParams: true });
 const [view, write, send, setup] = (['view', 'write', 'send', 'setup'] as const).map(need);
@@ -176,5 +178,7 @@ router.get('/templates', view, handle(async () => listTemplates()));
 router.post('/templates', write, handle(async (req: any) => saveTemplate(null, req.body)));
 router.put('/templates/:id', write, handle(async (req: any) => saveTemplate(req.params.id, req.body)));
 router.delete('/templates/:id', write, handle(async (req: any) => deleteTemplate(req.params.id)));
+
+router.post('/email/preview', write, handle(previewEmail));
 
 export default router;

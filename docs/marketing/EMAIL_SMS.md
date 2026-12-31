@@ -1,8 +1,8 @@
 # Email & SMS marketing — plan
 
-Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10 (email step) built 2026-12-31, not deployed, and hidden behind
-`MARKETING_EMAIL` until ES-13.** The user's go-ahead: "SMS first. Build the widget,
-set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-11. What differs from the plan is in §15 and §16.
+Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10 (email step) and ES-11 (designs into emails) built 2026-12-31, not
+deployed, and hidden behind `MARKETING_EMAIL` until ES-13.** The user's go-ahead: "SMS first. Build the widget,
+set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-12. What differs from the plan is in §15, §16 and §17.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -74,7 +74,7 @@ What we leave out on purpose: Mailchimp's audiences + segments + tags + groups. 
 | E6 | **SMS counter**: words, characters, and how many SMS one message becomes. English 160 / 153 characters per part, Bangla or any special sign 70 / 67. It also catches the sign that turned an English message into a 70-character one (’ “ ” – ৳) and swaps it in one click. Names are counted at each person's real length in the Check step, so the total there is exact. Over 6 parts is refused. |
 | E7 | **The stop line**: marketing SMS end with `Stop: mintapp.shop/l/<8 letters>` (about 30 characters, counted). Bangladeshi gateways don't take replies, so "reply STOP" can't work there. This shortens MK9 / MK15's link: one path, the token knows what it is. |
 | E8 | **Emails start fast**, five ways: a **ready design** (12 starters: offer, new arrival, newsletter, event, Eid / Pohela Boishakh / New Year greeting, thank you, reminder, win-back…), a **quick email** (type the words, the brand does the rest), a **past email** copied, a **saved template**, or **blank**. All come in the project's logo, colours and footer. |
-| E9 | **The designer is blocks, not a free canvas**: heading, text, image, button, columns, products (stores), coupon (stores), gallery, video, quote, social, divider, space, footer. Drag in, click to edit in place, a short panel on the right. Undo, autosave, computer / phone preview. **What you preview is the real email** (server-rendered MJML). It can't be made to break in Outlook or on a phone, which a free canvas can. |
+| E9 | **The designer is blocks, not a free canvas**: heading, text, image, button, columns, products (stores), coupon (stores), gallery, video, quote, social, divider, space, footer. Drag in, click to edit in place, a short panel on the right. Undo, autosave, computer / phone preview. **What you preview is the real email** (made on the server; by our own renderer instead of MJML, §17). It can't be made to break in Outlook or on a phone, which a free canvas can. |
 | E10 | **Before-you-send check** for email: no subject, a picture without a description, an empty link, a button that goes nowhere, over 100 KB (Gmail cuts it), address missing from the footer. Problems open the block they are about. |
 | E11 | **When**: now, or a date and time in the project's time zone. "Now" waits 60 seconds with **Undo**. A scheduled one can be moved or cancelled until it starts, paused while it runs. Marketing SMS go out **9:00–21:00**: a time outside is moved to the next morning after telling the person. Repeats (every week, every month) come in ES-17. |
 | E12 | **It says when it will finish.** Each email account has an hourly and daily limit (presets: Private Email 500 an hour; the owner can change it). 5,000 emails at 500 an hour = about 10 hours, shown on Check and on the Calendar. Campaigns never use the last 10%, kept for order emails and password resets. |
@@ -206,7 +206,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-09 | Bring in from a page (stays in step), groups that fill themselves | M | done 2026-12-30, not deployed |
 | **Phase 2 — Email and the designer** | | | |
 | ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | done 2026-12-31, not deployed (§16) |
-| ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | open |
+| ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | done 2026-12-31, not deployed; our own renderer, not MJML (§17) |
 | ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | open |
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | open |
 | **Phase 3 — Growing** | | | |
@@ -276,3 +276,29 @@ All read or searched 2026-12-30; prices change.
   `usableMail(project).limits` and keep the last 10% (E12).
 - Smoke: `scripts/tenancy-smoke/marketing-mail.mjs` (own SMTP stand-in on 2525). `mail`, `mail-accounts` and `mail-designs` all use
   port 2587: run those one after another.
+
+## 17. As built: ES-11, designs into emails
+
+`library/functions/marketing/email/`: `types` (the format), `clean` (words, links, pictures), `validate` (`checkDoc`), `render`
+(`renderEmail` once per campaign, `personalize` once per person), `plain` (the text twin), `checks` (`checkEmail`), `brand`, `tags`,
+`preview`. One route: `POST /marketing/email/preview` (`marketing:write`, refused while `MARKETING_EMAIL` is off).
+
+- **No MJML on the server.** Measured with Node's memory held at 512 MB: loading it takes about 72 MB and it holds 90 to 102 MB after use, with
+  234 packages; the web dyno has 512 MB and runs at 266 to 345 MB. `render.ts` writes the same tables itself (inline-block columns that stack
+  under 480 px, "ghost" tables for Outlook) with no new package: about 19 MB after 5,000 copies, under 1 ms to draw and 0.2 ms a person.
+  The same email came out 16 KB with a footer, against MJML's 22 KB without one, and looked the same in Chrome at 700 and 375 px.
+- **Not SAMC's code moved over, but its ideas.** Same rows, columns and field-by-field validator. Left out: raw HTML blocks, hide on phone /
+  computer, PDF, and their old formats. Added: `products` and `coupon`.
+- **Products are a copy** (title, prices, picture, link, and `record`, the product's id) made when they're picked, so a sent email never changes.
+  ES-12's picker fills them; the renderer doesn't look anything up.
+- **Colours, font and logo left out of a design are the brand's.** Until ES-12's Brand settings, `brandOf` reads the project's default email
+  design (Project → Email) and Marketing's business name and address.
+- **Every email ends with the business's name, address and an unsubscribe link**, whether or not the design has a footer. No address: it can't be sent.
+- **Personal details** are the SMS ones (`{{firstName|there}}`), escaped, put in last. They can't be part of a link. One cut in half by bold text
+  is reported, not sent.
+- **Limits**: 80 rows, 200 blocks, 12 products a block, 20,000 letters a text; pictures `https://` only. Over 102 KB can't be sent (Gmail would hide
+  the unsubscribe link). A newsletter of 82 blocks is 55 KB.
+- **For ES-13**: `Rendered.links` is the list clicks are counted by; `personalize` takes `link` and `open`. Links to the shop from the header count
+  too; `mailto:`, `tel:` and unsubscribe never do.
+- **Not checked**: real Outlook, Gmail and phone mail apps. Only Chrome, beside MJML's version. Do it with a test send in ES-12.
+- Smoke: `scripts/tenancy-smoke/marketing-email-design.mjs` (85; reads the built files in `dist/`, so run `npx tsc` first).

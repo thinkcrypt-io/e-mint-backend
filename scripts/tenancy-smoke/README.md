@@ -108,6 +108,7 @@ Then, from this folder:
 | `node platform-mcp.mjs` | the super admin's MCP (WO-64): platform tools, `manage` scope, permissions, no tenant key reaches them | needs `seedConnectAi.js` on the scratch DB; makes its own organization |
 | `node marketing.mjs` | SMS marketing (WO-65, docs/marketing/EMAIL_SMS.md): set-up, keys sealed, test, contacts, import, consent, groups and rules, campaigns, counts, links, stop page, pause / resume, not sure, limits, permissions, turn off / remove / delete | `node sms-stub.mjs 4587` running, and the backend started with the SMS_ variables listed in run-all.sh; never a real gateway |
 | `node marketing-mail.mjs` | the email side of Marketing (ES-10): username, limits, choosing and testing an account, the domain check, adding and leaving a channel | the backend started with `MARKETING_EMAIL=on`, `MAIL_DNS_STUB=<file>` (the same for the script) and the `SMS_` variables of marketing.mjs |
+| `node marketing-email-design.mjs` | designs into emails (ES-11): every block, what a design may hold, one person's copy, the checks, `POST /marketing/email/preview` | `npx tsc` first (it reads `dist/`); the backend started with `MARKETING_EMAIL=on` and the `SMS_` variables of marketing.mjs |
 
 `./run-all.sh` runs them all in order (exit 1 on any FAIL).
 

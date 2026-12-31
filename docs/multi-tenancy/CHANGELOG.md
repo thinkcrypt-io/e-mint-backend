@@ -2167,3 +2167,10 @@ Decisions D14–D17 (README).
   Settings per channel, ConnectDialog username and big-list services. mint-docs: `marketing-email-account`, `email-big-lists`, `email-domain`.
 - Verified with `marketing-mail.mjs` (new), `marketing` (103, email off), `mail`, `mail-accounts`, `mail-designs`, and in a browser
   (light, dark, phone, email on and off). No migration. Not deployed.
+
+## 2026-12-31 — WO-65 ES-11, designs into emails
+- `functions/marketing/email/{types,clean,validate,render,plain,checks,brand,tags,preview}.ts` (new), `POST /marketing/email/preview`
+  (`marketing.router.ts`), `valueOf` exported from `marketing/sms.ts`. Our own renderer instead of MJML (memory), no new package.
+- Verified with `marketing-email-design.mjs` (new, 85 checks), `marketing` (103, email off), `marketing-mail` (37), `mail-designs`,
+  `mail-accounts`, and beside MJML's version of the same email in Chrome (700 and 375 px). Not seen in real Outlook or Gmail.
+  Not deployed; no migration. Nothing in the panel uses it before ES-12.

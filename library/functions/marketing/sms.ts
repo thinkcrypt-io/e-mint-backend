@@ -53,7 +53,7 @@ const firstName = (name = '') => {
 	return (w || '').replace(/[,;.]+$/, '');
 };
 
-const valueOf = (p: Person, key: string): string => {
+export const valueOf = (p: Person, key: string): string => {
 	const k = key.trim();
 	if (k === 'name') return p.name || '';
 	if (k === 'firstName') return firstName(p.name);
