@@ -20,6 +20,20 @@ const settings = new Schema<any>(
 	{
 		status: { type: String, enum: ['setup', 'on', 'off', 'removed'], default: 'setup' },
 		channels: { type: new Schema({ sms: { type: Boolean, default: true }, email: { type: Boolean, default: false } }, { _id: false }), default: () => ({}) },
+		/**
+		 * Email (ES-10): which of the project's email accounts campaigns go out through. The account itself is a
+		 * MailAccount (Project → Email). `test.hash` ties the test to the server, login and address it was sent with.
+		 */
+		mail: {
+			type: new Schema(
+				{
+					account: { type: id, ref: 'MailAccount', default: null },
+					test: { type: new Schema({ ok: Boolean, message: String, at: Date, to: String, hash: String }, { _id: false }), default: null },
+				},
+				{ _id: false }
+			),
+			default: () => ({}),
+		},
 		/** What messages say the business is, where its clock is and when marketing may go out. */
 		business: {
 			type: new Schema({ name: { type: String, trim: true, maxlength: 80, default: '' }, address: { type: String, trim: true, maxlength: 300, default: '' }, timeZone: { type: String, default: '' } }, { _id: false }),

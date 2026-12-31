@@ -7,6 +7,7 @@ import MailAccount from '../models/tenancy/mailAccount.model.js';
 import { open, seal } from '../../lib/crypto/secret.js';
 import { TenancyError } from './tenancy.function.js';
 import { designMail } from './mailDesign.function.js';
+import { limitsOf, providerOf } from './mailProviders.function.js';
 
 /**
  * Email (docs/messaging M-02, the user's decision 2026-10-05: "it can be sent
@@ -132,6 +133,9 @@ export const accountView = (a: any) => ({
 	port: a.port,
 	secure: !!a.secure,
 	email: a.email,
+	username: a.username || '',
+	limits: limitsOf(a),
+	bulk: !!providerOf(a.host)?.bulk,
 	isDefault: !!a.isDefault,
 	verifiedAt: a.verifiedAt || null,
 	lastError: a.lastError || '',
@@ -158,7 +162,7 @@ export const loadAccountConfig = async (project: any, accountId?: any): Promise<
 		host: doc.host,
 		port: doc.port,
 		secure: !!doc.secure,
-		username: doc.email,
+		username: doc.username || doc.email,
 		password: openPassword(doc.password),
 		fromName: doc.fromName || '',
 		fromAddress: doc.email,

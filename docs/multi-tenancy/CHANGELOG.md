@@ -2158,3 +2158,12 @@ Decisions D14–D17 (README).
   reserved page name; see WORK_ORDERS WO-65 and `docs/marketing/EMAIL_SMS.md` §15.
 - Verified with `marketing.mjs` (new, 103 checks) against `sms-stub.mjs`. No migration. Not deployed; mint-webpage's `/l/:code`
   rewrite goes live before the first campaign.
+
+## 2026-12-31 — WO-65 ES-10, email step of Marketing
+- `functions/mailProviders.function.ts`, `functions/mailDomain.function.ts`, `functions/marketing/mail.ts` (new); `mailAccount.model.ts`
+  (`username`, `perHour`, `perDay`), `marketing.model.ts` (`settings.mail`), `marketing/setup.ts` (channels), `mailAccounts.router.ts`
+  (`GET /:id/domain`), `marketing.router.ts` (`/mail`, `/mail/test`, `/mail/domain`). Email in Marketing needs `MARKETING_EMAIL=on`.
+- mint-tenant: `marketing/_components/MailAccount.tsx`, `email-accounts/_components/DomainReady.tsx` (new), set-up steps by channel,
+  Settings per channel, ConnectDialog username and big-list services. mint-docs: `marketing-email-account`, `email-big-lists`, `email-domain`.
+- Verified with `marketing-mail.mjs` (new), `marketing` (103, email off), `mail`, `mail-accounts`, `mail-designs`, and in a browser
+  (light, dark, phone, email on and off). No migration. Not deployed.

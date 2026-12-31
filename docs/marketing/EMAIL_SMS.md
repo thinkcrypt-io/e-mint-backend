@@ -1,7 +1,8 @@
 # Email & SMS marketing — plan
 
-Status: **ES-01…ES-09 built 2026-12-30 (SMS, WO-65), not deployed.** The user's go-ahead: "SMS first. Build the widget,
-set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-10. What differs from the plan is in §15.
+Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10 (email step) built 2026-12-31, not deployed, and hidden behind
+`MARKETING_EMAIL` until ES-13.** The user's go-ahead: "SMS first. Build the widget,
+set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-11. What differs from the plan is in §15 and §16.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -204,7 +205,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-08 | **Dashboard** and Calendar: `MarketingDay` totals, numbers, calendar, chart, next out, last campaigns, needs attention | L | done 2026-12-30, not deployed |
 | ES-09 | Bring in from a page (stays in step), groups that fill themselves | M | done 2026-12-30, not deployed |
 | **Phase 2 — Email and the designer** | | | |
-| ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | open |
+| ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | done 2026-12-31, not deployed (§16) |
 | ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | open |
 | ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | open |
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | open |
@@ -252,3 +253,26 @@ All read or searched 2026-12-30; prices change.
 - **`marketing` is a reserved page name** in projects now. A project that already has a page at `marketing` would be hidden by
   the section: look for one before deploying.
 - Smoke: `scripts/tenancy-smoke/marketing.mjs` (103 checks) with `sms-stub.mjs`; nothing is sent outside the stub.
+
+## 16. As built: ES-10, the email step
+
+- **`MARKETING_EMAIL=on` switches email on** (`functions/marketing/mail.ts` `emailReady`). Without it the API refuses the email
+  channel (`email_coming`) and the panel shows email as "Coming", as today. **ES-13 removes the switch** (or sets it on Heroku):
+  until email campaigns exist, nobody should be able to choose email. The Email page's own additions (username, big-list
+  services, "Will it reach the inbox?") don't depend on it.
+- **Accounts are the project's email accounts** (Project → Email), chosen in set-up or Settings; Marketing keeps only which one
+  and its test (`settings.mail`). The test is tied to a hash of the server, address, username and password: change one and
+  Marketing asks for a new test before the next campaign.
+- **Username** on an account is optional; empty means the address, as before. No migration.
+- **Limits** (`functions/mailProviders.function.ts`): `perHour` / `perDay` on the account, null = the provider's usual, 0 = none.
+  Checked on provider pages 2026-12-31: Google Workspace 2,000 a day, Microsoft 365 10,000 a day, Private Email 500 an hour,
+  Hostinger 1,000 a day on the smallest plan. **Not confirmed**: Zoho's 50 / 200, a personal Gmail's daily limit, the bulk
+  services' hourly numbers and Brevo's DKIM names. They are careful starting values the owner can change.
+- **Domain check** (`functions/mailDomain.function.ts`): SPF, DKIM, DMARC, and MX when it's missing. DKIM can't be proved missing from
+  outside unless the provider's names are fixed (`dkimSure`), so it says "we didn't find one" instead of "it's off".
+- **A channel joins only with a passed test, and can't be left** while a campaign of it is waiting or sending. The last channel can't
+  be left; that's turning Marketing off.
+- **For ES-13**: the dashboard's first steps still say "Write your first SMS" for an email-only project; the engine must read
+  `usableMail(project).limits` and keep the last 10% (E12).
+- Smoke: `scripts/tenancy-smoke/marketing-mail.mjs` (own SMTP stand-in on 2525). `mail`, `mail-accounts` and `mail-designs` all use
+  port 2587: run those one after another.

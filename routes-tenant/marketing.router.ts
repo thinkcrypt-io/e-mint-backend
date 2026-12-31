@@ -2,7 +2,8 @@ import express from 'express';
 import { handle } from '../library/functions/tenancy.function.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { need } from '../library/functions/marketing/common.js';
-import { balanceNow, deleteData, marketingView, openCampaigns, remove, saveMarketing, saveSms, testSms, turnOff, turnOn } from '../library/functions/marketing/setup.js';
+import { mailDomain } from '../library/functions/marketing/mail.js';
+import { balanceNow, deleteData, marketingView, openCampaigns, remove, saveMailAccount, saveMarketing, saveSms, testMailAccount, testSms, turnOff, turnOn } from '../library/functions/marketing/setup.js';
 import { addDetails, deleteContacts, deleteGroup, exportContacts, getContact, importRows, listContacts, listGroups, lookGroup, moveContacts, saveContact, saveGroup } from '../library/functions/marketing/contacts.js';
 import {
 	askToSend,
@@ -37,6 +38,7 @@ import { listSources, removeSource, saveSource, syncNow } from '../library/funct
  *   GET /                      status, what this person can do, channels, business, rules, the gateways for the country, problems
  *   PUT /                      { channels?, business?, rules? }                                              setup
  *   PUT /sms, POST /sms/test, GET /sms/balance       the SMS account; the key is never sent back              setup
+ *   PUT /mail, POST /mail/test, GET /mail/domain     which email account, its limits and test, its domain's records  setup
  *   GET /open, POST /on, /off, /remove, DELETE /data   on, off, removed; what that would stop                 setup
  *   GET /dashboard?days, GET /calendar?from&to
  *   /contacts, /contacts/import, /contacts/groups, /contacts/delete, /contacts/export.csv, /details
@@ -67,6 +69,13 @@ router.put('/sms', setup, handle(async (req: any) => {
 }));
 router.post('/sms/test', setup, handle(async (req: any) => testSms(req, req.body)));
 router.get('/sms/balance', either, handle(async () => ({ balance: await balanceNow(true) })));
+router.put('/mail', setup, handle(async (req: any) => {
+	const out = await saveMailAccount(req, req.body);
+	note(req, `chose ${(out.mail as any)?.email || 'an email account'} for marketing emails`);
+	return out;
+}));
+router.post('/mail/test', setup, handle(async (req: any) => testMailAccount(req, req.body)));
+router.get('/mail/domain', setup, handle(async (req: any) => mailDomain(req)));
 router.get('/open', setup, handle(async () => openCampaigns()));
 router.post('/on', setup, handle(async (req: any) => {
 	const out = await turnOn(req);

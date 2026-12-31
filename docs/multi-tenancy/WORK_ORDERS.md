@@ -6,7 +6,14 @@ Sizes: **S** ≤ 1h, **M** ≤ half a day, **L** ≤ 2 days.
 Paths are from the monorepo root `/Users/asifistiaque/Desktop/proj/e-mint`.
 Update the **Status** column and `CHANGELOG.md` as each item lands.
 
-## Handoff — read this first (kept current; last updated 2026-12-30)
+## Handoff — read this first (kept current; last updated 2026-12-31)
+
+**2026-12-31 — WO-65 ES-10, the email step of Marketing (built, not deployed).** Set-up and Settings can take email: which of the
+project's email accounts, a test, limits per hour and day, and a check of the domain (SPF, DKIM, DMARC). Hidden behind
+`MARKETING_EMAIL=on`, set nowhere, until email campaigns exist (ES-13). Visible without it, on Project → Email: a separate
+username, presets for Amazon SES, Brevo, SendGrid, Mailgun and Resend, and "Will it reach the inbox?" in a row's menu.
+Deploy the backend before mint-tenant (new fields and `GET mail-accounts/:id/domain`), then mint-docs. No migration.
+`docs/marketing/EMAIL_SMS.md` §16. Next: ES-11.
 
 **2026-12-30 — WO-65 SMS marketing (docs/marketing/EMAIL_SMS.md ES-02…ES-09; deployed 2026-12-31: website, backend v355, mint-tenant and mint-docs.
 The links use `SHORT_LINK_BASE=mintapp.site/l` on Heroku, because mintapp.shop expired 2026-11-27; v356 also moved `ADMIN_FRONTEND_URL`,
@@ -1877,7 +1884,7 @@ The user (2026-12-27): an MCP for the super admin, with a Connect AI item under 
 - Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
 - Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
 
-## WO-65 — SMS marketing (L) — done, not deployed
+## WO-65 — SMS marketing (L) — deployed 2026-12-31; email in progress (ES-10 done)
 
 The user (2026-12-30): marketing is a widget with its own set-up; a sidebar section with a dashboard, calendar and the rest
 appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and what differs: `docs/marketing/EMAIL_SMS.md`.

@@ -21,8 +21,12 @@ const schema = new Schema<any>(
 		port: { type: Number, min: 1, max: 65535, default: 587 },
 		/** TLS from the start (465, 2465). Off: STARTTLS when the server offers it. Follows the port. */
 		secure: { type: Boolean, default: false },
-		/** The address emails come from, and the login. */
+		/** The address emails come from — and the login, unless `username` has another (Amazon SES, SendGrid, Brevo…). */
 		email: { type: String, trim: true, lowercase: true, required: true, maxlength: 255 },
+		username: { type: String, trim: true, maxlength: 255, default: '' },
+		/** The most marketing sends through it, 0 for no limit; null: what its provider takes (mailProviders.function.ts). */
+		perHour: { type: Number, min: 0, default: null },
+		perDay: { type: Number, min: 0, default: null },
 		password: { type: String, select: false, default: '' },
 		isDefault: { type: Boolean, default: false },
 		/** The last check or send that worked, and the last that didn't. */

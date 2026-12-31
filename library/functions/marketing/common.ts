@@ -100,3 +100,14 @@ export const partsThisMonth = async (tz: string) => {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 
 export const text = (v: any, max: number) => String(v ?? '').trim().slice(0, max);
+
+/** Test messages an hour per project: they cost the business money and reach whoever's number is typed. */
+const TESTS_AN_HOUR = 20;
+const recentTests = new Map<string, number[]>();
+export const allowTest = (project: string) => {
+	const from = Date.now() - 3600_000;
+	const list = (recentTests.get(project) || []).filter(t => t > from);
+	if (list.length >= TESTS_AN_HOUR) throw new TenancyError(429, `That’s ${TESTS_AN_HOUR} test messages in an hour. Wait a little, then try again.`);
+	if (recentTests.size > 5000) recentTests.clear();
+	recentTests.set(project, [...list, Date.now()]);
+};

@@ -6,16 +6,17 @@ import { projectBusiness } from '../business.function.js';
 import { countryByCode } from '../countries.function.js';
 import { TenancyError } from '../tenancy.function.js';
 import { validZone, zoneForCountry } from '../commerce/zones.js';
-import { count, may, partsThisMonth, settingsOf, settingsOn, text } from './common.js';
+import { allowTest, count, may, settingsOf, settingsOn, text } from './common.js';
+import { emailReady, mailPart, saveMail, testMail } from './mail.js';
 import { GATEWAYS, gatewayOf, gatewaysFor } from './gateways/index.js';
 import type { Conn, SmsGateway } from './gateways/types.js';
 import { showPhone, toPhone } from './phone.js';
 import { linkBase, measure } from './sms.js';
 
 /**
- * Setting up the Marketing widget (docs/marketing/EMAIL_SMS.md E1a–E1e): what it sends (SMS now, email "Coming" until
- * ES-10), the country and its gateway with a test SMS, the business and its hours — then on, off or removed. It saves
- * as it goes; it can only be turned on once the test SMS went out with the keys as they are.
+ * Setting up the Marketing widget (docs/marketing/EMAIL_SMS.md E1a–E1e): what it sends (SMS, email or both), the country
+ * and its gateway, the email account (mail.ts), the business and its hours — then on, off or removed. It saves as it
+ * goes; it can only be turned on once each channel chosen passed its test with its keys as they are.
  */
 
 const SECRET = '+credentials';
@@ -95,6 +96,7 @@ const defaults = async (project: any) => {
 /** GET / — everything set-up and the section's header need. */
 export const marketingView = async (req: any) => {
 	const [s, doc, d] = await Promise.all([settingsOf(), connectionDoc(), defaults(req.project)]);
+	const { mail, accounts, mayConnect } = await mailPart(req, s);
 	const status = !s || s.status === 'removed' ? 'none' : s.status;
 	const country = doc?.countries?.[0] || d.country;
 	const home = countryByCode(country);
@@ -103,7 +105,8 @@ export const marketingView = async (req: any) => {
 	return {
 		status,
 		can,
-		channels: { sms: s?.channels?.sms !== false, email: false },
+		channels: channelsOf(s),
+		emailReady: emailReady(),
 		business: {
 			name: s?.business?.name || d.name,
 			address: s?.business?.address || d.address,
@@ -117,22 +120,43 @@ export const marketingView = async (req: any) => {
 		gateways: [...new Set([...gatewaysFor(country), ...GATEWAYS])].map(gatewayView),
 		// Sender IDs and balances are for those who can use them; the key never leaves the server.
 		sms: can.setup || can.write ? sms : sms && { name: sms.name, tested: sms.tested, currency: sms.currency, price: sms.price },
+		mail: can.setup || can.write ? mail : mail && { name: mail.name, email: mail.email, fromName: mail.fromName, tested: mail.tested },
+		// Set-up's choice of accounts, and whether this person may connect another.
+		...(can.setup && { mailAccounts: accounts, mayConnect }),
 		linkBase: linkBase(),
 		// What's kept when it was removed or never on: contacts from before.
 		contacts: await MarketingContact.countDocuments({}),
 		turnedOnAt: s?.turnedOnAt || null,
-		problems: problemsOf(s, sms, d),
+		problems: problemsOf(s, sms, mail, d),
 	};
 };
 
 /** What's still missing before it can be turned on, each with the step it's on. */
-const problemsOf = (s: any, sms: any, d: any) => {
-	const out: { step: 'sms' | 'business'; text: string }[] = [];
-	if (!sms) out.push({ step: 'sms', text: 'Connect the gateway your SMS go through' });
-	else if (!sms.tested) out.push({ step: 'sms', text: sms.test?.ok ? 'The key or sender ID changed. Send yourself a test SMS again' : 'Send yourself a test SMS' });
+const problemsOf = (s: any, sms: any, mail: any, d: any) => {
+	const out: { step: 'sms' | 'email' | 'business'; text: string }[] = [];
+	const on = channelsOf(s);
+	if (on.sms) out.push(...smsProblems(sms));
+	if (on.email) out.push(...mailProblems(mail));
 	if (!(s?.business?.name || d.name)) out.push({ step: 'business', text: 'Give your business name' });
 	return out;
 };
+
+const smsProblems = (sms: any) => {
+	const out: { step: 'sms'; text: string }[] = [];
+	if (!sms) out.push({ step: 'sms', text: 'Connect the gateway your SMS go through' });
+	else if (!sms.tested) out.push({ step: 'sms', text: sms.test?.ok ? 'The key or sender ID changed. Send yourself a test SMS again' : 'Send yourself a test SMS' });
+	return out;
+};
+
+const mailProblems = (mail: any): { step: 'email'; text: string }[] =>
+	!mail
+		? [{ step: 'email', text: 'Choose the email account campaigns go out through' }]
+		: mail.tested
+			? []
+			: [{ step: 'email', text: mail.test?.ok ? 'The email account changed. Send yourself a test email again' : 'Send yourself a test email' }];
+
+/** What this project sends: SMS until told otherwise. */
+export const channelsOf = (s: any) => ({ sms: s?.channels?.sms !== false, email: !!s?.channels?.email });
 
 /* ---------------------------------------------------------- saving it */
 
@@ -142,9 +166,12 @@ export const saveMarketing = async (req: any, body: any) => {
 	const d = await defaults(req.project);
 	const set: any = {};
 	if (body.channels) {
-		if (body.channels.email) throw new TenancyError(400, 'Email is coming soon. Choose SMS for now.', 'email_coming');
-		if (!body.channels.sms) throw new TenancyError(400, 'Choose what you want to send.');
-		set.channels = { sms: true, email: false };
+		const on = channelsOf(was);
+		const next = { sms: body.channels.sms === undefined ? on.sms : body.channels.sms === true, email: body.channels.email === undefined ? on.email : body.channels.email === true };
+		if (next.email && !emailReady()) throw new TenancyError(400, 'Email is coming soon. Choose SMS for now.', 'email_coming');
+		if (!next.sms && !next.email) throw new TenancyError(400, 'Choose what you want to send.');
+		if (was?.status === 'on') await mayChange(req, was, on, next);
+		set.channels = next;
 	}
 	if (body.business) {
 		const b = { ...(was?.business || {}), ...body.business };
@@ -166,6 +193,34 @@ export const saveMarketing = async (req: any, body: any) => {
 	if (!was || was.status === 'removed') set.status = 'setup';
 	await MarketingSettings.updateOne({}, { $set: set }, { upsert: true });
 	return marketingView(req);
+};
+
+/** While it's on: a channel joins once it can send, and leaves once nothing of it is waiting. */
+const mayChange = async (req: any, s: any, on: { sms: boolean; email: boolean }, next: { sms: boolean; email: boolean }) => {
+	if (next.sms && !on.sms) {
+		const [p] = smsProblems(connectionView(await connectionDoc()));
+		if (p) throw new TenancyError(409, `${p.text} first.`, 'not_ready');
+	}
+	if (next.email && !on.email) {
+		const [p] = mailProblems((await mailPart(req, s)).mail);
+		if (p) throw new TenancyError(409, `${p.text} first.`, 'not_ready');
+	}
+	const gone = (['sms', 'email'] as const).filter(k => on[k] && !next[k]);
+	if (!gone.length) return;
+	const c: any = await MarketingCampaign.findOne({ channel: { $in: gone }, status: { $in: OPEN } }, { name: 1 }).lean();
+	if (c) throw new TenancyError(409, `“${c.name}” is still waiting or sending. Stop it first, or let it finish.`, 'campaign_open');
+};
+
+/** PUT /mail and POST /mail/test: the email account and its test (mail.ts). */
+export const saveMailAccount = async (req: any, body: any) => {
+	await settingsReady();
+	await saveMail(req, body);
+	return marketingView(req);
+};
+export const testMailAccount = async (req: any, body: any) => {
+	const s = await settingsOf();
+	const r = await testMail(req, body, s?.business?.name || (await defaults(req.project)).name || req.project.name);
+	return { ...r, view: await marketingView(req) };
 };
 
 /**
@@ -230,17 +285,6 @@ const settingsReady = async () => {
 	const s = await settingsOf();
 	if (!s) await MarketingSettings.updateOne({}, { $setOnInsert: { status: 'setup' } }, { upsert: true });
 	else if (s.status === 'removed') await MarketingSettings.updateOne({}, { $set: { status: 'setup' } });
-};
-
-/** Test messages an hour per project: they cost the business money and reach whoever's number is typed. */
-const TESTS_AN_HOUR = 20;
-const recentTests = new Map<string, number[]>();
-const allowTest = (project: string) => {
-	const from = Date.now() - 3600_000;
-	const list = (recentTests.get(project) || []).filter(t => t > from);
-	if (list.length >= TESTS_AN_HOUR) throw new TenancyError(429, `That’s ${TESTS_AN_HOUR} test messages in an hour. Wait a little, then try again.`);
-	if (recentTests.size > 5000) recentTests.clear();
-	recentTests.set(project, [...list, Date.now()]);
 };
 
 /** Sends one real SMS now, to one number — set-up's test and the composer's "Send me a test". */

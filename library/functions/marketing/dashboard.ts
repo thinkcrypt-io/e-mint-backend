@@ -2,7 +2,7 @@ import { CampaignRecipient, DAY_KEYS, MarketingCampaign, MarketingContact, Marke
 import { addDays, dayKey, settingsOn } from './common.js';
 import { campaignView } from './campaigns.js';
 import { listGroups } from './contacts.js';
-import { balanceNow, connectionDoc, usableSms } from './setup.js';
+import { balanceNow, channelsOf, connectionDoc, usableSms } from './setup.js';
 
 /** The Marketing dashboard (docs/marketing/EMAIL_SMS.md §6, ES-08), from the daily totals, never by counting messages. */
 
@@ -38,9 +38,10 @@ export const dashboard = async (q: any) => {
 	});
 
 	const attention: { kind: string; text: string; href: string; action: string }[] = [];
-	if (!usable) attention.push({ kind: 'sms', text: 'Your SMS account needs a test SMS before it can send.', href: '/marketing/settings', action: 'Open settings' });
+	const sms = channelsOf(s).sms;
+	if (sms && !usable) attention.push({ kind: 'sms', text: 'Your SMS account needs a test SMS before it can send.', href: '/marketing/settings', action: 'Open settings' });
 	const waiting = open.reduce((n: number, c: any) => n + (c.status === 'scheduled' ? c.estimate?.cost || 0 : 0), 0);
-	if (balance && typeof balance.amount === 'number' && (balance.amount < waiting || balance.amount < 50 * (conn?.price || 0)))
+	if (sms && balance && typeof balance.amount === 'number' && (balance.amount < waiting || balance.amount < 50 * (conn?.price || 0)))
 		attention.push({ kind: 'balance', text: waiting > balance.amount ? 'Your SMS balance is lower than what’s scheduled needs.' : 'Your SMS balance is almost empty.', href: '/marketing/settings', action: 'See balance' });
 	for (const c of open as any[]) if (c.status === 'paused') attention.push({ kind: 'paused', text: `“${c.name}” is paused. ${c.reason}`, href: `/marketing/campaigns/${c._id}`, action: 'Open' });
 	for (const c of drafts as any[]) attention.push({ kind: 'asked', text: `${c.askedBy} asks you to send “${c.name}”.`, href: `/marketing/campaigns/${c._id}`, action: 'Open' });
