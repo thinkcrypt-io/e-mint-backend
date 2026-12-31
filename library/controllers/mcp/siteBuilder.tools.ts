@@ -18,7 +18,7 @@ import { describedIn } from '../../functions/mediaDetails.function.js';
  * The site builder over MCP (docs/site-builder SB-12): the user's own AI
  * (Claude, ChatGPT, Cursor…) builds a website project's site in the visual
  * builder — the same pages, blocks, themes and checks as the editor at
- * builder.mintapp.shop, so the user carries on there. Website projects only.
+ * builder.mintapp.dev, so the user carries on there. Website projects only.
  *
  * What the site shows lives in the project's models (D27, siteBuilder/kit.ts):
  * texts and pictures in Contents records the blocks bind to, each page's SEO in
@@ -33,7 +33,7 @@ const refuse = (text: string, data?: any): Out => ({ text, isError: true, ...(da
 
 /** The visual editor, at a page of this project. */
 export const builderUrl = (project: any, pageId?: string) => {
-	const base = String(process.env.SITE_BUILDER_URL || (process.env.NODE_ENV === 'production' ? 'https://builder.mintapp.shop' : 'http://localhost:3400')).replace(/\/$/, '');
+	const base = String(process.env.SITE_BUILDER_URL || (process.env.NODE_ENV === 'production' ? 'https://builder.mintapp.dev' : 'http://localhost:3400')).replace(/\/$/, '');
 	return `${base}/${project.publicSlug}${pageId ? `?page=${pageId}` : ''}`;
 };
 
@@ -572,7 +572,7 @@ export const SITE_BUILDER_TOOLS: ToolDef[] = [
 /** The paragraph a website project's AI gets in the server instructions. */
 export const SITE_BUILDER_INSTRUCTIONS = `
 
-The site is built in MINT's visual SITE BUILDER (the user edits it at builder.mintapp.shop). To build or change it, read site_builder_guide first and use the site builder tools: set_site_design (theme, colours, header, footer — kept in the Site design record), set_site_contents (the words and pictures — Contents records the blocks bind to), save_site_page (pages built from presets and blocks, SEO in each page's SEO record), and for lists (services, team, products…) a model of its own with build_feature (publicApi list + get on) and create_records, shown with a collection block. Every list model the site shows needs its public API on (list, get); Contents don't. Show the user the plan before writing, and run check_site at the end. Publish only when the user asks. (describe_website is for sites written as code instead.)`;
+The site is built in MINT's visual SITE BUILDER (the user edits it at builder.mintapp.dev). To build or change it, read site_builder_guide first and use the site builder tools: set_site_design (theme, colours, header, footer — kept in the Site design record), set_site_contents (the words and pictures — Contents records the blocks bind to), save_site_page (pages built from presets and blocks, SEO in each page's SEO record), and for lists (services, team, products…) a model of its own with build_feature (publicApi list + get on) and create_records, shown with a collection block. Every list model the site shows needs its public API on (list, get); Contents don't. Show the user the plan before writing, and run check_site at the end. Publish only when the user asks. (describe_website is for sites written as code instead.)`;
 
 /** "Build my site" — the prompt the user picks in their AI client (MCP prompts). */
 export const SITE_PROMPTS = (project: any) => {

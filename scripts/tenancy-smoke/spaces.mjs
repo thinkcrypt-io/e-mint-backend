@@ -9,7 +9,7 @@ const want = `acme-${stamp}`;
 // ---- the address check
 r = await call('GET', `/tenant/api/projects/address?value=${encodeURIComponent(`Acme ${stamp}`)}`, null, t);
 ok('a free address: cleaned and available, with its url', r.status === 200 && r.body?.address === want && r.body.available === true && /^https:\/\/acme-\d+\.mintapp\.dev$/.test(r.body.url), JSON.stringify(r.body));
-for (const [value, label] of [['ab', 'too short'], ['admin', 'kept for Mint'], ['dashboard', 'a panel page']]) {
+for (const [value, label] of [['ab', 'too short'], ['admin', 'kept for Mint'], ['sites', 'kept for Mint'], ['dashboard', 'a panel page']]) {
 	r = await call('GET', `/tenant/api/projects/address?value=${value}`, null, t);
 	ok(`refused: ${label}`, r.status === 200 && r.body?.available === false && !!r.body.reason, JSON.stringify(r.body));
 }

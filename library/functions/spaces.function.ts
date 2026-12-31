@@ -14,7 +14,7 @@ export const SPACE_DOMAIN = (process.env.SPACE_DOMAIN || 'mintapp.dev').replace(
 
 /** Names a project can't take: Mint's own subdomains, and words that would mislead on a sign-in page. */
 export const RESERVED_SPACES = new Set([
-	'www', 'app', 'apps', 'admin', 'api', 'docs', 'doc', 'panel', 'commerce', 'seo', 'accounting', 'builder', 'mail',
+	'www', 'app', 'apps', 'admin', 'api', 'docs', 'doc', 'panel', 'commerce', 'seo', 'accounting', 'builder', 'sites', 'mail',
 	'email', 'smtp', 'ftp', 'cdn', 'static', 'assets', 'img', 'images', 'media', 'files', 'status', 'help', 'support',
 	'blog', 'dev', 'staging', 'test', 'demo', 'login', 'signin', 'signup', 'auth', 'account', 'accounts', 'billing',
 	'pay', 'payments', 'secure', 'mint', 'mintapp', 'thinkcrypt', 'dashboard', 'console', 'edge', 'track', 'public',
