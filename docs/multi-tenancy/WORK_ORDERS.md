@@ -11,7 +11,7 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 **2027-01-01 — WO-65 ES-13, email campaigns (deployed 2027-01-01 with ES-10…ES-12: backend v359, mint-tenant, mint-docs).** Who, Email, When, Check and send; one-click unsubscribe, opens,
 clicks, the report, and email on the Dashboard, Calendar, Contacts and Groups. The `MARKETING_EMAIL` switch is gone, so every
 project can choose email. No migration, no new package. Emails link to `www.mintapp.site/l/`, because the bare domain forwards and one-click
-unsubscribe mustn't. Left: mint-webpage's marketing text (still SMS only). Before a first real campaign: try one with a real Gmail and Outlook
+unsubscribe mustn't. mint-webpage's text says so too. Before a first real campaign: try one with a real Gmail and Outlook
 address. `docs/marketing/EMAIL_SMS.md` §19. Next: ES-14, a sign-up form for
 the website.
 

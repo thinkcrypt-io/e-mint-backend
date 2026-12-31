@@ -359,6 +359,6 @@ gone from the code. A campaign has `channel`, `subject`, `preview`, `design` (it
   channels the calendar is coloured by channel and drafts are dashed; with one, by status as before.
 - **Also fixed**: a report's list of people stayed at "Waiting" after the campaign finished (SMS too); the stop link's built-in address was the
   expired mintapp.shop (live has `SHORT_LINK_BASE`, so nobody got one).
-- **Deployed 2027-01-01** (backend v359, mint-tenant, mint-docs), no migration. mint-webpage still says SMS only (feature and changelog).
+- **Deployed 2027-01-01** (backend v359, mint-tenant, mint-docs), no migration. mint-webpage (feature and changelog) the same day.
 - **Not checked**: real Gmail and Outlook (the unsubscribe button, spam folder), a real provider's limits, a real phone.
 - Smoke: `marketing-email-campaign.mjs` (74; its SMTP stand-in is on 2525, so not beside `marketing-mail`).
