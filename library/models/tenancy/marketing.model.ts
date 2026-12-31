@@ -143,6 +143,11 @@ const contact = new Schema<any>(
 		mail: consent(),
 		/** How they came: typed, import, page, form, api. */
 		source: { type: new Schema({ how: String, route: String, record: id, file: String }, { _id: false }), default: () => ({ how: 'typed' }) },
+		/**
+		 * They typed their address in the Sign-up form (ES-14) and were sent a button to confirm it: its code, for which
+		 * address, what they typed, when the last of `n` emails since `from` went, and when they pressed it.
+		 */
+		asked: { type: new Schema({ code: String, email: String, name: String, group: id, at: Date, from: Date, n: Number, done: Date }, { _id: false }), default: undefined },
 		lastSmsAt: Date,
 		lastMailAt: Date,
 		/** The last campaign email they opened, as far as can be told, and the last link of any campaign. */
@@ -158,6 +163,7 @@ contact.index({ project: 1, phone: 1 }, { unique: true, partialFilterExpression:
 contact.index({ project: 1, email: 1 }, { unique: true, partialFilterExpression: { email: { $type: 'string' } } });
 contact.index({ project: 1, groups: 1 });
 contact.index({ project: 1, createdAt: -1 });
+contact.index({ 'asked.code': 1 }, { sparse: true });
 export const MarketingContact = mongoose.model<any>('MarketingContact', contact, 'marketingcontacts');
 
 const group = new Schema<any>(

@@ -8,12 +8,16 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2027-01-01)
 
+**2027-01-01 — WO-65 ES-14, a sign-up form for websites and the contacts API (NOT deployed).** Widgets → Sign-up form: a card, a line or a button on
+any website; people become Marketing contacts, by email after pressing a button in it. Contacts API with a server key under
+`/public/api/marketing/`. No migration, no new package. Deploy: backend, mint-tenant, mint-docs; first check that no live project has a custom
+endpoint whose address starts with `marketing` (now reserved). `docs/marketing/EMAIL_SMS.md` §20. Next: ES-15.
+
 **2027-01-01 — WO-65 ES-13, email campaigns (deployed 2027-01-01 with ES-10…ES-12: backend v359, mint-tenant, mint-docs).** Who, Email, When, Check and send; one-click unsubscribe, opens,
 clicks, the report, and email on the Dashboard, Calendar, Contacts and Groups. The `MARKETING_EMAIL` switch is gone, so every
 project can choose email. No migration, no new package. Emails link to `www.mintapp.site/l/`, because the bare domain forwards and one-click
 unsubscribe mustn't. mint-webpage's text says so too. Before a first real campaign: try one with a real Gmail and Outlook
-address. `docs/marketing/EMAIL_SMS.md` §19. Next: ES-14, a sign-up form for
-the website.
+address. `docs/marketing/EMAIL_SMS.md` §19.
 
 **2026-12-31 — WO-65 ES-12, the email designer (deployed 2027-01-01).** Marketing → Templates: saved emails, SMS and Brand; a new email
 from a quick form, 12 ready designs (English, Bangla), a copy or blank; a designer you type in, with undo, autosave, preview, checks
@@ -1903,7 +1907,7 @@ The user (2026-12-27): an MCP for the super admin, with a Connect AI item under 
 - Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
 - Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
 
-## WO-65 — SMS marketing (L) — SMS deployed 2026-12-31, email (ES-10…ES-13) 2027-01-01
+## WO-65 — SMS marketing (L) — SMS deployed 2026-12-31, email (ES-10…ES-13) 2027-01-01, sign-up form (ES-14) done, not deployed
 
 The user (2026-12-30): marketing is a widget with its own set-up; a sidebar section with a dashboard, calendar and the rest
 appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and what differs: `docs/marketing/EMAIL_SMS.md`.

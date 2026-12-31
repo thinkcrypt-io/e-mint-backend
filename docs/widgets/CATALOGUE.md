@@ -71,7 +71,7 @@ content and every AI-built site.
 |---|---|---|---|
 | 34 | Contact form | P2 | W-08, spam guard, team email |
 | 35 | Form for any create-only model | P2 | Drawn from the model's fields |
-| 36 | Newsletter signup — double opt-in | P2 | Messaging M-07 |
+| 36 | Newsletter signup — double opt-in | P2 | **Built 2027-01-01** as `signup` (Sign-up form): docs/marketing/EMAIL_SMS.md §20 |
 | 37 | Email preferences & one-click unsubscribe page | P2 | Required before any newsletter is sent (M-07) |
 | 38 | Multi-step forms, file uploads | P3 | |
 | 39 | Survey, poll, NPS | P3 | |

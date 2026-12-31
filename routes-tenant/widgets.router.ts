@@ -14,6 +14,7 @@ import { apiOrigin } from '../library/controllers/mcp/website.tools.js';
  * settings. Changing them needs `build` (it changes what the live site shows).
  *
  *   GET /   { catalog, widgets, theme, script }   script: the tag to add once per page
+ *           ?with=marketing: the Sign-up form too (docs/marketing ES-14)
  *   PUT /   { widgets?: { [name]: { added?, enabled?, options?, texts? } }, theme? }
  *           added: true puts a widget on the project's Widgets screen (W-24, the
  *           setup wizard); added: false removes it (back to its defaults, off)
@@ -28,7 +29,8 @@ const build = tenantPermissions(['build', 'manage-api']);
 
 // The project key names the project to mint.js (docs/api-builder D14).
 const view = async (req: any, saved: any) => ({
-	catalog: widgetCatalog(req.project),
+	// The Sign-up form is set up where Marketing is: a panel without it (the store, SEO, accounting apps) doesn't ask for it.
+	catalog: widgetCatalog(req.project, String(req.query?.with || '') === 'marketing'),
 	...saved,
 	script: `<script src="${apiOrigin(req)}/public/mint.js" data-key="${await ensureProjectKey(req.project)}" async></script>`,
 });

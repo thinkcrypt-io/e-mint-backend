@@ -4,6 +4,8 @@ import { loadSite } from './siteConfig.function.js';
 import { TenancyError } from './tenancy.function.js';
 import { loadShop } from './shop.function.js';
 import { signInRoles } from './authMapping.function.js';
+import { checkSignUp } from './marketing/signup.js';
+import { settingsOf } from './marketing/common.js';
 
 /**
  * Site widgets (docs/widgets): what each widget accepts, a project's settings
@@ -15,14 +17,17 @@ import { signInRoles } from './authMapping.function.js';
 export type WidgetOption = {
 	key: string;
 	label: string;
-	kind: 'select' | 'boolean' | 'text' | 'number';
+	/** group: a Marketing group filled by hand, by its id. */
+	kind: 'select' | 'boolean' | 'text' | 'number' | 'group';
 	options?: { value: string; label: string }[];
 	default: any;
 	help: string;
 	min?: number;
 	max?: number;
+	/** For the server alone: never told to the website. */
+	private?: boolean;
 };
-export type WidgetText = { key: string; label: string; default: string };
+export type WidgetText = { key: string; label: string; default: string; private?: boolean };
 export type WidgetType = {
 	name: string;
 	title: string;
@@ -206,6 +211,66 @@ export const WIDGET_TYPES: Record<string, WidgetType> = {
 		],
 		snippet: '<div data-mint="orders"></div>',
 	},
+	signup: {
+		name: 'signup',
+		title: 'Sign-up form',
+		summary: 'Visitors leave their email or phone number to hear from you, and become contacts in Marketing.',
+		description:
+			'For “Get our offers and news” in your footer, on a landing page, or behind a button. Everyone who signs up is a contact in Marketing, in the group you choose, ready for your next campaign. Marketing has to be on.',
+		guide: 'signup',
+		options: [
+			{
+				key: 'layout',
+				label: 'Layout',
+				kind: 'select',
+				options: [
+					{ value: 'card', label: 'A card on the page' },
+					{ value: 'line', label: 'One line, for a footer' },
+					{ value: 'button', label: 'A button that opens the card' },
+				],
+				default: 'card',
+				help: 'You can use different ones in different places.',
+			},
+			{
+				key: 'ask',
+				label: 'Ask for',
+				kind: 'select',
+				options: [
+					{ value: 'email', label: 'Their email' },
+					{ value: 'phone', label: 'Their phone number' },
+					{ value: 'both', label: 'Email and phone (one is enough)' },
+				],
+				default: 'email',
+				help: 'Ask only for what you’ll use: email for emails, a phone number for SMS.',
+			},
+			{ key: 'askName', label: 'Ask for their name', kind: 'boolean', default: true, help: 'So a message can start with “Hi Rahim”. They can leave it empty.' },
+			{ key: 'group', label: 'Put them in a group', kind: 'group', default: '', help: 'Then you can send to just the people who signed up here.', private: true },
+			{
+				key: 'confirm',
+				label: 'Ask them to confirm by email',
+				kind: 'boolean',
+				default: true,
+				help: 'They get an email with a button, and get your campaigns once they press it. It keeps out mistyped and made-up addresses. Phone numbers aren’t confirmed.',
+				private: true,
+			},
+			{ key: 'tickBox', label: 'Make them tick a box to agree', kind: 'boolean', default: false, help: 'Some countries ask for it. Without it, the line about your messages is shown under the form.' },
+		],
+		texts: [
+			{ key: 'title', label: 'Title', default: 'Get our offers and news' },
+			{ key: 'agree', label: 'What they agree to', default: 'We’ll send you offers and news. You can stop any time.' },
+			{ key: 'button', label: 'Button', default: 'Sign up' },
+			{ key: 'openButton', label: 'Button that opens the card', default: 'Get our offers' },
+			{ key: 'name', label: 'Name', default: 'Name (optional)' },
+			{ key: 'email', label: 'Email', default: 'Email' },
+			{ key: 'phone', label: 'Phone', default: 'Phone number' },
+			{ key: 'thanks', label: 'When they’ve signed up', default: 'Thank you! You’re on the list.' },
+			{ key: 'check', label: 'When they have to confirm', default: 'Almost done. We sent you an email: press the button in it to finish.' },
+			{ key: 'confirmSubject', label: 'The email: subject', default: 'Please confirm your email address', private: true },
+			{ key: 'confirmText', label: 'The email: message ({business} is your name)', default: 'Press the button to get offers and news from {business}.', private: true },
+			{ key: 'confirmButton', label: 'The email: button', default: 'Yes, sign me up', private: true },
+		],
+		snippet: '<div data-mint="signup"></div>',
+	},
 	search: {
 		name: 'search',
 		title: 'Search',
@@ -277,7 +342,7 @@ const COLOR_MODES = ['auto', 'light', 'dark'];
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** The panel's view of every widget: what it is and what can be set. */
-export const widgetCatalog = (project?: any) => Object.values(WIDGET_TYPES).filter(t => !t.only || !project || project.type === t.only);
+export const widgetCatalog = (project?: any, marketing = true) => Object.values(WIDGET_TYPES).filter(t => (!t.only || !project || project.type === t.only) && (marketing || t.name !== 'signup'));
 
 /**
  * A widget's settings as used: saved values over the defaults, unknown keys
@@ -301,6 +366,7 @@ const cleanOption = (o: WidgetOption, v: any) => {
 	if (v === undefined || v === null) return o.default;
 	if (o.kind === 'boolean') return typeof v === 'boolean' ? v : o.default;
 	if (o.kind === 'select') return o.options?.some(x => x.value === v) ? v : o.default;
+	if (o.kind === 'group') return /^[0-9a-f]{24}$/i.test(String(v)) ? String(v) : o.default;
 	if (o.kind === 'number') {
 		const n = Number(v);
 		return Number.isFinite(n) ? Math.min(o.max ?? n, Math.max(o.min ?? n, n)) : o.default;
@@ -363,6 +429,8 @@ export const saveWidgets = async (project: any, body: any) => {
 	for (const t of Object.values(WIDGET_TYPES))
 		if (t.only && widgets[t.name]?.added && !current.widgets[t.name]?.added && project.type !== t.only)
 			throw new TenancyError(400, `The ${t.title} widget is for e-commerce stores — this project is a ${project.type || 'project'}.`, 'widget_not_for_project');
+	const form = widgets.signup;
+	if (switchedOn('signup') || (body?.widgets?.signup && form.options.group !== current.widgets.signup.options.group)) await checkSignUp(project, form, switchedOn('signup'));
 	const theme = body?.theme ? cleanTheme({ ...current.theme, ...body.theme }) : current.theme;
 	await runInScope(scopeOf(project), () => SiteWidgets.updateOne({}, { $set: { widgets, theme } }, { upsert: true }));
 	publicCache.delete(String(project._id));
@@ -370,6 +438,9 @@ export const saveWidgets = async (project: any, body: any) => {
 };
 
 /* ---------------------------------------------------- what mint.js gets */
+
+/** What the website may know: all but the private ones. */
+const shown = (list: { key: string; private?: boolean }[], values: any) => Object.fromEntries(list.filter(o => !o.private).map(o => [o.key, values[o.key]]));
 
 const publicCache = new Map<string, { at: number; value: any }>();
 const PUBLIC_TTL_MS = 30 * 1000;
@@ -394,14 +465,16 @@ export const publicWidgets = async (project: any) => {
 	}
 	// The cart works only with the shop set up (a field since removed turns it off here).
 	const shop = ['cart', 'checkout', 'thanks', 'orders'].some(n => widgets[n]?.enabled) ? await loadShop(project) : null;
+	// The Sign-up form fills Marketing's contacts, so it's there while Marketing is on.
+	const marketing = widgets.signup?.enabled ? (await runInScope(scopeOf(project), () => settingsOf()))?.status === 'on' : false;
 	const needs = (name: string) =>
-		name === 'cart' ? !!shop : ['checkout', 'thanks', 'orders'].includes(name) ? !!shop?.order : WIDGET_TYPES[name]?.only ? project.type === WIDGET_TYPES[name].only : true;
+		name === 'signup' ? marketing : name === 'cart' ? !!shop : ['checkout', 'thanks', 'orders'].includes(name) ? !!shop?.order : WIDGET_TYPES[name]?.only ? project.type === WIDGET_TYPES[name].only : true;
 	const value = {
 		theme: { ...theme, primaryColor: primary || '#111827' },
 		widgets: Object.fromEntries(
 			Object.entries<any>(widgets)
 				.filter(([name, w]) => w.enabled && needs(name))
-				.map(([name, w]) => [name, { options: w.options, texts: w.texts }])
+				.map(([name, w]) => [name, { options: shown(WIDGET_TYPES[name].options, w.options), texts: shown(WIDGET_TYPES[name].texts, w.texts) }])
 		),
 		...(shop && { shop: { currency: shop.currency } }),
 	};

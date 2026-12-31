@@ -32,6 +32,8 @@
  *                                            mint:search / mint:search:results
  *   Mint.search.ids() · remember(id) · clicked(searchId, productId) · from(productId)   the tab's search ids (a day,
  *                                            30 at most), sent with clicks, adds to the bag and the order
+ *   Mint.signUp({ email?, phone?, name?, agreed? })   the Sign-up form (docs/marketing ES-14): { ok, confirm } — confirm: they
+ *                                            have to press a button in an email. Also fires mint:signup, without what they typed
  *   Mint.money(amount, currency)             an amount, the visitor's way
  *   Mint.api(path, init)                     the project's public API, signed in when there's a customer
  *   Mint.on(event, cb) / Mint.emit(event, detail)   also fired as `mint:<event>` DOM events on document
@@ -446,6 +448,9 @@ export const MINT_JS = `(function () {
 		cart: cart,
 		search: search,
 		money: money,
+		signUp: function (data) {
+			return request('marketing/signup', { method: 'POST', body: JSON.stringify(data || {}) }).then(json).then(function (r) { emit('signup', { confirm: !!r.confirm }); return r; });
+		},
 		config: config,
 		define: function (name, def) { defs[name] = def; mountAll(name); },
 		ui: { el: el, shadow: shadow, palette: palette },

@@ -2,7 +2,8 @@
 
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
-no switch any more: every project can choose email. Next: ES-14. What differs from the plan is in §15 to §19.
+no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) done 2027-01-01, not deployed.** What
+differs from the plan is in §15 to §20.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -210,7 +211,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | done 2026-12-31, not deployed (§18) |
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | deployed 2027-01-01 |
 | **Phase 3 — Growing** | | | |
-| ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | open |
+| ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done 2027-01-01, not deployed (§20) |
 | ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | open |
 | ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | open |
 | ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
@@ -362,3 +363,38 @@ gone from the code. A campaign has `channel`, `subject`, `preview`, `design` (it
 - **Deployed 2027-01-01** (backend v359, mint-tenant, mint-docs), no migration. mint-webpage (feature and changelog) the same day.
 - **Not checked**: real Gmail and Outlook (the unsubscribe button, spam folder), a real provider's limits, a real phone.
 - Smoke: `marketing-email-campaign.mjs` (74; its SMTP stand-in is on 2525, so not beside `marketing-mail`).
+
+## 20. As built: ES-14, the sign-up form and the contacts API
+
+Backend `functions/marketing/`: `signup` (the form, the confirming email, its page), `api` (contacts from the project's own server). The widget is
+`signup` in `functions/widgets.function.ts`; its script `routes-public/widgets/signup.ts`; routes in `public.router.ts`; the confirm page in
+`smsLinks.ts`, under the same `/l/<code>` (24 letters, so the website's rewrite is unchanged). No new collection, no migration: a contact gets
+`asked { code, email, name, group, at, from, n, done }` with a sparse index.
+
+Decided while building:
+
+- **A stranger can't change anyone.** Someone who's already a contact is only put in the form's group: no new name, no phone added. If the email
+  is one person's and the phone is new, the phone becomes a contact of its own.
+- **Confirming by email is on by default.** The contact is there at once with `mail.can: 'none'`, `how: 'form'` ("Waiting to confirm"), and gets
+  campaigns after pressing the button (`how: 'confirm'`). The link opens a page that asks once more; opening it changes nothing, because mail
+  scanners open links. It lasts 7 days, and is dead once they've unsubscribed after it.
+- **Someone who unsubscribed, has a wrong address or was deleted** always has to press the button, even with confirming off. Phone numbers aren't
+  confirmed (that would cost an SMS); one that stopped SMS stays stopped.
+- **Same answer always**: `{ ok, confirm }` depends on the form's settings, never on whether the person was known.
+- **The email has only the owner's words**, never what the visitor typed, so the form can't be used to send someone else's text. A name with a web
+  address in it isn't kept.
+- **Limits**: 15 tries in 10 minutes per visitor; 1,000 new contacts an hour from the form; confirming emails use at most half of the account's hourly
+  and daily limit (300 and 3,000 where none is set), then the form says to try later (429 `signup_busy`) and keeps nobody half; one address gets no
+  second email within 10 minutes and 3 a day. A hidden field, a form sent in under 0.7 s and known bots get the thank-you and nothing is kept.
+- **Only the project's own website** when it has domains (403 `wrong_site`), like the other widgets.
+- **Marketing has to be on**: the form can be added before, but not switched on (400 `marketing_not_on`); turned off later, the form is hidden.
+- **`?with=marketing`** on the panel's widget calls: the other panels (mint-commerce, mint-panel, admin…) have older copies of the Widgets page that
+  can't draw the group option, so they aren't offered the form. Add it there when their page is updated.
+- **Private options and texts** (`private: true`): the group, the confirming and the email's words aren't in the public config.
+- **Contacts API**, with a server key, never a browser: `POST /public/api/marketing/contacts` (`agreed` is needed), `GET …/contacts?email=|phone=`,
+  `POST …/contacts/stop`, `GET …/groups`. It fills in and renames, never undoes a stop, and refuses unknown details and groups with the known ones
+  listed. `marketing` is now a reserved first part of a custom endpoint's address: **before deploying, check that no live project has one**.
+- `Mint.signUp({ email, phone, name, agreed })` for a site's own form, and the `signup` event.
+- **Not checked**: a real inbox. **Left out**: the form in the site builder's blocks, a pop-up by itself, a CAPTCHA.
+- Deploy: backend, mint-tenant, mint-docs. mint-webpage's changelog after.
+- Smoke: `marketing-signup.mjs` (62; its SMTP stand-in is on 2525, so not beside `marketing-mail` or `marketing-email-campaign`).

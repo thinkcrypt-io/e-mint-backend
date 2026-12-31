@@ -22,6 +22,8 @@ import { applyFormulasLinked, formulasOf, stripFormulaKeys } from '../library/fu
 import { fillDoc } from '../library/functions/linkedFill.function.js';
 import { recalculateDependents } from '../library/functions/formulaDependents.function.js';
 import { rateLimit } from '../library/functions/rateLimit.function.js';
+import { signUp } from '../library/functions/marketing/signup.js';
+import { apiGetContact, apiGroups, apiPutContact, apiStopContact } from '../library/functions/marketing/api.js';
 import { busyGate } from '../library/functions/busyGate.function.js';
 import { sharedRead } from '../library/functions/scopeReads.function.js';
 import { TenancyError, handle } from '../library/functions/tenancy.function.js';
@@ -1237,6 +1239,31 @@ router.get('/render', async (req: any, res: any) => {
  *   GET  /shop/orders          the signed-in customer's own orders (the My orders widget)
  * Prices come from the catalogue; a cart that changed answers 409 with the new cart.
  */
+/* ---------------------------------------------------------- marketing */
+
+/**
+ * Marketing contacts (docs/marketing/EMAIL_SMS.md §20, ES-14).
+ *   POST /marketing/signup            { email?, phone?, name?, agreed? }  → { ok, confirm }: the Sign-up form, from the website
+ * With a server key only:
+ *   GET  /marketing/contacts?email= | ?phone=
+ *   POST /marketing/contacts          { email?, phone?, name?, details?, groups?, agreed }  → { added, contact }
+ *   POST /marketing/contacts/stop     { email?, phone?, channels? }
+ *   GET  /marketing/groups
+ */
+const signUpLimit = rateLimit({ name: 'public-signup', windowMs: 10 * 60 * 1000, max: 15 });
+router.post(
+	'/marketing/signup',
+	signUpLimit,
+	handle(async (req: any) => {
+		if (!fromOwnSite(req)) throw new TenancyError(403, 'This form belongs to another website.', 'wrong_site');
+		return signUp(req);
+	})
+);
+router.get('/marketing/contacts', handle(async (req: any) => apiGetContact(req)));
+router.post('/marketing/contacts', handle(async (req: any) => apiPutContact(req)));
+router.post('/marketing/contacts/stop', handle(async (req: any) => apiStopContact(req)));
+router.get('/marketing/groups', handle(async (req: any) => apiGroups(req)));
+
 const checkoutLimit = rateLimit({ name: 'public-checkout', windowMs: 10 * 60 * 1000, max: 30 });
 
 router.get(

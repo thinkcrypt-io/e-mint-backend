@@ -2197,3 +2197,18 @@ Decisions D14–D17 (README).
   Not seen in real Outlook or Gmail, nor on a real phone.
 - Deployed the same day with ES-10…ES-12: backend v358, then v359 (emails link to `www.mintapp.site/l/`; the bare domain answers with a redirect, which
   one-click unsubscribe can't rely on; checked in `marketing-email-campaign`, now 74), mint-tenant, mint-docs.
+
+## 2027-01-01 — WO-65 ES-14, a sign-up form for websites and the contacts API
+
+- Widget `signup` (Widgets → Sign-up form): a card, one line, or a button that opens the card; asks for email, phone or both, a name, a tick box; puts
+  people in a group; confirming by email, on by default. `Mint.signUp()` for a site's own form.
+- Backend: `functions/marketing/{signup,api}.ts`, `routes-public/widgets/signup.ts`; private widget options and texts; confirm page under `/l/<code>`.
+  Contacts API with a server key: `/public/api/marketing/contacts`, `/contacts/stop`, `/groups`. `marketing` is reserved for custom endpoints.
+- mint-tenant: the form in the wizard (its group made on the spot, notes about what Marketing here can't send yet), "Waiting to confirm" and where a
+  contact came from, "Came from" in groups that fill themselves. "Search" no longer shows a second time as "Soon". The preview shows a form in the page.
+- mint-docs: Sign-up form (Widgets), A sign-up form on your website and From your own server (Marketing), a line under Server keys.
+- Verified: `marketing-signup` (62, new), `marketing` (103), `marketing-email-campaign` (74), `marketing-email-design` (103), `marketing-email-saved` (24),
+  `marketing-mail` (37), `mail` (26), `mail-designs` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48), `customer-reset` (32), `public` (42),
+  `api-builder` (78), `project-keys` (26); production builds of mint-tenant and mint-docs; in Chrome: the wizard, the three layouts on a plain page
+  (computer, phone, dark), confirming, contacts. Not deployed; no migration. Not seen in a real inbox.
+- `projects.mjs` has 2 old failures: since WO-59 a new project starts with the Key values model, and the script expects none.

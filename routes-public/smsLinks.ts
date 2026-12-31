@@ -6,6 +6,7 @@ import { isBotAgent } from '../library/functions/botDetect.function.js';
 import { CODE } from '../library/functions/marketing/codes.js';
 import { count } from '../library/functions/marketing/common.js';
 import { linksIn } from '../library/functions/marketing/sms.js';
+import { CONFIRM_CODE, askedBy, confirmSignUp, type Asked } from '../library/functions/marketing/signup.js';
 
 /**
  * The links in marketing SMS and emails (docs/marketing/EMAIL_SMS.md E7, §9): /public/l/<code>, reached as mintapp.site/l/<code>.
@@ -14,6 +15,7 @@ import { linksIn } from '../library/functions/marketing/sms.js';
  *                         which posts here without opening it.
  *   <8 characters><n>     link n of the campaign: counted, then on to the address the business wrote.
  *   <8 characters>o       the picture in an email that says it was opened.
+ *   <24 characters>       the button in the Sign-up form's email (ES-14): a page that asks once more, for the same reason.
  * They keep working when the widget is off or removed (E1e).
  */
 const router = express.Router();
@@ -111,10 +113,24 @@ const byInbox = (req: any) => /o$/i.test(req.path) || !!req.body?.['List-Unsubsc
 router.use(express.urlencoded({ extended: false, limit: '2kb' }));
 router.use(rateLimit({ windowMs: 60_000, max: 120, name: 'sms-links', skip: byInbox }));
 
+/** "Yes, sign me up": the page, and after it's pressed. */
+const confirmPage = (res: any, a: Asked | null, done: boolean) => {
+	if (!a) return send(res, 404, 'Link not found', '<h1>This link doesn’t work any more</h1><p>Sign up again on the website, and you’ll get a new one.</p><p class="bn">লিংকটি আর কাজ করছে না। ওয়েবসাইটে আবার সাইন আপ করুন।</p>');
+	const name = esc(a.business);
+	const address = a.address ? `<p class="addr">${name}\n${esc(a.address)}</p>` : '';
+	return done
+		? send(res, 200, `Signed up · ${name}`, `<p class="brand">${name}</p><h1>You’re on the list</h1><p>Every email has a link to stop.</p><p class="bn">আপনার সাইন আপ সম্পন্ন হয়েছে।</p>${address}`)
+		: send(res, 200, `Sign up · ${name}`, `<p class="brand">${name}</p><h1>Get emails from ${name}?</h1><p>To ${esc(maskedMail(a.contact.email))}. You can stop any time.</p><p class="bn">${name} থেকে ইমেইল পেতে নিচের বোতামে চাপুন।</p><form method="post"><button>Yes, sign me up / হ্যাঁ</button></form>${address}`);
+};
+
 const DOT = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 
 router.get('/:code', async (req, res) => {
 	try {
+		if (CONFIRM_CODE.test(req.params.code.toLowerCase())) {
+			const a = await askedBy(req.params.code);
+			return confirmPage(res, a, !!a?.done);
+		}
 		// The picture shows whatever happens; what it says is noted after.
 		if (/o$/i.test(req.params.code) && CODE.test(req.params.code.toLowerCase())) {
 			res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
@@ -177,6 +193,11 @@ const clicked = (f: Found) =>
 
 router.post('/:code', async (req, res) => {
 	try {
+		if (CONFIRM_CODE.test(req.params.code.toLowerCase())) {
+			const a = await askedBy(req.params.code);
+			if (a) await confirmSignUp(a);
+			return confirmPage(res, a, true);
+		}
 		const f = await find(req.params.code);
 		if (!f || f.link || /o$/i.test(req.params.code)) return gone(res);
 		const b = await businessOf(f.scope);

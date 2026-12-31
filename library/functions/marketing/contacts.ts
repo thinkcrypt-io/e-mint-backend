@@ -15,7 +15,7 @@ import { countryOfPhone, phoneProblem, showPhone, toPhone } from './phone.js';
 
 export const LIVE = { deleted: { $ne: true } };
 
-const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
+export const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 const oid = (v: any) => new mongoose.Types.ObjectId(String(v));
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -197,6 +197,8 @@ const view = (c: any) => ({
 	sms: { can: c.sms?.can || 'yes', at: c.sms?.at || null, how: c.sms?.how || '' },
 	mail: { can: c.mail?.can || 'yes', at: c.mail?.at || null, how: c.mail?.how || '' },
 	source: c.source || { how: 'typed' },
+	/** Signed up with the form, and hasn't pressed the button in the email yet. */
+	waiting: c.mail?.can !== 'yes' && !!c.asked && !c.asked.done,
 	lastSmsAt: c.lastSmsAt || null,
 	lastMailAt: c.lastMailAt || null,
 	lastOpenAt: c.lastOpenAt || null,

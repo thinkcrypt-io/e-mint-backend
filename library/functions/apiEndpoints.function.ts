@@ -63,7 +63,7 @@ const OPS = new Set(['is', 'not', 'in', 'gt', 'gte', 'lt', 'lte', 'contains', 'e
  */
 export const RESERVED_SEGMENTS = new Set([
 	'auth', 'track', 'widgets', 'shop', 'cart', 'site', 'pages', 'checkout', 'render', 'payments',
-	'mint', 'api', 'public', 'admin', 'keys', 'endpoints', 'webhooks', 'customers',
+	'marketing', 'mint', 'api', 'public', 'admin', 'keys', 'endpoints', 'webhooks', 'customers',
 ]);
 
 export const standardPath = (route: string, action: string) => (ID_ACTIONS.has(action) ? `/${route}/:id` : `/${route}`);
