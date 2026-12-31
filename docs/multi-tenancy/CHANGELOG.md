@@ -2195,3 +2195,5 @@ Decisions D14–D17 (README).
   `mail-accounts` (33), `mail-designs` (24); production build; in Chrome: an email campaign from start to report, two people at once, opens, clicks,
   unsubscribing, SMS from start to scheduled, one and both channels, dark, phone, view-only. Not deployed; no migration.
   Not seen in real Outlook or Gmail, nor on a real phone.
+- Deployed the same day with ES-10…ES-12: backend v358, then v359 (emails link to `www.mintapp.site/l/`; the bare domain answers with a redirect, which
+  one-click unsubscribe can't rely on; checked in `marketing-email-campaign`, now 74), mint-tenant, mint-docs.

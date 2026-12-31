@@ -8,26 +8,26 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2027-01-01)
 
-**2027-01-01 — WO-65 ES-13, email campaigns (built, not deployed).** Who, Email, When, Check and send; one-click unsubscribe, opens,
-clicks, the report, and email on the Dashboard, Calendar, Contacts and Groups. The `MARKETING_EMAIL` switch is gone, so deploying
-turns email on for every project that adds it. Deploy ES-10…ES-13 together: backend, mint-tenant, mint-docs; no migration, no new
-package. Then mint-webpage's marketing text (still SMS only). Before a first real campaign: try one with a real Gmail and Outlook
+**2027-01-01 — WO-65 ES-13, email campaigns (deployed 2027-01-01 with ES-10…ES-12: backend v359, mint-tenant, mint-docs).** Who, Email, When, Check and send; one-click unsubscribe, opens,
+clicks, the report, and email on the Dashboard, Calendar, Contacts and Groups. The `MARKETING_EMAIL` switch is gone, so every
+project can choose email. No migration, no new package. Emails link to `www.mintapp.site/l/`, because the bare domain forwards and one-click
+unsubscribe mustn't. Left: mint-webpage's marketing text (still SMS only). Before a first real campaign: try one with a real Gmail and Outlook
 address. `docs/marketing/EMAIL_SMS.md` §19. Next: ES-14, a sign-up form for
 the website.
 
-**2026-12-31 — WO-65 ES-12, the email designer (built, not deployed).** Marketing → Templates: saved emails, SMS and Brand; a new email
+**2026-12-31 — WO-65 ES-12, the email designer (deployed 2027-01-01).** Marketing → Templates: saved emails, SMS and Brand; a new email
 from a quick form, 12 ready designs (English, Bangla), a copy or blank; a designer you type in, with undo, autosave, preview, checks
 and a test. Hidden with `MARKETING_EMAIL` (then it's Saved messages, as today). `types.ts` and `draw.ts` in
 `functions/marketing/email/` and mint-tenant `src/app/marketing/_email/` are copies: change both. New collection `marketingemails`, no
 migration, no new package. Not seen in real Outlook or Gmail yet. `docs/marketing/EMAIL_SMS.md` §18. Next: ES-13, email campaigns.
 Deploy: backend, mint-tenant, mint-docs (with ES-10 and ES-11).
 
-**2026-12-31 — WO-65 ES-11, designs into emails (built, not deployed; backend only).** `functions/marketing/email/`: the design format, its
+**2026-12-31 — WO-65 ES-11, designs into emails (deployed 2027-01-01; backend only).** `functions/marketing/email/`: the design format, its
 validator, the HTML and plain text, one person's copy, and what's in the way of sending. No MJML: it holds about 100 MB, too much for
 the web dyno. `POST /marketing/email/preview` is the only route, off with `MARKETING_EMAIL`. Not seen in real Outlook or Gmail yet.
 No migration, no new package. `docs/marketing/EMAIL_SMS.md` §17.
 
-**2026-12-31 — WO-65 ES-10, the email step of Marketing (built, not deployed).** Set-up and Settings can take email: which of the
+**2026-12-31 — WO-65 ES-10, the email step of Marketing (deployed 2027-01-01).** Set-up and Settings can take email: which of the
 project's email accounts, a test, limits per hour and day, and a check of the domain (SPF, DKIM, DMARC). Hidden behind
 `MARKETING_EMAIL=on`, set nowhere, until email campaigns exist (ES-13). Visible without it, on Project → Email: a separate
 username, presets for Amazon SES, Brevo, SendGrid, Mailgun and Resend, and "Will it reach the inbox?" in a row's menu.
@@ -1903,7 +1903,7 @@ The user (2026-12-27): an MCP for the super admin, with a Connect AI item under 
 - Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
 - Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
 
-## WO-65 — SMS marketing (L) — SMS deployed 2026-12-31; email (ES-10…ES-13) built, not deployed
+## WO-65 — SMS marketing (L) — SMS deployed 2026-12-31, email (ES-10…ES-13) 2027-01-01
 
 The user (2026-12-30): marketing is a widget with its own set-up; a sidebar section with a dashboard, calendar and the rest
 appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and what differs: `docs/marketing/EMAIL_SMS.md`.

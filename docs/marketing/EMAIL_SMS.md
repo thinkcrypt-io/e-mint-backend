@@ -1,8 +1,8 @@
 # Email & SMS marketing — plan
 
-Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) built 2026-12-31 to
-2027-01-01, not deployed.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
-no switch any more: once deployed, every project can choose email. Next: ES-14. What differs from the plan is in §15 to §19.
+Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
+2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
+no switch any more: every project can choose email. Next: ES-14. What differs from the plan is in §15 to §19.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -208,7 +208,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | done 2026-12-31, not deployed (§16) |
 | ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | done 2026-12-31, not deployed; our own renderer, not MJML (§17) |
 | ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | done 2026-12-31, not deployed (§18) |
-| ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | done 2027-01-01, not deployed |
+| ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | deployed 2027-01-01 |
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | open |
 | ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | open |
@@ -359,6 +359,6 @@ gone from the code. A campaign has `channel`, `subject`, `preview`, `design` (it
   channels the calendar is coloured by channel and drafts are dashed; with one, by status as before.
 - **Also fixed**: a report's list of people stayed at "Waiting" after the campaign finished (SMS too); the stop link's built-in address was the
   expired mintapp.shop (live has `SHORT_LINK_BASE`, so nobody got one).
-- **When it's deployed**: backend, then mint-tenant, then mint-docs, no migration; and mint-webpage still says SMS only (feature and changelog).
+- **Deployed 2027-01-01** (backend v359, mint-tenant, mint-docs), no migration. mint-webpage still says SMS only (feature and changelog).
 - **Not checked**: real Gmail and Outlook (the unsubscribe button, spam folder), a real provider's limits, a real phone.
 - Smoke: `marketing-email-campaign.mjs` (74; its SMTP stand-in is on 2525, so not beside `marketing-mail`).
