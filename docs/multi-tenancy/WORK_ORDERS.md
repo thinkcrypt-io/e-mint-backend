@@ -10,7 +10,8 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 **2026-12-30 — WO-65 SMS marketing (docs/marketing/EMAIL_SMS.md ES-02…ES-09; deployed 2026-12-31: website, backend v355, mint-tenant and mint-docs.
 The links use `SHORT_LINK_BASE=mintapp.site/l` on Heroku, because mintapp.shop expired 2026-11-27; v356 also moved `ADMIN_FRONTEND_URL`,
-`TENANT_FRONTEND_URL` and `TENANT_WEBAUTHN_ORIGIN` to admin./app.mintapp.dev (`SITES_*` still on mintapp.shop, left as asked); not yet tried with a real BulkSMSBD account. v354 also carries MB-11 and HD-36's backend).** A **Marketing** widget for the
+`TENANT_FRONTEND_URL` and `TENANT_WEBAUTHN_ORIGIN` to admin./app.mintapp.dev (`SITES_*` still on mintapp.shop, left as asked);
+the site builder is on builder.mintapp.dev with its canvas on sites.mintapp.dev (Vercel domains + envs of mint-builder, mint-sites, mint-admin); not yet tried with a real BulkSMSBD account. v354 also carries MB-11 and HD-36's backend).** A **Marketing** widget for the
 team: Widgets → Add a widget → Marketing → connect BulkSMSBD (the project's own account), test, business, turn on. Then a
 Marketing sidebar section: dashboard, campaigns, calendar, contacts, groups, saved messages, settings. Three permissions:
 `marketing:view|write|send`. Sending is a locked tick in the web server (`functions/marketing/engine.ts`, started in
