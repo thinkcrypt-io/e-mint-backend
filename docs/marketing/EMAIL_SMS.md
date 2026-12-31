@@ -344,7 +344,8 @@ gone from the code. A campaign has `channel`, `subject`, `preview`, `design` (it
   worth spread over its minutes (60 a minute where no limit is known). At the limit it waits and says so; it pauses only after a day of "too many".
 - **No sending hours for email** (E11 is about SMS). The 24-hour rule is per channel.
 - **Codes** under the same `mintapp.site/l/`: `<8>` their unsubscribe page, `<8><n>` a link, `<8>o` the picture that counts an opening. So the website's
-  one-segment rewrite needn't change.
+  one-segment rewrite needn't change. Emails write `www.mintapp.site/l/`: the bare domain answers with a 308, and inboxes don't
+  have to follow one for one-click unsubscribe.
 - **One-click unsubscribe** (RFC 8058): `List-Unsubscribe` and `List-Unsubscribe-Post` on every campaign email; a POST to `<8>` takes effect at once. A
   GET only shows the page, because mail scanners open links.
 - **Clicks** by known bots and link scanners aren't counted. **Openings** are all counted, once a person: mail apps fetch pictures through their own
@@ -360,4 +361,4 @@ gone from the code. A campaign has `channel`, `subject`, `preview`, `design` (it
   expired mintapp.shop (live has `SHORT_LINK_BASE`, so nobody got one).
 - **When it's deployed**: backend, then mint-tenant, then mint-docs, no migration; and mint-webpage still says SMS only (feature and changelog).
 - **Not checked**: real Gmail and Outlook (the unsubscribe button, spam folder), a real provider's limits, a real phone.
-- Smoke: `marketing-email-campaign.mjs` (73; its SMTP stand-in is on 2525, so not beside `marketing-mail`).
+- Smoke: `marketing-email-campaign.mjs` (74; its SMTP stand-in is on 2525, so not beside `marketing-mail`).

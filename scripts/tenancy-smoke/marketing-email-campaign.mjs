@@ -168,6 +168,7 @@ ok('an address that doesn’t exist isn’t emailed again', (await contact(at('n
 const raw = got(at('rahim'))[0].raw;
 const body = plain(raw);
 const code = body.match(/List-Unsubscribe: <https?:\/\/[^>]*\/([a-z0-9]{8})>/)?.[1];
+ok('its links go to the address that answers without forwarding', process.env.SHORT_LINK_BASE || (/List-Unsubscribe: <https:\/\/www\.mintapp\.site\/l\/[a-z0-9]{8}>/.test(body) && !/\/\/mintapp\.site/.test(body)), body.match(/List-Unsubscribe: .*/)?.[0]);
 ok('one-click headers, from the account', !!code && /List-Unsubscribe-Post: List-Unsubscribe=One-Click/.test(raw) && /From: "?Tea & Co"? <hello@teaco\.example>/.test(raw) && /Subject: New teas Rahim/.test(raw), raw.slice(0, 700));
 ok('their name, their links, and the address', body.includes('Hi Rahim') && body.includes(`/${code}12`) && body.includes(`/${code}o`) && body.includes('1 Road, Dhaka') && !body.includes('teaco.example/p/11'), body.slice(0, 1500));
 ok('a person without a name', plain(got(at('karim'))[0].raw).includes('Hi there'));

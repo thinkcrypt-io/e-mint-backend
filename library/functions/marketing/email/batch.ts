@@ -27,8 +27,13 @@ const LATER_TRIES = 3;
 const IN_A_ROW = 5;
 const refusedInARow = new Map<string, number>();
 
+/**
+ * The same short links as in SMS, at the address that answers by itself: mintapp.site forwards to www, and an inbox's own Unsubscribe
+ * button doesn't have to follow (RFC 8058). An SMS keeps the shorter one, where a person taps it.
+ */
+const mailBase = () => linkBase().replace(/^mintapp\.site\//, 'www.mintapp.site/');
 const https = () => (/^(localhost|127\.)/.test(linkBase()) ? 'http' : 'https');
-export const linkFor = (code: string, end: number | string = '') => `${https()}://${linkBase()}/${code}${end}`;
+export const linkFor = (code: string, end: number | string = '') => `${https()}://${mailBase()}/${code}${end}`;
 
 /** One click in the inbox's own Unsubscribe button (RFC 8058): Gmail and Yahoo ask it of anyone sending to many people. */
 export const unsubscribeHeaders = (code: string) => ({ 'List-Unsubscribe': `<${linkFor(code)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' });
