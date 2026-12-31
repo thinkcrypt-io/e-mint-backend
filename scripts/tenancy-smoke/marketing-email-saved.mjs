@@ -1,5 +1,5 @@
 // Saved emails, the brand, a store's products and the test send (docs/marketing/EMAIL_SMS.md ES-12). A tiny SMTP server on
-// 127.0.0.1:2587 stands in for the real one: don't run it beside mail-accounts.mjs. The backend needs MARKETING_EMAIL=on.
+// 127.0.0.1:2587 stands in for the real one: don't run it beside mail-accounts.mjs.
 import net from 'net';
 import { call, ok as say, done } from './lib.mjs';
 const ok = (what, fine, why = '') => say(what, fine, fine ? '' : why);

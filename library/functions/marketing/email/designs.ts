@@ -4,11 +4,11 @@ import { sendOrgMail } from '../../mail.function.js';
 import { TenancyError, isId } from '../../tenancy.function.js';
 import { grants } from '../../tenantPermissions.function.js';
 import { MarketingContact } from '../../../models/tenancy/marketing.model.js';
-import { personOf } from '../campaigns.js';
 import { allowTest, settingsOn, text } from '../common.js';
 import { LIVE } from '../contacts.js';
-import { addressOf, emailReady } from '../mail.js';
+import { addressOf } from '../mail.js';
 import { SAMPLE_CODE, linkBase, type Person } from '../sms.js';
+import { personOf } from '../who.js';
 import { brandOf } from './brand.js';
 import { checkEmail } from './checks.js';
 import { cleanImage } from './clean.js';
@@ -21,9 +21,6 @@ import { checkDoc } from './validate.js';
  * Saved emails, their preview and test, the ready designs, and a store's products for one (docs/marketing/EMAIL_SMS.md
  * ES-11, ES-12). `design` is the document of types.ts, checked by validate.ts on every save.
  */
-
-/** Express: nothing here before email can be sent (ES-13). */
-export const ready = (_req: any, res: any, next: any) => (emailReady() ? next() : res.status(400).json({ message: 'Email is coming. You can send SMS now.', code: 'email_coming' }));
 
 const MOST = 200;
 const PAGE = 24;

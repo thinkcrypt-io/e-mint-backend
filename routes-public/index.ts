@@ -325,7 +325,7 @@ router.get('/sites/resolve', async (req, res) => {
 router.use('/meta', metaRouter);
 router.use('/whatsapp', whatsappRouter);
 
-// Marketing SMS links: stop pages and counted clicks, reached as mintapp.shop/l/<code> (docs/marketing/EMAIL_SMS.md E7).
+// Marketing SMS links: stop pages and counted clicks, reached as mintapp.site/l/<code> (docs/marketing/EMAIL_SMS.md E7).
 router.use('/l', smsLinksRouter);
 router.use('/api', publicApiRouter);
 

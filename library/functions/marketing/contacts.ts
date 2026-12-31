@@ -137,7 +137,8 @@ export const putPeople = async (rows: Row[], o: Options): Promise<RowResult[]> =
 		for (const [k, v] of Object.entries(details)) set[`details.${k}`] = v;
 		// "They agreed" lifts "hasn't agreed" — never a stop.
 		if (o.agreed && was.sms?.can === 'none') set.sms = { can: 'yes', at: now, how: o.how };
-		if (o.agreed && was.mail?.can === 'none') set.mail = { can: 'yes', at: now, how: o.how };
+		// Another address: the one that didn't exist says nothing about it.
+		if ((o.agreed && was.mail?.can === 'none') || (set.email && was.mail?.can === 'bounced')) set.mail = { can: 'yes', at: now, how: o.how };
 		if (o.save)
 			ops.push({
 				updateOne: {
@@ -145,7 +146,7 @@ export const putPeople = async (rows: Row[], o: Options): Promise<RowResult[]> =
 					update: { $set: set, $unset: { deleted: 1 }, ...(o.groups?.length && { $addToSet: { groups: { $each: o.groups } } }) },
 				},
 			});
-		return { ...base, state: 'have' as const, off: was.sms?.can === 'off' };
+		return { ...base, state: 'have' as const, off: (was.sms?.can === 'off' && !!(r.phone || was.phone)) || (was.mail?.can === 'off' && !!(r.email || was.email)) };
 	});
 	if (o.save && ops.length) {
 		// Someone added meanwhile by another import: that row is already here.
@@ -197,6 +198,8 @@ const view = (c: any) => ({
 	mail: { can: c.mail?.can || 'yes', at: c.mail?.at || null, how: c.mail?.how || '' },
 	source: c.source || { how: 'typed' },
 	lastSmsAt: c.lastSmsAt || null,
+	lastMailAt: c.lastMailAt || null,
+	lastOpenAt: c.lastOpenAt || null,
 	lastClickAt: c.lastClickAt || null,
 	createdAt: c.createdAt,
 });
@@ -209,13 +212,15 @@ const searchFilter = (q: string) => {
 	return { $or: [{ name: { $regex: escapeRe(s), $options: 'i' } }, { email: { $regex: escapeRe(s.toLowerCase()) } }, ...(digits.length >= 3 && !/[a-z]/i.test(s) ? [{ phone: { $regex: digits } }] : [])] };
 };
 
-/** GET /contacts?search&group&sms&page&limit */
+/** GET /contacts?search&group&sms&mail&page&limit */
 export const listContacts = async (q: any) => {
 	const limit = Math.min(100, Math.max(1, Number(q?.limit) || 25));
 	const page = Math.max(1, Number(q?.page) || 1);
 	const and: any[] = [LIVE, searchFilter(String(q?.search || ''))];
 	if (['yes', 'off', 'none'].includes(q?.sms)) and.push({ 'sms.can': q.sms });
 	if (q?.sms === 'nophone') and.push({ phone: { $exists: false } });
+	if (['yes', 'off', 'none', 'bounced'].includes(q?.mail)) and.push({ 'mail.can': q.mail, ...(q.mail === 'yes' && { email: { $exists: true } }) });
+	if (q?.mail === 'noemail') and.push({ email: { $exists: false } });
 	if (q?.group && isId(q.group)) {
 		const g: any = await MarketingGroup.findById(q.group).lean();
 		if (g) and.push(await groupFilter(g));
@@ -237,17 +242,23 @@ export const getContact = async (id: any) => {
 	const c: any = isId(id) && (await MarketingContact.findOne({ _id: id, ...LIVE }).lean());
 	if (!c) throw new TenancyError(404, 'This contact isn’t here any more.');
 	const sent: any[] = await CampaignRecipient.find({ contact: c._id }).sort({ createdAt: -1 }).limit(50).lean();
-	const names = new Map((await MarketingCampaign.find({ _id: { $in: sent.map(s => s.campaign) } }, { name: 1 }).lean()).map((x: any) => [String(x._id), x.name]));
+	const names = new Map((await MarketingCampaign.find({ _id: { $in: sent.map(s => s.campaign) } }, { name: 1, channel: 1 }).lean()).map((x: any) => [String(x._id), x]));
 	// The page they came from by its name, still known after it's no longer read.
 	const page: any = c.source?.route && (await ModelDefinition.findOne({ route: c.source.route }, { title: 1, name: 1 }).lean());
 	return {
 		...view(c),
 		...(page && { source: { ...c.source, title: page.title || page.name } }),
-		sent: sent.map(s => ({ _id: String(s._id), campaign: String(s.campaign), name: names.get(String(s.campaign)) || 'Deleted campaign', state: s.state, reason: s.reason || '', at: s.sentAt || s.createdAt, clicked: !!s.clickedAt, stopped: !!s.stoppedAt })),
+		sent: sent.map(s => ({ _id: String(s._id), campaign: String(s.campaign), name: names.get(String(s.campaign))?.name || 'Deleted campaign', channel: s.channel || 'sms', state: s.state, reason: s.reason || '', at: s.sentAt || s.createdAt, opened: !!s.openedAt, clicked: !!s.clickedAt, stopped: !!s.stoppedAt })),
 	};
 };
 
-/** POST /contacts, PUT /contacts/:id — { name, phone, email, details, groups, sms: 'yes'|'off'|'none', confirmed? } */
+const BACK = {
+	sms: { was: 'They stopped your messages.', twin: 'This person was a contact before and stopped your messages.' },
+	mail: { was: 'They unsubscribed from your emails.', twin: 'This person was a contact before and unsubscribed from your emails.' },
+};
+const ONLY_ASKED = 'Only switch them back on if they asked you to.';
+
+/** POST /contacts, PUT /contacts/:id — { name, phone, email, details, groups, sms: 'yes'|'off'|'none', mail: the same, confirmed? } */
 export const saveContact = async (req: any, id: string | null, body: any) => {
 	const was: any = id ? isId(id) && (await MarketingContact.findOne({ _id: id, ...LIVE }).lean()) : null;
 	if (id && !was) throw new TenancyError(404, 'This contact isn’t here any more.');
@@ -263,23 +274,35 @@ export const saveContact = async (req: any, id: string | null, body: any) => {
 	const known = new Set((s?.details || []).map((d: any) => d.key));
 	const details = has('details') ? Object.fromEntries(Object.entries(body.details || {}).filter(([k]) => known.has(k)).map(([k, v]) => [k, detailValue(v)]).filter(([, v]) => v !== undefined)) : was?.details || {};
 	const groups = has('groups') ? await groupIds(body.groups, true) : was?.groups || [];
-	const can = ['yes', 'off', 'none'].includes(body?.sms) ? body.sms : was?.sms?.can || 'yes';
-	if (was?.sms?.can === 'off' && can !== 'off' && body?.confirmed !== true) throw new TenancyError(409, 'They stopped your messages. Only switch them back on if they asked you to.', 'was_off');
 	const now = new Date();
-	const consent = was && was.sms?.can === can ? was.sms : { can, at: now, how: 'typed' };
-	const set: any = { name: has('name') ? text(body.name, 120) : was?.name || '', country: phone ? await countryOfPhone(phone, home) : '', details, groups, sms: consent };
+	const moved = !!was && email !== (was.email || '');
+	/** What each channel becomes. Left out, it stays; a new person's goes by what was said of the other one, except a stop. */
+	const next = (key: 'sms' | 'mail') => {
+		const old = was?.[key];
+		// An address that didn't exist, and now another one: they had agreed.
+		if (key === 'mail' && old?.can === 'bounced') return moved ? { can: ['off', 'none'].includes(body?.mail) ? body.mail : 'yes', at: now, how: 'typed' } : ['off', 'none'].includes(body?.mail) ? { can: body.mail, at: now, how: 'typed' } : old;
+		const said = ['yes', 'off', 'none'].includes(body?.[key]) ? body[key] : undefined;
+		const other = body?.[key === 'mail' ? 'sms' : 'mail'];
+		const can = said || old?.can || (['none', 'off'].includes(other) ? 'none' : 'yes');
+		return old?.can === can ? old : { can, at: now, how: 'typed' };
+	};
+	const consent = { sms: next('sms'), mail: next('mail') };
+	const back = (from: any, words: 'was' | 'twin') => {
+		for (const key of ['sms', 'mail'] as const) if (from?.[key]?.can === 'off' && consent[key].can !== 'off' && body?.confirmed !== true) throw new TenancyError(409, `${BACK[key][words]} ${ONLY_ASKED}`, 'was_off');
+	};
+	back(was, 'was');
+	const set: any = { name: has('name') ? text(body.name, 120) : was?.name || '', country: phone ? await countryOfPhone(phone, home) : '', details, groups, ...consent };
 	const twin: any = await MarketingContact.findOne({ $or: [...(phone ? [{ phone }] : []), ...(email ? [{ email }] : [])], ...(was && { _id: { $ne: was._id } }) }).lean();
 	if (twin && !twin.deleted) throw new TenancyError(409, `${twin.name || showPhone(twin.phone) || twin.email} is already a contact with this ${phone && twin.phone === phone ? 'number' : 'email'}.`, 'twin');
 	if (twin && !was) {
 		// Deleted after they stopped: they're back, and still stopped unless whoever adds them says they asked.
-		if (twin.sms?.can === 'off' && can !== 'off' && body?.confirmed !== true)
-			throw new TenancyError(409, 'This person was a contact before and stopped your messages. Only switch them back on if they asked you to.', 'was_off');
+		back(twin, 'twin');
 		await MarketingContact.updateOne({ _id: twin._id }, { $set: { ...set, ...(phone && { phone }), ...(email && { email }) }, $unset: { deleted: 1 } });
 		return getContact(twin._id);
 	}
-	if (twin) throw new TenancyError(409, 'That number or email belonged to someone who stopped your messages. Add them as a contact of their own.', 'twin');
+	if (twin) throw new TenancyError(409, 'That number or email belonged to someone who doesn’t want your messages. Add them as a contact of their own.', 'twin');
 	if (!was) {
-		const c = await MarketingContact.create({ ...set, ...(phone && { phone }), ...(email && { email }), mail: { can: can === 'off' ? 'none' : can, at: now, how: 'typed' }, source: { how: 'typed' } });
+		const c = await MarketingContact.create({ ...set, ...(phone && { phone }), ...(email && { email }), source: { how: 'typed' } });
 		await count(s?.business?.timeZone || 'UTC', { added: 1 });
 		return getContact(c._id);
 	}
@@ -323,12 +346,12 @@ export const exportContacts = async (res: any) => {
 		const safe = /^[=+\-@\t\r]/.test(t) && !/^\+?-?[\d.]+$/.test(t) ? `'${t}` : t;
 		return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 	};
-	const can: Record<string, string> = { yes: 'Yes', off: 'Stopped', none: 'Hasn’t agreed' };
+	const can: Record<string, string> = { yes: 'Yes', off: 'Stopped', none: 'Hasn’t agreed', bounced: 'Address doesn’t exist' };
 	res.setHeader('Content-Type', 'text/csv; charset=utf-8');
 	res.setHeader('Content-Disposition', 'attachment; filename="contacts.csv"');
-	res.write(`\ufeff${['Name', 'Phone', 'Email', 'Groups', 'Can get SMS', ...details.map((d: any) => d.label), 'Added'].map(cell).join(',')}\n`);
+	res.write(`\ufeff${['Name', 'Phone', 'Email', 'Groups', 'Can get SMS', 'Can get email', ...details.map((d: any) => d.label), 'Added'].map(cell).join(',')}\n`);
 	for await (const c of MarketingContact.find(LIVE).sort({ createdAt: -1 }).lean().cursor()) {
-		const row = [c.name, c.phone, c.email, (c.groups || []).map((g: any) => groups.get(String(g))).filter(Boolean).join('; '), can[c.sms?.can] || '', ...details.map((d: any) => c.details?.[d.key]), c.createdAt?.toISOString().slice(0, 10)];
+		const row = [c.name, c.phone, c.email, (c.groups || []).map((g: any) => groups.get(String(g))).filter(Boolean).join('; '), can[c.sms?.can] || '', can[c.mail?.can] || '', ...details.map((d: any) => c.details?.[d.key]), c.createdAt?.toISOString().slice(0, 10)];
 		if (!res.write(`${row.map(cell).join(',')}\n`)) await new Promise(r => res.once('drain', r));
 		if (res.destroyed) return;
 	}
@@ -343,8 +366,8 @@ const NUMBER_OPS = ['more', 'less'];
 const DATE_OPS = ['within', 'older', 'empty'];
 const DAY = 24 * 60 * 60 * 1000;
 
-const pathOf = (field: string) => (field.startsWith('details.') ? field : ({ name: 'name', phone: 'phone', email: 'email', added: 'createdAt', lastSms: 'lastSmsAt', clicked: 'lastClickAt', sms: 'sms.can', source: 'source.how' } as Record<string, string>)[field]);
-const IS_DATE = new Set(['added', 'lastSms', 'clicked']);
+const pathOf = (field: string) => (field.startsWith('details.') ? field : ({ name: 'name', phone: 'phone', email: 'email', added: 'createdAt', lastSms: 'lastSmsAt', lastMail: 'lastMailAt', opened: 'lastOpenAt', clicked: 'lastClickAt', sms: 'sms.can', mail: 'mail.can', source: 'source.how' } as Record<string, string>)[field]);
+const IS_DATE = new Set(['added', 'lastSms', 'lastMail', 'opened', 'clicked']);
 
 const checkRules = async (rules: any[]) => {
 	if (!Array.isArray(rules) || !rules.length) throw new TenancyError(400, 'Add at least one rule, like “City is Dhaka”.');
@@ -408,13 +431,14 @@ export const groupFilter = async (g: any) => {
 	return parts.length ? (g.match === 'any' ? { $or: parts } : { $and: parts }) : { _id: null };
 };
 
-/** People and how many of them can get an SMS. */
+/** People, and how many of them can get an SMS and an email. */
+const reached = (can: string, at: string) => ({ $sum: { $cond: [{ $and: [{ $eq: [can, 'yes'] }, { $gt: [at, null] }] }, 1, 0] } });
 const countOf = async (filter: any) => {
 	const [r] = await MarketingContact.aggregate([
 		{ $match: { $and: [LIVE, filter] } },
-		{ $group: { _id: null, people: { $sum: 1 }, sms: { $sum: { $cond: [{ $and: [{ $eq: ['$sms.can', 'yes'] }, { $gt: ['$phone', null] }] }, 1, 0] } } } },
+		{ $group: { _id: null, people: { $sum: 1 }, sms: reached('$sms.can', '$phone'), mail: reached('$mail.can', '$email') } },
 	]);
-	return { people: r?.people || 0, sms: r?.sms || 0 };
+	return { people: r?.people || 0, sms: r?.sms || 0, mail: r?.mail || 0 };
 };
 
 const groupView = async (g: any) => ({ _id: String(g._id), name: g.name, kind: g.kind, match: g.match, rules: g.rules || [], updatedAt: g.updatedAt, ...(await countOf(await groupFilter(g))) });

@@ -1,6 +1,6 @@
 // Emails from designs (docs/marketing/EMAIL_SMS.md ES-11): what a design may hold, the HTML and plain text it becomes,
 // one person's copy, the checks — run on the built files in dist/ — then POST /email/preview on the server.
-// The backend needs MARKETING_EMAIL=on, SMS_STUB_URL and the SMS stub (to turn Marketing on). Nothing is sent.
+// The backend needs SMS_STUB_URL and the SMS stub (to turn Marketing on). Nothing is sent.
 import fs from 'fs';
 import mongoose from 'mongoose';
 import { parseDocument } from 'htmlparser2';

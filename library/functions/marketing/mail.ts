@@ -15,9 +15,6 @@ import { allowTest, settingsOf, text } from './common.js';
  * setting it up, and whether its domain is ready for sending to many people.
  */
 
-/** Until email campaigns can be written and sent (ES-13), set-up offers email only where this is switched on. */
-export const emailReady = () => process.env.MARKETING_EMAIL === 'on';
-
 /** Connecting an account, or changing one, is Project → Email's: who may do that. */
 const mayConnect = (permissions: string[] = []) => grants(permissions, ['manage-projects', 'manage-email']);
 

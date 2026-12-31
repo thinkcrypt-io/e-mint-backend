@@ -184,7 +184,8 @@ router.get('/sidebar/:platform/:type', async (req: any, res: any) => {
 		const lead = tenantLead(req.permissions || [], req.project.type, store as any);
 		const hasContent = req.project.type === 'website' || !!(await ModelDefinition.exists({ route: 'web-contents', active: { $ne: false } })) || !!(await ModelDefinition.exists({ active: { $ne: false }, $or: [{ draftAndPublish: true }, { kind: 'single' }] }));
 		// Only once the Marketing widget is set up and on (docs/marketing/EMAIL_SMS.md E1).
-		const marketing = !req.panelAdmin && (await MarketingSettings.exists({ status: 'on' })) ? marketingNav(req.permissions || []) : [];
+		const on: any = !req.panelAdmin && (await MarketingSettings.findOne({ status: 'on' }, { channels: 1 }).lean());
+		const marketing = on ? marketingNav(req.permissions || [], !!on.channels?.email) : [];
 		return res.status(200).json([home, ...lead, ...tenantContent(hasContent), ...own, ...marketing, ...tenantNav(req.permissions || [], { inProject: true, projectType: req.project.type, guest: !!req.member?.guest, panel: !!req.panelAdmin })]);
 	} catch (e: any) {
 		console.error('tenant sidebar:', e?.message);

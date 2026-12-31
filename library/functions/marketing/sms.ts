@@ -74,7 +74,7 @@ export const hasTags = (text: string) => /\{\{[^{}]+\}\}/.test(text);
 /* ------------------------------------------------- links and stop line */
 
 /** Where short links live, without https:// (it costs 8 characters, and phones link it as it is). */
-export const linkBase = () => (process.env.SHORT_LINK_BASE || 'mintapp.shop/l').replace(/^https?:\/\//, '').replace(/\/$/, '');
+export const linkBase = () => (process.env.SHORT_LINK_BASE || 'mintapp.site/l').replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 /** Placeholder of the right length, for counting before anyone's code exists. */
 export const SAMPLE_CODE = 'xxxxxxxx';

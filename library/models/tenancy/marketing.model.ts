@@ -120,8 +120,11 @@ export const MessagingConnection = mongoose.model<any>('MessagingConnection', co
 
 /* ------------------------------------------------- contacts and groups */
 
-/** Whether a channel may be used for someone (E15): yes, `off` (they unsubscribed — never undone by an import), `none` (hasn't agreed). */
-export const CONSENT = ['yes', 'off', 'none'] as const;
+/**
+ * Whether a channel may be used for someone (E15): yes, `off` (they unsubscribed — never undone by an import), `none`
+ * (hasn't agreed), `bounced` (email only: the address doesn't exist — until it's changed).
+ */
+export const CONSENT = ['yes', 'off', 'none', 'bounced'] as const;
 const consent = () => ({
 	type: new Schema({ can: { type: String, enum: CONSENT, default: 'yes' }, at: Date, how: String }, { _id: false }),
 	default: () => ({ can: 'yes' }),
@@ -141,6 +144,9 @@ const contact = new Schema<any>(
 		/** How they came: typed, import, page, form, api. */
 		source: { type: new Schema({ how: String, route: String, record: id, file: String }, { _id: false }), default: () => ({ how: 'typed' }) },
 		lastSmsAt: Date,
+		lastMailAt: Date,
+		/** The last campaign email they opened, as far as can be told, and the last link of any campaign. */
+		lastOpenAt: Date,
 		lastClickAt: Date,
 		/** Deleted by the business after they unsubscribed: kept, out of sight, so importing them again can't message them. */
 		deleted: Boolean,
@@ -174,14 +180,27 @@ export const CAMPAIGN_STATUS = ['draft', 'scheduled', 'sending', 'paused', 'sent
 
 const campaign = new Schema<any>(
 	{
-		channel: { type: String, enum: ['sms'], default: 'sms' },
+		channel: { type: String, enum: ['sms', 'email'], default: 'sms' },
 		name: { type: String, trim: true, maxlength: 120, default: '' },
 		status: { type: String, enum: CAMPAIGN_STATUS, default: 'draft' },
 		/** Who (E4): everyone, or the people in any of `groups` — minus `exclude`. */
 		everyone: { type: Boolean, default: false },
 		groups: { type: [id], default: [] },
 		exclude: { type: [id], default: [] },
+		/** The SMS. */
 		text: { type: String, maxlength: 2000, default: '' },
+		/**
+		 * The email (ES-13): its own copy of a design (marketing/email/types.ts EmailDoc; absent until one is picked). `rev`
+		 * goes up with every change to it, so two people can't lose each other's work. Read lists without `design`.
+		 */
+		subject: { type: String, trim: true, maxlength: 200, default: '' },
+		preview: { type: String, trim: true, maxlength: 200, default: '' },
+		design: { type: Schema.Types.Mixed, default: undefined },
+		rev: { type: Number, default: 0 },
+		mailBy: { type: String, default: '' },
+		/** The look and the sender when it was sent off: what was checked is what goes out, whatever changes meanwhile. */
+		brand: { type: Schema.Types.Mixed, default: undefined },
+		from: { type: new Schema({ name: String, address: String }, { _id: false }), default: undefined },
 		/** When: null = now. */
 		at: { type: Date, default: null },
 		skipRecent: { type: Boolean, default: true },
@@ -197,7 +216,7 @@ const campaign = new Schema<any>(
 		reason: { type: String, default: '' },
 		counts: {
 			type: new Schema(
-				Object.fromEntries(['people', 'sent', 'failed', 'unsure', 'skipped', 'parts', 'clicked', 'clicks', 'stopped'].map(k => [k, { type: Number, default: 0 }])),
+				Object.fromEntries(['people', 'sent', 'failed', 'unsure', 'skipped', 'parts', 'opened', 'clicked', 'clicks', 'stopped'].map(k => [k, { type: Number, default: 0 }])),
 				{ _id: false }
 			),
 			default: () => ({}),
@@ -206,7 +225,7 @@ const campaign = new Schema<any>(
 		estimate: { type: Schema.Types.Mixed, default: null },
 		price: { type: Number, default: 0 },
 		currency: { type: String, default: '' },
-		/** The addresses in the text, in order; a recipient's link n is <code><n> (E7). */
+		/** The addresses in it, in order; a recipient's link n is <code><n> (E7). */
 		links: { type: [new Schema({ url: String, clicks: { type: Number, default: 0 }, people: { type: Number, default: 0 } }, { _id: false })], default: [] },
 		/** The code in test messages: its links work like a person's, and are never counted. */
 		testCode: String,
@@ -221,7 +240,7 @@ const campaign = new Schema<any>(
 		scheduledBy: String,
 		sender: { type: id, ref: 'TenantUser' },
 	},
-	{ timestamps: true }
+	{ timestamps: true, minimize: false }
 );
 campaign.plugin(tenantScoped);
 campaign.index({ project: 1, createdAt: -1 });
@@ -232,22 +251,34 @@ export const MarketingCampaign = mongoose.model<any>('MarketingCampaign', campai
 /**
  * One person of one campaign (E14): pending → sending (claimed by a server) → sent / failed / unsure (the gateway
  * didn't say; never sent again by itself) / skipped. `code` is the 8 characters of their stop link; their link n is
- * the code and the digit n.
+ * the code and the number n, and the picture that says an email was opened is the code and `o`.
  */
 const recipient = new Schema<any>(
 	{
 		campaign: { type: id, required: true },
 		contact: { type: id, required: true },
+		/** Absent: sms. */
+		channel: { type: String, enum: ['sms', 'email'] },
 		name: { type: String, default: '' },
+		/** Their number, or their email address. */
 		to: { type: String, required: true },
 		code: { type: String, required: true },
 		state: { type: String, enum: ['pending', 'sending', 'sent', 'failed', 'unsure', 'skipped'], default: 'pending' },
 		claim: String,
 		claimedAt: Date,
+		/** Email goes one at a time: when this one began to leave. Claimed without it, nothing was sent. */
+		leftAt: Date,
+		/** "Try later" from their mail server: how often, and not before when. */
+		tries: { type: Number, default: undefined },
+		notBefore: Date,
+		/** The email account it went through: what its hourly and daily limits are counted by. */
+		account: { type: id },
 		parts: { type: Number, default: 0 },
 		reason: { type: String, default: '' },
 		gatewayId: { type: String, default: '' },
 		sentAt: Date,
+		/** They opened the email, as far as can be told (E17). */
+		openedAt: Date,
 		clickedAt: Date,
 		/** The links they opened, by number. */
 		opened: { type: [Number], default: undefined },
@@ -261,6 +292,7 @@ recipient.index({ campaign: 1, contact: 1 }, { unique: true });
 recipient.index({ campaign: 1, state: 1 });
 recipient.index({ contact: 1, createdAt: -1 });
 recipient.index({ claim: 1 }, { sparse: true });
+recipient.index({ account: 1, sentAt: 1 }, { partialFilterExpression: { account: { $exists: true } } });
 export const CampaignRecipient = mongoose.model<any>('CampaignRecipient', recipient, 'campaignrecipients');
 
 /* ------------------------------------------- saved messages and totals */
@@ -290,7 +322,9 @@ email.index({ project: 1, updatedAt: -1 });
 export const MarketingEmail = mongoose.model<any>('MarketingEmail', email, 'marketingemails');
 
 /** One day (in the business's time zone) of a project's marketing, added to as things happen — what the dashboard reads. */
-export const DAY_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'added', 'tests'] as const;
+export const SMS_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'tests'] as const;
+export const MAIL_KEYS = ['emails', 'mailFailed', 'mailUnsure', 'opened', 'mailClicked', 'mailClicks', 'unsubscribed'] as const;
+export const DAY_KEYS = [...SMS_KEYS, ...MAIL_KEYS, 'added'] as const;
 const day = new Schema<any>({ day: { type: String, required: true }, ...Object.fromEntries(DAY_KEYS.map(k => [k, { type: Number, default: 0 }])) }, { timestamps: false });
 day.plugin(tenantScoped);
 day.index({ organization: 1, project: 1, day: 1 }, { unique: true });

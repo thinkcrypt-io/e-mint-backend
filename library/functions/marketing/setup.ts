@@ -7,7 +7,7 @@ import { countryByCode } from '../countries.function.js';
 import { TenancyError } from '../tenancy.function.js';
 import { validZone, zoneForCountry } from '../commerce/zones.js';
 import { allowTest, count, may, settingsOf, settingsOn, text } from './common.js';
-import { emailReady, mailPart, saveMail, testMail } from './mail.js';
+import { mailPart, saveMail, testMail } from './mail.js';
 import { GATEWAYS, gatewayOf, gatewaysFor } from './gateways/index.js';
 import type { Conn, SmsGateway } from './gateways/types.js';
 import { showPhone, toPhone } from './phone.js';
@@ -106,7 +106,6 @@ export const marketingView = async (req: any) => {
 		status,
 		can,
 		channels: channelsOf(s),
-		emailReady: emailReady(),
 		business: {
 			name: s?.business?.name || d.name,
 			address: s?.business?.address || d.address,
@@ -168,7 +167,6 @@ export const saveMarketing = async (req: any, body: any) => {
 	if (body.channels) {
 		const on = channelsOf(was);
 		const next = { sms: body.channels.sms === undefined ? on.sms : body.channels.sms === true, email: body.channels.email === undefined ? on.email : body.channels.email === true };
-		if (next.email && !emailReady()) throw new TenancyError(400, 'Email is coming soon. Choose SMS for now.', 'email_coming');
 		if (!next.sms && !next.email) throw new TenancyError(400, 'Choose what you want to send.');
 		if (was?.status === 'on') await mayChange(req, was, on, next);
 		set.channels = next;

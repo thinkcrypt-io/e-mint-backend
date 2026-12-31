@@ -2184,3 +2184,14 @@ Decisions D14–D17 (README).
   `mail-accounts` (33) with it off; in Chrome: typing, names, links, lists, paste, dragging, columns, products, pictures, undo, autosave, two people at
   once, a lost connection, preview, test, quick email, Brand, Bangla, light, dark, phone, and email off. Not deployed; no migration.
   Not seen in real Outlook or Gmail, nor on a real phone.
+
+## 2027-01-01 — WO-65 ES-13, email campaigns
+- Backend: `functions/marketing/{codes,who,running}.ts`, `email/{deliver,limits,batch,campaign}.ts` (new); `campaigns`, `engine`, `contacts`, `dashboard`,
+  `setup`, `mail`, `mail.function` and `routes-public/smsLinks.ts` (unsubscribe, one-click, opens) for both channels; `MARKETING_EMAIL` removed.
+- mint-tenant: `marketing/campaigns/**` (email steps, `[id]/email`), `Report`, `Calendar`, dashboard, contacts, groups, templates, settings.
+- mint-docs `/marketing`: Step 2: an email, The report of an email, How people unsubscribe; now "Email and SMS marketing".
+- Fixed: a report's people stayed at "Waiting" after it finished; the stop link's built-in address (live sets its own) was the expired mintapp.shop.
+- Verified: `marketing-email-campaign` (73, new), `marketing` (103), `marketing-email-design` (103), `marketing-email-saved` (24), `marketing-mail` (37),
+  `mail-accounts` (33), `mail-designs` (24); production build; in Chrome: an email campaign from start to report, two people at once, opens, clicks,
+  unsubscribing, SMS from start to scheduled, one and both channels, dark, phone, view-only. Not deployed; no migration.
+  Not seen in real Outlook or Gmail, nor on a real phone.

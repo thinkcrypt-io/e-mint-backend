@@ -242,21 +242,24 @@ export const verifyMail = async (cfg: MailConfig) => {
 	}
 };
 
-const transportOf = (cfg: MailConfig) =>
-	nodemailer.createTransport({
-		host: cfg.host,
-		port: cfg.port,
-		secure: cfg.secure,
-		...(cfg.username && { auth: { user: cfg.username, pass: cfg.password } }),
-		connectionTimeout: 10_000,
-		greetingTimeout: 10_000,
-		socketTimeout: 20_000,
-		// Local test servers have no certificate; real servers keep full checks.
-		...(process.env.NODE_ENV !== 'production' && { tls: { rejectUnauthorized: false } }),
-	});
+/** How we connect to one; the sign-in is separate. Marketing's own sender (marketing/email/deliver.ts) uses it too. */
+export const smtpOptions = (cfg: MailConfig) => ({
+	host: cfg.host,
+	port: cfg.port,
+	secure: cfg.secure,
+	connectionTimeout: 10_000,
+	greetingTimeout: 10_000,
+	socketTimeout: 20_000,
+	// Local test servers have no certificate; real servers keep full checks.
+	...(process.env.NODE_ENV !== 'production' && { tls: { rejectUnauthorized: false } }),
+});
+
+const transportOf = (cfg: MailConfig) => nodemailer.createTransport({ ...smtpOptions(cfg), ...(cfg.username && { auth: { user: cfg.username, pass: cfg.password } }) });
+
+export const fromOf = (cfg: MailConfig) => (cfg.fromName ? { name: cfg.fromName, address: cfg.fromAddress } : cfg.fromAddress);
 
 /** One email; `attachments` are files sent with it (an automation's invoice PDF). */
-export type OutgoingMail = { to: string; subject: string; text: string; html?: string; attachments?: { filename: string; content: Buffer; contentType?: string }[] };
+export type OutgoingMail = { to: string; subject: string; text: string; html?: string; attachments?: { filename: string; content: Buffer; contentType?: string }[]; headers?: Record<string, string> };
 type SendMeta = {
 	organization: any;
 	project?: any;
@@ -301,13 +304,14 @@ export const sendOrgMail = async (mail: OutgoingMail, meta: SendMeta, cfgIn?: Ma
 	const status = (set: any) => (cfg.accountId ? MailAccount.updateOne({ _id: cfg.accountId }, { $set: set }) : MailSettings.updateOne({ organization: meta.organization }, { $set: set }));
 	try {
 		const info: any = await transportOf(cfg).sendMail({
-			from: cfg.fromName ? { name: cfg.fromName, address: cfg.fromAddress } : cfg.fromAddress,
+			from: fromOf(cfg),
 			to: mail.to,
 			...(cfg.replyTo && { replyTo: cfg.replyTo }),
 			subject: mail.subject,
 			text: mail.text,
 			...(mail.html && { html: mail.html }),
 			...(mail.attachments?.length && { attachments: mail.attachments }),
+			...(mail.headers && { headers: mail.headers }),
 		});
 		const [logged] = await Promise.all([
 			MailMessage.create({ ...log, status: 'sent', messageId: String(info?.messageId || '').slice(0, 300) }),

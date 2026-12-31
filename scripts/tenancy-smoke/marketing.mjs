@@ -33,7 +33,8 @@ ok('Bangladesh lists BulkSMSBD, ready', r.body.gateways[0].id === 'bulksmsbd' &&
 r = await m('GET', '/dashboard');
 ok('nothing works while it’s off', r.status === 409 && r.body.code === 'marketing_off', r.body?.message);
 r = await m('PUT', '/', { channels: { sms: true, email: true } });
-ok('email is refused as coming', r.status === 400 && r.body.code === 'email_coming');
+ok('email can be chosen too, with a test of its own', r.status === 200 && r.body.problems.some(p => p.step === 'email'), JSON.stringify(r.body).slice(0, 200));
+await m('PUT', '/', { channels: { sms: true, email: false } });
 r = await m('PUT', '/', { channels: { sms: true }, business: { name: 'Tea & Co', address: '1 Road, Dhaka' }, rules: { from: 0, to: 24 } });
 ok('set-up saves as it goes', r.body.status === 'setup' && r.body.business.name === 'Tea & Co');
 r = await m('POST', '/on');
@@ -150,9 +151,9 @@ ok('SMS, cost and balance', r.body.sms.parts === 2 && r.body.sms.cost === 0.7 &&
 await stub('/control', { clear: true });
 r = await m('POST', `/campaigns/${c._id}/test`, { to: '01712345678' });
 const testText = (await stub('/sent')).sent[0]?.message || '';
-ok('a test has names, a short link and the stop line', /^Hi Karim, 20% off today mintapp\.shop\/l\/[a-z2-9]{8}1\. Come!\nStop: mintapp\.shop\/l\/[a-z2-9]{8}$/.test(testText), testText);
+ok('a test has names, a short link and the stop line', /^Hi Karim, 20% off today mintapp\.site\/l\/[a-z2-9]{8}1\. Come!\nStop: mintapp\.site\/l\/[a-z2-9]{8}$/.test(testText), testText);
 const L = code => `${ROOT}/public/l/${code}`;
-const testCode = testText.match(/Stop: mintapp\.shop\/l\/(\w+)/)[1];
+const testCode = testText.match(/Stop: mintapp\.site\/l\/(\w+)/)[1];
 r = await rawFetch(L(`${testCode}1`), { redirect: 'manual' });
 ok('the test’s link works', r.status === 302 && r.headers.get('location') === 'https://tea.example.com/offer?x=1');
 await stub('/control', { clear: true });
@@ -169,7 +170,7 @@ const sentC = await until(async () => { const x = (await m('GET', `/campaigns/${
 ok('sent to those who may get it', sentC?.counts?.sent === 2 && sentC.counts.parts === 2 && sentC.cost === 0.7, JSON.stringify(sentC?.counts));
 let sent = (await stub('/sent')).sent;
 ok('each their own text and code', sent.length === 2 && new Set(sent.map(s => s.message)).size === 2 && sent.some(s => s.message.startsWith('Hi Sumi')));
-const code = sent.find(s => s.to === '8801811000222').message.match(/Stop: mintapp\.shop\/l\/(\w+)/)[1];
+const code = sent.find(s => s.to === '8801811000222').message.match(/Stop: mintapp\.site\/l\/(\w+)/)[1];
 
 /* links and stopping */
 await rawFetch(L(`${code}1`), { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile' } });

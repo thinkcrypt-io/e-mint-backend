@@ -1,17 +1,23 @@
-import crypto from 'crypto';
-import { CampaignRecipient, MarketingCampaign, MarketingContact, MarketingTemplate } from '../../models/tenancy/marketing.model.js';
+import { CampaignRecipient, MarketingCampaign, MarketingTemplate } from '../../models/tenancy/marketing.model.js';
 import { TenancyError, isId } from '../tenancy.function.js';
 import { notifyTenant, projectAudience, projectHrefFor } from '../tenantNotify.function.js';
 import { dayKey, hourOn, hoursText, nextOpen, partsThisMonth, plural, settingsOf, settingsOn, text } from './common.js';
-import { audienceFilter, escapeRe, groupIds } from './contacts.js';
-import { balanceNow, connectionDoc, keysOf, sendTest, usableSms } from './setup.js';
+import { newCode } from './codes.js';
+import { escapeRe, groupIds } from './contacts.js';
+import { NO_MAIL, checkMailCampaign, readyToSend, showMail, testMailCampaign } from './email/campaign.js';
+import { checkDoc } from './email/validate.js';
+import { usableMail } from './mail.js';
+import { skipRest } from './running.js';
+import { balanceNow, channelsOf, connectionDoc, keysOf, sendTest, usableSms } from './setup.js';
 import { gatewayOf } from './gateways/index.js';
 import { showPhone } from './phone.js';
 import { MAX_LINKS, MAX_PARTS, SAMPLE_CODE, compose, hasTags, linksIn, measure, tagsIn } from './sms.js';
+import { firstPerson, isMail, personOf, reachCursor, whoOf } from './who.js';
 
 /**
- * SMS campaigns up to the moment they start (docs/marketing/EMAIL_SMS.md E4, E5, E11, E18): a draft in four steps —
- * Who, Message, When, Check and send — then scheduled, moved, cancelled, paused. engine.ts does the sending.
+ * Campaigns up to the moment they start (docs/marketing/EMAIL_SMS.md E4, E5, E11, E18): a draft in four steps — Who,
+ * Message (or Email), When, Check and send — then scheduled, moved, cancelled, paused. What only an email has is in
+ * email/campaign.ts; engine.ts does the sending.
  *
  *   draft → scheduled → sending ⇄ paused → sent
  *     ↑________|  (cancel before it starts; "now" waits a minute for it)      sending/paused → stopped
@@ -23,9 +29,6 @@ export const UNDO_MS = () => (process.env.NODE_ENV !== 'production' && Number(pr
 export const TYPE_OVER = 1000;
 /** About what one batch takes, for "it ends at". */
 const BATCH_SECONDS = 5;
-
-const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
-export const newCode = () => Array.from({ length: 8 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
 
 /**
  * The blanks of the panel's ready-made messages (marketing/_lib/starters.ts), and any [20]: left in, a customer would
@@ -51,6 +54,7 @@ export const campaignView = (c: any) => ({
 	groups: (c.groups || []).map(String),
 	exclude: (c.exclude || []).map(String),
 	text: c.text || '',
+	...(isMail(c) && { subject: c.subject || '', preview: c.preview || '', rev: c.rev || 0, from: c.from || null }),
 	at: c.at || null,
 	skipRecent: c.skipRecent !== false,
 	sendAt: c.sendAt || null,
@@ -58,7 +62,7 @@ export const campaignView = (c: any) => ({
 	finishedAt: c.finishedAt || null,
 	reason: c.reason || '',
 	waiting: c.status === 'sending' && c.retryAt && new Date(c.retryAt).getTime() > Date.now() ? c.retryAt : null,
-	counts: { people: 0, sent: 0, failed: 0, unsure: 0, skipped: 0, parts: 0, clicked: 0, clicks: 0, stopped: 0, ...(c.counts || {}) },
+	counts: { people: 0, sent: 0, failed: 0, unsure: 0, skipped: 0, parts: 0, opened: 0, clicked: 0, clicks: 0, stopped: 0, ...(c.counts || {}) },
 	estimate: c.estimate || null,
 	price: c.price || 0,
 	currency: c.currency || '',
@@ -70,20 +74,26 @@ export const campaignView = (c: any) => ({
 	updatedAt: c.updatedAt,
 });
 
+/** Without the email itself, which lists have no use for. */
+export const LIGHT = { design: 0, brand: 0 };
+
+/** One campaign, with the design of its email. */
+export const oneCampaign = (c: any) => ({ ...campaignView(c), ...(isMail(c) && { design: c.design || null }) });
+
 export const campaignOf = async (id: any): Promise<any> => {
 	const c = isId(id) && (await MarketingCampaign.findById(id).lean());
 	if (!c) throw new TenancyError(404, 'This campaign isn’t here any more.');
 	return c;
 };
 
-/** GET /campaigns?status&search&page&limit */
+/** GET /campaigns?status&channel&search&page&limit */
 export const listCampaigns = async (q: any) => {
 	const limit = Math.min(100, Math.max(1, Number(q?.limit) || 25));
 	const page = Math.max(1, Number(q?.page) || 1);
 	const search = text(q?.search, 80);
-	const filter: any = { ...(['draft', 'scheduled', 'sending', 'paused', 'sent', 'stopped'].includes(q?.status) && { status: q.status }), ...(search && { name: { $regex: escapeRe(search), $options: 'i' } }) };
+	const filter: any = { ...(['draft', 'scheduled', 'sending', 'paused', 'sent', 'stopped'].includes(q?.status) && { status: q.status }), ...(['sms', 'email'].includes(q?.channel) && { channel: q.channel }), ...(search && { name: { $regex: escapeRe(search), $options: 'i' } }) };
 	const [rows, total] = await Promise.all([
-		MarketingCampaign.find(filter)
+		MarketingCampaign.find(filter, LIGHT)
 			.sort({ createdAt: -1 })
 			.skip((page - 1) * limit)
 			.limit(limit)
@@ -93,50 +103,10 @@ export const listCampaigns = async (q: any) => {
 	return { doc: rows.map(campaignView), total, page, limit };
 };
 
-/* -------------------------------------------------------- who (E4) */
-
-/** Why each person is or isn't sent it, the first reason that fits; `at`: when it would go. */
-const reasonExpr = (countries: string[], skipRecent: boolean, at: number) => ({
-	$switch: {
-		branches: [
-			{ case: { $not: [{ $gt: ['$phone', null] }] }, then: 'nophone' },
-			{ case: { $eq: ['$sms.can', 'off'] }, then: 'off' },
-			{ case: { $ne: ['$sms.can', 'yes'] }, then: 'none' },
-			{ case: { $not: [{ $in: ['$country', countries] }] }, then: 'abroad' },
-			...(skipRecent ? [{ case: { $gt: ['$lastSmsAt', new Date(at - 24 * HOUR)] }, then: 'recent' }] : []),
-		],
-		default: 'reach',
-	},
-});
-
-export type Who = { total: number; reach: number; nophone: number; off: number; none: number; abroad: number; recent: number };
-
-export const whoOf = async (c: any, at = Date.now()): Promise<Who> => {
-	const countries = (await connectionDoc())?.countries || [];
-	const rows = await MarketingContact.aggregate([{ $match: await audienceFilter(c) }, { $group: { _id: reasonExpr(countries, c.skipRecent !== false, at), n: { $sum: 1 } } }]);
-	const out: Who = { total: 0, reach: 0, nophone: 0, off: 0, none: 0, abroad: 0, recent: 0 };
-	for (const r of rows) {
-		out[r._id as keyof Who] = r.n;
-		out.total += r.n;
-	}
-	return out;
-};
-
-/** The people it goes to, as a cursor. */
-export const reachCursor = async (c: any, at = Date.now(), fields: any = {}) => {
-	const countries = (await connectionDoc())?.countries || [];
-	return MarketingContact.aggregate([
-		{ $match: await audienceFilter(c) },
-		{ $match: { $expr: { $eq: [reasonExpr(countries, c.skipRecent !== false, at), 'reach'] } } },
-		{ $project: { name: 1, phone: 1, email: 1, details: 1, ...fields } },
-	]).cursor({ batchSize: 500 });
-};
-
-export const personOf = (c: any) => ({ name: c.name, phone: showPhone(c.phone), email: c.email, details: c.details });
-
 /* ------------------------------------------------- check and send */
 
-type Problem = { step: 'who' | 'message' | 'when' | 'setup'; text: string };
+/** `block`: the part of the email it's about. */
+export type Problem = { step: 'who' | 'message' | 'when' | 'setup'; text: string; block?: string };
 
 /** When it starts, and when the last one is out, sending only in the hours allowed. */
 const finishAt = (start: Date, people: number, batch: number, hours: any, tz: string) => {
@@ -151,8 +121,14 @@ const finishAt = (start: Date, people: number, batch: number, hours: any, tz: st
 	return at;
 };
 
-/** Everything the last step shows: who, how many SMS exactly, about what it costs, when it ends, and what's in the way. */
-export const checkCampaign = async (c: any, at: Date | null = c.at) => {
+/** Everything the last step shows. */
+export const checkCampaign = async (c: any, project: any, at: Date | null = c.at) => {
+	const check = isMail(c) ? await checkMailCampaign(c, project, at, UNDO_MS()) : await checkSms(c, at);
+	return { ...check, typeNumber: check.who.reach > TYPE_OVER };
+};
+
+/** Who, how many SMS exactly, about what it costs, when it ends, and what's in the way. */
+const checkSms = async (c: any, at: Date | null) => {
 	const s = await settingsOf();
 	const tz = s?.business?.timeZone || 'UTC';
 	const rules = rulesOf(s);
@@ -166,7 +142,8 @@ export const checkCampaign = async (c: any, at: Date | null = c.at) => {
 	const sendAt = nextOpen(wanted, rules, tz);
 	const who = await whoOf(c, sendAt.getTime());
 
-	if (!(await usableSms())) problems.push({ step: 'setup', text: 'Your SMS account needs a test SMS before it can send. Open Marketing settings.' });
+	if (!channelsOf(s).sms) problems.push({ step: 'setup', text: 'SMS isn’t turned on. Add it in Marketing settings.' });
+	else if (!(await usableSms())) problems.push({ step: 'setup', text: 'Your SMS account needs a test SMS before it can send. Open Marketing settings.' });
 	if (!c.everyone && !c.groups?.length) problems.push({ step: 'who', text: 'Choose who gets it.' });
 	else if (!who.reach) problems.push({ step: 'who', text: who.total ? 'Nobody here can get an SMS right now.' : 'There’s nobody in these groups yet.' });
 	if (!body) problems.push({ step: 'message', text: 'Write the message.' });
@@ -219,7 +196,6 @@ export const checkCampaign = async (c: any, at: Date | null = c.at) => {
 			endsAt: finishAt(sendAt, who.reach, gateway?.batch || 100, rules, tz),
 			timeZone: tz,
 		},
-		typeNumber: who.reach > TYPE_OVER,
 		problems,
 		notes,
 	};
@@ -228,18 +204,22 @@ export const checkCampaign = async (c: any, at: Date | null = c.at) => {
 /* ----------------------------------------------------- the draft (E5) */
 
 const fallbackName = (c: any) => {
-	const words = String(c.text || '')
+	const words = String((isMail(c) ? c.subject : c.text) || '')
 		.replace(/\{\{[^{}]*\}\}|https?:\/\/\S+/g, '')
 		.replace(/\s+/g, ' ')
 		.replace(/ ([,.!?।])/g, '$1')
 		.trim();
-	return words ? (words.length > 40 ? `${words.slice(0, 40).replace(/\s\S*$/, '')}…` : words) : 'SMS campaign';
+	return words ? (words.length > 40 ? `${words.slice(0, 40).replace(/\s\S*$/, '')}…` : words) : isMail(c) ? 'Email campaign' : 'SMS campaign';
 };
 
-const patchOf = async (body: any) => {
+const patchOf = async (body: any, mail: boolean) => {
 	const set: any = {};
 	if (body?.name !== undefined) set.name = text(body.name, 120);
-	if (body?.text !== undefined) {
+	if (mail) {
+		if (body?.subject !== undefined) set.subject = text(body.subject, 200);
+		if (body?.preview !== undefined) set.preview = text(body.preview, 200);
+		if (body?.design !== undefined) set.design = checkDoc(body.design);
+	} else if (body?.text !== undefined) {
 		const t = String(body.text ?? '');
 		if (t.length > 2000) throw new TenancyError(400, 'The message is too long.');
 		set.text = t;
@@ -260,16 +240,19 @@ const dateOf = (v: any): Date | null => {
 	return d;
 };
 
-/** POST /campaigns — a new draft, or a copy of another (`copyOf`: the message and the people, no date). */
+/** POST /campaigns — { channel }: a new draft, or a copy of another (`copyOf`: the message and the people, no date). */
 export const createCampaign = async (req: any, body: any) => {
 	const s = await settingsOn();
 	const from = body?.copyOf ? await campaignOf(body.copyOf) : null;
-	const set = await patchOf(body);
+	const channel = from ? from.channel : body?.channel === 'email' ? 'email' : 'sms';
+	if (!channelsOf(s)[channel as 'sms' | 'email']) throw new TenancyError(409, channel === 'email' ? 'This project doesn’t send emails. Add email in Marketing settings.' : 'This project doesn’t send SMS. Add SMS in Marketing settings.', 'channel_off');
+	const set = await patchOf(body, channel === 'email');
 	const c = await MarketingCampaign.create({
 		skipRecent: rulesOf(s).skipRecent,
 		...(from && {
 			name: text(`${from.name} (copy)`, 120),
 			text: from.text,
+			...(isMail(from) && { subject: from.subject, preview: from.preview, ...(from.design && { design: from.design }) }),
 			everyone: from.everyone,
 			// Groups deleted since are left behind.
 			groups: await alive(from.groups),
@@ -277,11 +260,12 @@ export const createCampaign = async (req: any, body: any) => {
 			skipRecent: from.skipRecent,
 		}),
 		...set,
-		channel: 'sms',
+		channel,
+		...(channel === 'email' && { rev: 1, mailBy: req.user?.name || '' }),
 		createdBy: req.user?._id,
 		createdByName: req.user?.name || '',
 	});
-	return campaignView(c.toObject());
+	return oneCampaign(c.toObject());
 };
 
 const alive = async (ids: any[]) => {
@@ -290,20 +274,30 @@ const alive = async (ids: any[]) => {
 	return out;
 };
 
-/** PUT /campaigns/:id — saves as they type. Only a draft changes. */
-export const saveCampaign = async (id: any, body: any) => {
+/**
+ * PUT /campaigns/:id — saves as they type. Only a draft changes. An email's subject, preview and design come with the
+ * `rev` they were opened with: changed by someone else meanwhile, nothing is saved (as with saved emails).
+ */
+export const saveCampaign = async (req: any, id: any, body: any) => {
 	const c = await campaignOf(id);
 	if (c.status !== 'draft') throw new TenancyError(409, c.status === 'scheduled' ? 'It’s scheduled. Cancel the sending first, then change it.' : 'It has started, so it can’t change any more. Copy it to send a new one.', 'not_draft');
-	const set = await patchOf(body);
+	const set = await patchOf(body, isMail(c));
+	const mail = isMail(c) && ['subject', 'preview', 'design'].some(k => k in set);
+	const rev = c.rev || 0;
+	const same = !mail || Number(body?.rev) === rev;
 	// What a manager was asked to send isn't this any more.
-	const saved = await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: 'draft' }, { $set: { ...set, askedBy: '' } }, { new: true }).lean();
-	if (!saved) throw new TenancyError(409, 'It was scheduled meanwhile. Open it again.', 'not_draft');
-	return campaignView(saved);
+	const saved =
+		same &&
+		(await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: 'draft', ...(mail && { rev }) }, { $set: { ...set, askedBy: '', ...(mail && { mailBy: req.user?.name || '' }) }, ...(mail && { $inc: { rev: 1 } }) }, { new: true }).lean());
+	if (saved) return oneCampaign(saved);
+	const now = await campaignOf(id);
+	if (now.status !== 'draft') throw new TenancyError(409, 'It was scheduled meanwhile. Open it again.', 'not_draft');
+	throw Object.assign(new TenancyError(409, `${now.mailBy || 'Someone'} changed this email while you had it open.`, 'changed'), { extra: { by: now.mailBy } });
 };
 
 export const deleteCampaign = async (id: any) => {
 	const c = await campaignOf(id);
-	if (c.status !== 'draft') throw new TenancyError(409, 'Only drafts can be deleted. A sent campaign is kept, so its stop links keep working.');
+	if (c.status !== 'draft') throw new TenancyError(409, 'Only drafts can be deleted. A sent campaign is kept, so its links keep working.');
 	await MarketingCampaign.deleteOne({ _id: c._id, status: 'draft' });
 	return { ok: true };
 };
@@ -316,9 +310,11 @@ export const sendCampaign = async (req: any, id: any, body: any) => {
 	const c = await campaignOf(id);
 	if (c.status !== 'draft') throw new TenancyError(409, 'It’s already scheduled or sent.', 'not_draft');
 	const at = body?.at === undefined ? c.at : dateOf(body.at);
-	const check = await checkCampaign(c, at);
+	const check = await checkCampaign(c, req.project, at);
 	if (check.problems.length) throw new TenancyError(409, check.problems[0].text, 'not_ready');
 	if (check.typeNumber && Number(body?.people) !== check.who.reach) throw new TenancyError(409, `This goes to ${plural(check.who.reach, 'person', 'people')}. Type that number to send it.`, 'type_number');
+	const sms = 'sms' in check ? check.sms : null;
+	const own = sms ? { links: linksIn(c.text).map(url => ({ url })), price: sms.price, currency: sms.currency } : await readyToSend(c, req.project);
 	const saved = await MarketingCampaign.findOneAndUpdate(
 		{ _id: c._id, status: 'draft', updatedAt: c.updatedAt },
 		{
@@ -332,10 +328,8 @@ export const sendCampaign = async (req: any, id: any, body: any) => {
 				reason: '',
 				listed: false,
 				checked: false,
-				links: linksIn(c.text).map(url => ({ url })),
-				estimate: { people: check.who.reach, parts: check.sms.parts, cost: check.sms.cost, endsAt: check.when.endsAt },
-				price: check.sms.price,
-				currency: check.sms.currency,
+				...own,
+				estimate: { people: check.who.reach, parts: sms?.parts || 0, cost: sms?.cost || 0, endsAt: check.when.endsAt },
 				scheduledBy: req.user?.name || '',
 				sender: req.user?._id,
 				askedBy: '',
@@ -356,7 +350,8 @@ export const moveCampaign = async (id: any, body: any) => {
 	if (!at || at.getTime() < Date.now()) throw new TenancyError(400, 'Pick a time that hasn’t passed.');
 	if (c.status === 'draft') return campaignView(await MarketingCampaign.findOneAndUpdate({ _id: c._id }, { $set: { at } }, { new: true }).lean());
 	const s = await settingsOf();
-	const sendAt = nextOpen(at, rulesOf(s), s?.business?.timeZone || 'UTC');
+	// Only SMS keep to the sending hours: an email waits quietly in the inbox.
+	const sendAt = isMail(c) ? at : nextOpen(at, rulesOf(s), s?.business?.timeZone || 'UTC');
 	const moved = await MarketingCampaign.findOneAndUpdate({ _id: c._id, ...NOT_STARTED }, { $set: { at, sendAt } }, { new: true }).lean();
 	if (!moved) throw new TenancyError(409, 'It has started, so it can’t move any more.');
 	return campaignView(moved);
@@ -377,12 +372,6 @@ export const cancelCampaign = async (req: any, id: any) => {
 	return campaignView(await campaignOf(id));
 };
 
-/** Everyone still waiting is left out. */
-export const skipRest = async (campaign: any, reason: string) => {
-	const r = await CampaignRecipient.updateMany({ campaign, state: 'pending' }, { $set: { state: 'skipped', reason } });
-	if (r.modifiedCount) await MarketingCampaign.updateOne({ _id: campaign }, { $inc: { 'counts.skipped': r.modifiedCount } });
-};
-
 export const pauseCampaign = async (req: any, id: any) => {
 	const c = await campaignOf(id);
 	const p = await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: { $in: ['scheduled', 'sending'] } }, { $set: { status: 'paused', reason: `${req.user?.name || 'Someone'} paused it.` } }, { new: true }).lean();
@@ -394,16 +383,22 @@ export const resumeCampaign = async (id: any) => {
 	await settingsOn();
 	const c = await campaignOf(id);
 	if (c.status !== 'paused') throw new TenancyError(409, 'It isn’t paused.');
-	if (!(await usableSms())) throw new TenancyError(409, 'Your SMS account needs a test SMS first. Open Marketing settings.', 'sms_not_ready');
+	if (isMail(c)) {
+		if (!(await usableMail(c.project))) throw new TenancyError(409, NO_MAIL, 'mail_not_ready');
+	} else if (!(await usableSms())) throw new TenancyError(409, 'Your SMS account needs a test SMS first. Open Marketing settings.', 'sms_not_ready');
 	// Not started and its time is still ahead: back to waiting. Otherwise it goes on now.
 	const p = await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: 'paused' }, { $set: { status: c.startedAt ? 'sending' : 'scheduled', reason: '', retryAt: null, tries: 0 } }, { new: true }).lean();
 	if (!p) throw new TenancyError(409, 'It isn’t paused.');
 	return campaignView(p);
 };
 
-/** POST /campaigns/:id/test — { to }: the message as it's saved, to one number, as the first person would get it. */
+/** GET /campaigns/:id/email */
+export const showEmail = async (req: any, id: any) => showMail(await campaignOf(id), req.project);
+
+/** POST /campaigns/:id/test — { to }: the message as it's saved, to one number or address, as the first person would get it. */
 export const testCampaign = async (req: any, id: any, body: any) => {
 	const c = await campaignOf(id);
+	if (isMail(c)) return testMailCampaign(req, c, body);
 	const s = await settingsOf();
 	const message = String(c.text || '').trim();
 	if (!message) throw new TenancyError(400, 'Write the message first.');
@@ -412,13 +407,7 @@ export const testCampaign = async (req: any, id: any, body: any) => {
 		code = newCode();
 		await MarketingCampaign.updateOne({ _id: c._id }, { $set: { testCode: code } }, { timestamps: false });
 	}
-	const cursor = await reachCursor(c);
-	let person: any = null;
-	for await (const p of cursor) {
-		person = personOf(p);
-		break;
-	}
-	await cursor.close?.();
+	const person = await firstPerson(c);
 	const sms = compose({ text: message, links: linksIn(message), stopWord: rulesOf(s).stopWord, code, person: person || { name: req.user?.name || '' } });
 	if (measure(sms).parts > MAX_PARTS) throw new TenancyError(400, `This is too long: the most is ${MAX_PARTS} SMS.`);
 	const r = await sendTest(req, body?.to, sms);
@@ -430,7 +419,7 @@ export const testCampaign = async (req: any, id: any, body: any) => {
 export const askToSend = async (req: any, id: any) => {
 	const c = await campaignOf(id);
 	if (c.status !== 'draft') throw new TenancyError(409, 'It’s already scheduled or sent.');
-	const check = await checkCampaign(c);
+	const check = await checkCampaign(c, req.project);
 	if (check.problems.length) throw new TenancyError(409, check.problems[0].text, 'not_ready');
 	const name = c.name || fallbackName(c);
 	await MarketingCampaign.updateOne({ _id: c._id }, { $set: { askedBy: req.user?.name || 'Someone', askedAt: new Date(), name } }, { timestamps: false });
@@ -446,7 +435,7 @@ export const askToSend = async (req: any, id: any) => {
 			actorName: req.user?.name,
 			type: 'marketing',
 			title: `${req.user?.name || 'Someone'} asks you to send “${name}”`,
-			message: `${plural(check.who.reach, 'person', 'people')}, ${plural(check.sms.parts, 'SMS', 'SMS')}`,
+			message: `${plural(check.who.reach, 'person', 'people')}, ${'sms' in check ? plural(check.sms.parts, 'SMS', 'SMS') : 'by email'}`,
 			href,
 		}))
 	);
@@ -473,6 +462,7 @@ export const campaignPeople = async (id: any, q: any) => {
 	const filter: any = { campaign: c._id };
 	if (['pending', 'sending', 'sent', 'failed', 'unsure', 'skipped'].includes(q?.state)) filter.state = q.state;
 	if (q?.state === 'clicked') filter.clickedAt = { $exists: true };
+	if (q?.state === 'opened') filter.openedAt = { $exists: true };
 	if (q?.state === 'stopped') filter.stoppedAt = { $exists: true };
 	const [rows, total] = await Promise.all([
 		CampaignRecipient.find(filter)
@@ -483,7 +473,7 @@ export const campaignPeople = async (id: any, q: any) => {
 		CampaignRecipient.countDocuments(filter),
 	]);
 	return {
-		doc: rows.map((r: any) => ({ _id: String(r._id), contact: String(r.contact), name: r.name, phone: showPhone(r.to), state: r.state, reason: r.reason || '', at: r.sentAt || null, clicked: !!r.clickedAt, stopped: !!r.stoppedAt })),
+		doc: rows.map((r: any) => ({ _id: String(r._id), contact: String(r.contact), name: r.name, ...(isMail(c) ? { email: r.to, opened: !!r.openedAt } : { phone: showPhone(r.to) }), state: r.state, reason: r.reason || '', at: r.sentAt || null, clicked: !!r.clickedAt, stopped: !!r.stoppedAt })),
 		total,
 		page,
 		limit,
@@ -524,6 +514,6 @@ export const calendar = async (q: any) => {
 	const to = new Date(q?.to);
 	if (isNaN(from.getTime()) || isNaN(to.getTime()) || to <= from || to.getTime() - from.getTime() > 100 * 24 * HOUR) throw new TenancyError(400, 'Choose the days to show.');
 	const range = { $gte: from, $lt: to };
-	const rows: any[] = await MarketingCampaign.find({ $or: [{ sendAt: range, status: { $ne: 'draft' } }, { at: range, status: 'draft' }] }).sort({ sendAt: 1, at: 1 }).limit(500).lean();
+	const rows: any[] = await MarketingCampaign.find({ $or: [{ sendAt: range, status: { $ne: 'draft' } }, { at: range, status: 'draft' }] }, LIGHT).sort({ sendAt: 1, at: 1 }).limit(500).lean();
 	return { doc: rows.map(c => ({ _id: String(c._id), channel: c.channel, name: c.name || fallbackName(c), status: c.status, at: c.status === 'draft' ? c.at : c.sendAt, people: c.counts?.people || c.estimate?.people || 0 })) };
 };

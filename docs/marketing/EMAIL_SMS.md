@@ -1,8 +1,8 @@
 # Email & SMS marketing — plan
 
-Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10 (email step), ES-11 (designs into emails) and ES-12 (the designer) built 2026-12-31, not
-deployed, and hidden behind `MARKETING_EMAIL` until ES-13.** The user's go-ahead: "SMS first. Build the widget,
-set-up and SMS through BulkSMSBD; email shows as Coming". Next: ES-13. What differs from the plan is in §15 to §18.
+Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) built 2026-12-31 to
+2027-01-01, not deployed.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
+no switch any more: once deployed, every project can choose email. Next: ES-14. What differs from the plan is in §15 to §19.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -208,7 +208,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-10 | Email step (until then set-up offers SMS only, email shows as "Coming"): username, limits, bulk-service presets, domain check | M | done 2026-12-31, not deployed (§16) |
 | ES-11 | Email content: the document format, validator, MJML renderer, plain text, checks (moved from SAMC). Measure MJML's memory before it's imported on the web dyno (512 MB) | M | done 2026-12-31, not deployed; our own renderer, not MJML (§17) |
 | ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | done 2026-12-31, not deployed (§18) |
-| ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | open |
+| ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | done 2027-01-01, not deployed |
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | open |
 | ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | open |
@@ -256,7 +256,7 @@ All read or searched 2026-12-30; prices change.
 
 ## 16. As built: ES-10, the email step
 
-- **`MARKETING_EMAIL=on` switches email on** (`functions/marketing/mail.ts` `emailReady`). Without it the API refuses the email
+- *(Until ES-13; the switch is gone now.)* **`MARKETING_EMAIL=on` switched email on** (`functions/marketing/mail.ts` `emailReady`). Without it the API refuses the email
   channel (`email_coming`) and the panel shows email as "Coming", as today. **ES-13 removes the switch** (or sets it on Heroku):
   until email campaigns exist, nobody should be able to choose email. The Email page's own additions (username, big-list
   services, "Will it reach the inbox?") don't depend on it.
@@ -330,3 +330,34 @@ Panel `src/app/marketing/_email/`: `Designer` (takes a `Store` of save / overwri
 - **Not checked**: real Gmail, Outlook and phone mail apps, still (needs a real email account), and touch dragging on a real phone (the
   arrows on a block do the same).
 - Smoke: `marketing-email-design.mjs` (103) and `marketing-email-saved.mjs` (24; its own SMTP stand-in on 2587, so not beside `mail-accounts`).
+
+## 19. As built: ES-13, email campaigns
+
+Backend `functions/marketing/`: `running` (what SMS and email sending share: claiming people, pause, carry on, finish, stop itself), `who` (who gets
+it and why not, both channels), `codes` (the 8 letters, and what may follow them), `email/deliver` (many emails over one connection), `email/limits`
+(how many an account may send now), `email/batch` (the next few emails of a campaign), `email/campaign` (check, preview, test). `MARKETING_EMAIL` is
+gone from the code. A campaign has `channel`, `subject`, `preview`, `design` (its own copy) and `rev`.
+
+- **Sending isn't nodemailer's `sendMail`.** When a connection breaks, that can't say if the email had begun to leave. `deliver.ts` can: before the
+  data it's tried again, after it it's "Not sure" and never sent again by itself (E14).
+- **Pace.** 90% of the account's hourly and daily limit, counted together with order emails and other campaigns on the same account, and an hour's
+  worth spread over its minutes (60 a minute where no limit is known). At the limit it waits and says so; it pauses only after a day of "too many".
+- **No sending hours for email** (E11 is about SMS). The 24-hour rule is per channel.
+- **Codes** under the same `mintapp.site/l/`: `<8>` their unsubscribe page, `<8><n>` a link, `<8>o` the picture that counts an opening. So the website's
+  one-segment rewrite needn't change.
+- **One-click unsubscribe** (RFC 8058): `List-Unsubscribe` and `List-Unsubscribe-Post` on every campaign email; a POST to `<8>` takes effect at once. A
+  GET only shows the page, because mail scanners open links.
+- **Clicks** by known bots and link scanners aren't counted. **Openings** are all counted, once a person: mail apps fetch pictures through their own
+  servers, so a filter would drop real ones. That's why "Opened" says "about".
+- **"No such address"** while sending marks the contact `bounced`; a new address on the contact puts them back. Bounces that come later by email, and
+  spam reports, aren't read (ES-18).
+- **The links count into one place each**: people (`counts.clicked`) and clicks per link. A test's links go straight there and its unsubscribe
+  changes nothing.
+- **Panel**: `Composer` takes a `channel`; `_components/EmailStep`, `_components/useDraft` (one queue of saves with `rev`, so two people don't
+  overwrite each other), `_email/{StartEmail,QuickForm,SeeEmail}`, `campaigns/[id]/email` (the campaign's copy in the same `Designer`). With both
+  channels the calendar is coloured by channel and drafts are dashed; with one, by status as before.
+- **Also fixed**: a report's list of people stayed at "Waiting" after the campaign finished (SMS too); the stop link's built-in address was the
+  expired mintapp.shop (live has `SHORT_LINK_BASE`, so nobody got one).
+- **When it's deployed**: backend, then mint-tenant, then mint-docs, no migration; and mint-webpage still says SMS only (feature and changelog).
+- **Not checked**: real Gmail and Outlook (the unsubscribe button, spam folder), a real provider's limits, a real phone.
+- Smoke: `marketing-email-campaign.mjs` (73; its SMTP stand-in is on 2525, so not beside `marketing-mail`).

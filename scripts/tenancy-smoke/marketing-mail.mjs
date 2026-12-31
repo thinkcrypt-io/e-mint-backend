@@ -1,7 +1,7 @@
 // The email step of the Marketing widget (docs/marketing/EMAIL_SMS.md ES-10): choosing one of the project's email
 // accounts, a login that isn't the address, limits, the test email, the domain check, email joining and leaving a widget
 // that's on. A tiny SMTP server on 127.0.0.1:2525 stands in for the real one; the domain's records come from a file.
-// The backend needs MARKETING_EMAIL=on, MAIL_DNS_STUB=<file> (the same one here), SMS_STUB_URL.
+// The backend needs MAIL_DNS_STUB=<file> (the same one here), SMS_STUB_URL.
 import fs from 'fs';
 import net from 'net';
 import mongoose from 'mongoose';

@@ -11,7 +11,6 @@ import {
 	campaignOf,
 	campaignPeople,
 	campaignReport,
-	campaignView,
 	cancelCampaign,
 	checkCampaign,
 	createCampaign,
@@ -20,16 +19,18 @@ import {
 	listCampaigns,
 	listTemplates,
 	moveCampaign,
+	oneCampaign,
 	pauseCampaign,
 	resumeCampaign,
 	saveCampaign,
 	saveTemplate,
 	sendCampaign,
+	showEmail,
 	testCampaign,
-	whoOf,
 } from '../library/functions/marketing/campaigns.js';
+import { isMail, whoOf } from '../library/functions/marketing/who.js';
 import { brandView, saveBrand } from '../library/functions/marketing/email/brand.js';
-import { createDesign, deleteDesign, emailProducts, getDesign, listDesigns, listStarters, previewEmail, ready, saveDesign, testEmail } from '../library/functions/marketing/email/designs.js';
+import { createDesign, deleteDesign, emailProducts, getDesign, listDesigns, listStarters, previewEmail, saveDesign, testEmail } from '../library/functions/marketing/email/designs.js';
 import { dashboard } from '../library/functions/marketing/dashboard.js';
 import { listSources, removeSource, saveSource, syncNow } from '../library/functions/marketing/sources.js';
 
@@ -46,7 +47,7 @@ import { listSources, removeSource, saveSource, syncNow } from '../library/funct
  *   /contacts, /contacts/import, /contacts/groups, /contacts/delete, /contacts/export.csv, /details
  *   /sources (POST, DELETE /:id, POST /:id/sync)     pages whose records are kept as contacts
  *   /groups, POST /groups/look
- *   /campaigns, /campaigns/who, /campaigns/:id (GET check, report, people; POST send, move, cancel, pause, resume, test, ask)
+ *   /campaigns, /campaigns/who, /campaigns/:id (GET check, report, people, email; POST send, move, cancel, pause, resume, test, ask)
  *   /templates                 saved messages
  *   /email/designs             saved emails: their subject and design (PUT needs the `rev` it was opened with)
  *   GET /email/starters?lang, GET /email/products?search, GET|PUT /email/brand
@@ -106,7 +107,7 @@ router.delete('/data', setup, handle(async (req: any) => {
 
 /* ------------------------------------------------ dashboard, calendar */
 
-router.get('/dashboard', view, handle(async (req: any) => dashboard(req.query)));
+router.get('/dashboard', view, handle(async (req: any) => dashboard(req.project, req.query)));
 router.get('/calendar', view, handle(async (req: any) => calendar(req.query)));
 
 /* ------------------------------------------------------------ contacts */
@@ -154,25 +155,26 @@ router.delete('/groups/:id', write, handle(async (req: any) => deleteGroup(req.p
 /* ----------------------------------------------------------- campaigns */
 
 router.get('/campaigns', view, handle(async (req: any) => listCampaigns(req.query)));
-router.post('/campaigns/who', view, handle(async (req: any) => whoOf({ everyone: req.body?.everyone === true, groups: req.body?.groups || [], exclude: req.body?.exclude || [], skipRecent: req.body?.skipRecent !== false })));
+router.post('/campaigns/who', view, handle(async (req: any) => whoOf({ channel: req.body?.channel, everyone: req.body?.everyone === true, groups: req.body?.groups || [], exclude: req.body?.exclude || [], skipRecent: req.body?.skipRecent !== false })));
 router.post('/campaigns', write, handle(async (req: any) => createCampaign(req, req.body)));
-router.get('/campaigns/:id', view, handle(async (req: any) => campaignView(await campaignOf(req.params.id))));
-router.put('/campaigns/:id', write, handle(async (req: any) => saveCampaign(req.params.id, req.body)));
+router.get('/campaigns/:id', view, handle(async (req: any) => oneCampaign(await campaignOf(req.params.id))));
+router.put('/campaigns/:id', write, handle(async (req: any) => saveCampaign(req, req.params.id, req.body)));
 router.delete('/campaigns/:id', write, handle(async (req: any) => deleteCampaign(req.params.id)));
-router.get('/campaigns/:id/check', view, handle(async (req: any) => checkCampaign(await campaignOf(req.params.id))));
+router.get('/campaigns/:id/check', view, handle(async (req: any) => checkCampaign(await campaignOf(req.params.id), req.project)));
+router.get('/campaigns/:id/email', view, handle(async (req: any) => showEmail(req, req.params.id)));
 router.get('/campaigns/:id/report', view, handle(async (req: any) => campaignReport(req.params.id)));
 router.get('/campaigns/:id/people', view, handle(async (req: any) => campaignPeople(req.params.id, req.query)));
 router.post('/campaigns/:id/test', write, handle(async (req: any) => testCampaign(req, req.params.id, req.body)));
 router.post('/campaigns/:id/ask', write, handle(async (req: any) => askToSend(req, req.params.id)));
 router.post('/campaigns/:id/send', send, handle(async (req: any) => {
 	const c = await sendCampaign(req, req.params.id, req.body);
-	note(req, `scheduled the SMS campaign “${c.name}” to ${c.estimate?.people} people`, c.name, 'marketing/campaigns');
+	note(req, `scheduled the ${isMail(c) ? 'email' : 'SMS'} campaign “${c.name}” to ${c.estimate?.people} people`, c.name, 'marketing/campaigns');
 	return c;
 }));
 router.post('/campaigns/:id/move', send, handle(async (req: any) => moveCampaign(req.params.id, req.body)));
 router.post('/campaigns/:id/cancel', send, handle(async (req: any) => {
 	const c = await cancelCampaign(req, req.params.id);
-	note(req, `${c.status === 'draft' ? 'cancelled' : 'stopped'} the SMS campaign “${c.name}”`, c.name, 'marketing/campaigns');
+	note(req, `${c.status === 'draft' ? 'cancelled' : 'stopped'} the ${isMail(c) ? 'email' : 'SMS'} campaign “${c.name}”`, c.name, 'marketing/campaigns');
 	return c;
 }));
 router.post('/campaigns/:id/pause', send, handle(async (req: any) => pauseCampaign(req, req.params.id)));
@@ -183,7 +185,6 @@ router.post('/templates', write, handle(async (req: any) => saveTemplate(null, r
 router.put('/templates/:id', write, handle(async (req: any) => saveTemplate(req.params.id, req.body)));
 router.delete('/templates/:id', write, handle(async (req: any) => deleteTemplate(req.params.id)));
 
-router.use('/email', ready);
 router.get('/email/designs', view, handle(async (req: any) => listDesigns(req.query)));
 router.get('/email/designs/:id', view, handle(async (req: any) => getDesign(req.params.id)));
 router.post('/email/designs', write, handle(async (req: any) => createDesign(req, req.body)));
