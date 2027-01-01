@@ -3,6 +3,7 @@ import { CampaignRecipient, MarketingCampaign, MarketingContact } from '../../mo
 import { notifyTenant, projectHrefFor } from '../tenantNotify.function.js';
 import { newCode } from './codes.js';
 import { plural } from './common.js';
+import { placeOf } from './rules.js';
 import { isMail, reachCursor, whyNot } from './who.js';
 
 /**
@@ -52,7 +53,7 @@ export const listPeople = async (c: any) => {
 		rows = [];
 	};
 	for await (const p of await reachCursor(c)) {
-		rows.push({ campaign: c._id, contact: p._id, name: p.name || '', to: mail ? p.email : p.phone, code: newCode(), ...(mail && { channel: 'email' }) });
+		rows.push({ campaign: c._id, contact: p._id, name: p.name || '', to: mail ? p.email : p.phone, code: newCode(), ...(mail ? { channel: 'email' } : { place: placeOf(p.phone, p.country) }) });
 		if (rows.length >= 500) await put();
 	}
 	await put();
@@ -74,10 +75,10 @@ export const settleStopped = async (id: any) => {
 export type Next = { r: any; p: any };
 export type Claimed = { claim: string; list: Next[]; unclaim: (ids: any[]) => Promise<any> };
 
-/** Takes the next `n`, and leaves out those who may no longer get it: that's asked now, not when it was scheduled. Null: nobody's waiting. */
-export const claimNext = async (c: any, n: number): Promise<Claimed | null> => {
+/** Takes the next `n` (of those in `where`), and leaves out those who may no longer get it: that's asked now, not when it was scheduled. Null: nobody's waiting. */
+export const claimNext = async (c: any, n: number, where: any = {}): Promise<Claimed | null> => {
 	const claim = crypto.randomBytes(8).toString('hex');
-	const next = await CampaignRecipient.find({ campaign: c._id, state: 'pending', ...(isMail(c) && { $or: [{ notBefore: null }, { notBefore: { $lte: new Date() } }] }) }, { _id: 1 })
+	const next = await CampaignRecipient.find({ campaign: c._id, state: 'pending', ...where, ...(isMail(c) && { $or: [{ notBefore: null }, { notBefore: { $lte: new Date() } }] }) }, { _id: 1 })
 		.sort({ _id: 1 })
 		.limit(n)
 		.lean();
@@ -115,7 +116,7 @@ export const finish = async (c: any) => {
 /** A tenth failing, from the 200th on, means something's wrong with the list or the account (E18). True: it was paused. */
 export const tooManyFailed = async (c: any, n: any, why: string) => {
 	const first = n.sent + n.failed + n.unsure;
-	const bad = n.failed + n.unsure;
+	const bad = n.failed + n.unsure + (n.undelivered || 0);
 	if (c.checked || first < 200 || bad / first < 0.1 || !(await CampaignRecipient.exists({ campaign: c._id, state: 'pending' }))) return false;
 	// Once: carried on after looking, it doesn't stop for this again.
 	await MarketingCampaign.updateOne({ _id: c._id }, { $set: { checked: true } });

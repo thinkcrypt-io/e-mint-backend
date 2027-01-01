@@ -1,13 +1,21 @@
 import { CampaignRecipient, DAY_KEYS, MarketingCampaign, MarketingContact, MarketingDay } from '../../models/tenancy/marketing.model.js';
 import { addDays, dayKey, settingsOn } from './common.js';
-import { LIGHT, campaignView } from './campaigns.js';
+import { balanceOf, coverage, currencyOf, priceIn } from './accounts.js';
+import { LIGHT, campaignView, moneyOf } from './campaigns.js';
 import { listGroups } from './contacts.js';
 import { usableMail } from './mail.js';
-import { balanceNow, channelsOf, connectionDoc, usableSms } from './setup.js';
+import { channelsOf } from './setup.js';
 
 /** The Marketing dashboard (docs/marketing/EMAIL_SMS.md §6, ES-08), from the daily totals, never by counting messages. */
 
 const sum = (rows: any[]) => Object.fromEntries(DAY_KEYS.map(k => [k, Math.round(rows.reduce((n, r) => n + (r[k] || 0), 0) * 100) / 100]));
+
+/** What was spent, by currency. Before ES-15 it was all taka. */
+const spentIn = (rows: any[]) => {
+	const by: Record<string, number> = {};
+	for (const r of rows) for (const [k, n] of [['BDT', r.cost || 0], ...Object.entries(r.spent || {})] as [string, number][]) if (n) by[k] = (by[k] || 0) + n;
+	return moneyOf(by);
+};
 
 /** GET /dashboard?days=7|30|90 */
 export const dashboard = async (project: any, q: any) => {
@@ -17,23 +25,23 @@ export const dashboard = async (project: any, q: any) => {
 	const channels = channelsOf(s);
 	const today = dayKey(Date.now(), tz);
 	const from = addDays(today, 1 - days);
-	const before = addDays(from, -days);
+	const earlier = addDays(from, -days);
 	const recent = { status: { $in: ['sent', 'sending', 'paused', 'stopped'] }, startedAt: { $exists: true, $ne: null } };
-	const [rows, reach, mailReach, contacts, open, last, drafts, conn, balance, usable, mailbox, ever, groups] = await Promise.all([
-		MarketingDay.find({ day: { $gte: before, $lte: today } }).sort({ day: 1 }).lean(),
+	const [rows, reach, mailReach, contacts, open, last, drafts, cover, mailbox, ever, groups] = await Promise.all([
+		MarketingDay.find({ day: { $gte: earlier, $lte: today } }).sort({ day: 1 }).lean(),
 		MarketingContact.countDocuments({ deleted: { $ne: true }, 'sms.can': 'yes', phone: { $exists: true } }),
 		MarketingContact.countDocuments({ deleted: { $ne: true }, 'mail.can': 'yes', email: { $exists: true } }),
 		MarketingContact.countDocuments({ deleted: { $ne: true } }),
 		MarketingCampaign.find({ status: { $in: ['sending', 'scheduled', 'paused'] } }, LIGHT).sort({ sendAt: 1 }).limit(6).lean(),
 		MarketingCampaign.find(recent, LIGHT).sort({ startedAt: -1 }).limit(5).lean(),
 		MarketingCampaign.find({ status: 'draft', askedBy: { $nin: ['', null] } }, LIGHT).sort({ askedAt: -1 }).limit(5).lean(),
-		connectionDoc(),
-		balanceNow(),
-		usableSms(),
+		coverage(s),
 		channels.email ? usableMail(project._id) : null,
 		MarketingCampaign.exists({ status: { $ne: 'draft' } }),
 		listGroups(),
 	]);
+	const accounts = cover.accounts.filter(a => a.doc.countries.length);
+	const balances = channels.sms ? await Promise.all(accounts.map(a => balanceOf(a))) : [];
 	const by = new Map(rows.map((r: any) => [r.day, r]));
 	const series = Array.from({ length: days }, (_, i) => {
 		const day = addDays(from, i);
@@ -43,11 +51,18 @@ export const dashboard = async (project: any, q: any) => {
 
 	const attention: { kind: string; text: string; href: string; action: string }[] = [];
 	const { sms } = channels;
-	if (sms && !usable) attention.push({ kind: 'sms', text: 'Your SMS account needs a test SMS before it can send.', href: '/marketing/settings', action: 'Open settings' });
+	const untested = accounts.find(a => !a.tested);
+	if (sms && (untested || !accounts.length)) attention.push({ kind: 'sms', text: `${untested && accounts.length > 1 ? untested.gateway.name : 'Your SMS account'} needs a test SMS before it can send.`, href: '/marketing/settings', action: 'Open settings' });
 	if (channels.email && !mailbox) attention.push({ kind: 'email', text: 'Your email account needs a test email before it can send.', href: '/marketing/settings', action: 'Open settings' });
-	const waiting = open.reduce((n: number, c: any) => n + (c.status === 'scheduled' ? c.estimate?.cost || 0 : 0), 0);
-	if (sms && balance && typeof balance.amount === 'number' && (balance.amount < waiting || balance.amount < 50 * (conn?.price || 0)))
-		attention.push({ kind: 'balance', text: waiting > balance.amount ? 'Your SMS balance is lower than what’s scheduled needs.' : 'Your SMS balance is almost empty.', href: '/marketing/settings', action: 'See balance' });
+	for (const [i, a] of accounts.entries()) {
+		const amount = balances[i]?.amount;
+		if (typeof amount !== 'number') continue;
+		// What's scheduled costs in this account's money; two accounts in one currency don't happen with the gateways there are.
+		const waiting = open.reduce((n: number, c: any) => n + (c.status === 'scheduled' ? (c.estimate?.costs || [{ currency: c.currency, amount: c.estimate?.cost || 0 }]).filter((x: any) => x.currency === currencyOf(a)).reduce((m: number, x: any) => m + x.amount, 0) : 0), 0);
+		if (amount >= waiting && amount >= 50 * Math.max(0, ...a.doc.countries.map((x: string) => priceIn(a, x)))) continue;
+		const which = accounts.length > 1 ? `${a.gateway.name} balance` : 'SMS balance';
+		attention.push({ kind: 'balance', text: waiting > amount ? `Your ${which} is lower than what’s scheduled needs.` : `Your ${which} is almost empty.`, href: '/marketing/settings', action: 'See balance' });
+	}
 	for (const c of open as any[]) if (c.status === 'paused') attention.push({ kind: 'paused', text: `“${c.name}” is paused. ${c.reason}`, href: `/marketing/campaigns/${c._id}`, action: 'Open' });
 	for (const c of drafts as any[]) attention.push({ kind: 'asked', text: `${c.askedBy} asks you to send “${c.name}”.`, href: `/marketing/campaigns/${c._id}`, action: 'Open' });
 
@@ -66,20 +81,28 @@ export const dashboard = async (project: any, q: any) => {
 				{ $group: { _id: '$c.groups', sent: { $sum: 1 }, clicked: { $sum: { $cond: [{ $gt: ['$clickedAt', null] }, 1, 0] } } } },
 		  ])
 		: [];
+	const totals = (list: any[]) => {
+		const costs = spentIn(list);
+		return { ...sum(list), cost: costs[0]?.amount || 0, costs };
+	};
+	const now = totals(rows.filter((r: any) => r.day >= from));
+	const before = totals(rows.filter((r: any) => r.day < from));
 	const named = new Map(groups.doc.map((g: any) => [g._id, g.name]));
 	return {
 		days,
 		timeZone: tz,
-		currency: conn?.currency || '',
+		// The first of `costs`, for the panel from before ES-15.
+		currency: now.costs[0]?.currency || (accounts[0] ? currencyOf(accounts[0]) : ''),
 		channels,
 		/** People who can get an SMS, and an email. */
 		reach,
 		mailReach,
 		contacts,
-		now: sum(rows.filter((r: any) => r.day >= from)),
-		before: sum(rows.filter((r: any) => r.day < from)),
+		now,
+		before,
 		series,
-		balance: balance ? { amount: balance.amount, error: balance.error, currency: balance.currency } : null,
+		balance: balances[0] || null,
+		balances,
 		attention: attention.slice(0, 6),
 		open: open.map(campaignView),
 		last: last.map(campaignView),

@@ -40,6 +40,9 @@ export const settingsOn = async () => {
 	return s;
 };
 
+const RULES = { from: 9, to: 21, skipRecent: true, monthlyLimit: 0, stopWord: 'Stop' };
+export const rulesOf = (s: any) => ({ ...RULES, ...(s?.rules || {}) });
+
 /* ----------------------------------------------------------- the clock */
 
 const MIN = 60_000;

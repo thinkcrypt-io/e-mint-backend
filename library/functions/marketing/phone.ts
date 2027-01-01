@@ -1,4 +1,5 @@
 import { countryByCode, listCountries } from '../countries.function.js';
+import { PLUS_ONE } from './rules.js';
 
 /**
  * Phone numbers as gateways take them: +<country><number> (docs/marketing EMAIL_SMS.md §4). A number typed without
@@ -45,17 +46,25 @@ export const toPhone = (v: any, home = 'BD'): string | null => {
 	return full.length >= 8 && full.length <= 15 ? `+${full}` : null;
 };
 
-/** The country a +number is in: the longest dial code that fits (+1: the project's own, else the US). */
+/** The country a +number is in: the longest dial code that fits. +1 is told apart by its area code. */
 export const countryOfPhone = async (phone: string, home = 'BD'): Promise<string> => {
 	const d = phone.replace('+', '');
 	if (d.startsWith('880')) return 'BD';
+	const plusOne = Object.keys(PLUS_ONE).find(c => PLUS_ONE[c].test(phone));
+	if (plusOne) return countryByCode(plusOne) ? plusOne : '';
 	let best = { code: '', len: 0 };
 	for (const c of await listCountries()) {
 		const dial = c.dialCode.replace('+', '');
-		if (dial && d.startsWith(dial) && (dial.length > best.len || (dial.length === best.len && c.code === home))) best = { code: c.code, len: dial.length };
+		if (dial && dial !== '1' && d.startsWith(dial) && (dial.length > best.len || (dial.length === best.len && c.code === home))) best = { code: c.code, len: dial.length };
 	}
 	return best.code;
 };
 
 /** +8801712345678 → 01712-345678; others as they are. */
 export const showPhone = (p?: string) => (p && /^\+8801\d{9}$/.test(p) ? `0${p.slice(4, 8)}-${p.slice(8)}` : p || '');
+
+/** What a mobile number looks like when it's typed there. */
+export const exampleFor = (home: string) => (home === 'BD' ? '01712 345678' : `${countryByCode(home)?.dialCode || '+'} and the number`);
+
+/** The numbers of a country, as a filter on `phone`. */
+export const numbersOf = (country: string) => PLUS_ONE[country] || (countryByCode(country)?.dialCode ? new RegExp(`^\\${countryByCode(country)!.dialCode}`) : null);

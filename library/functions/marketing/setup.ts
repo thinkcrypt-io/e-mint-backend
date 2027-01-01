@@ -1,73 +1,24 @@
-import { CampaignRecipient, MARKETING_MODELS, MarketingCampaign, MarketingContact, MarketingSettings, MessagingConnection } from '../../models/tenancy/marketing.model.js';
+import { CampaignRecipient, MARKETING_MODELS, MarketingCampaign, MarketingContact, MarketingSettings } from '../../models/tenancy/marketing.model.js';
 import Organization from '../../models/tenancy/organization.model.js';
 import CommerceSettings from '../../models/tenancy/commerceSettings.model.js';
-import { fingerprint, open, seal } from '../../../lib/crypto/secret.js';
 import { projectBusiness } from '../business.function.js';
 import { countryByCode } from '../countries.function.js';
 import { TenancyError } from '../tenancy.function.js';
 import { validZone, zoneForCountry } from '../commerce/zones.js';
-import { allowTest, count, may, settingsOf, settingsOn, text } from './common.js';
+import { coverage, hookUrl, removeSms, saveSms, smsView, testSms, type Coverage } from './accounts.js';
+import { may, settingsOf, settingsOn, text } from './common.js';
 import { mailPart, saveMail, testMail } from './mail.js';
-import { GATEWAYS, gatewayOf, gatewaysFor } from './gateways/index.js';
-import type { Conn, SmsGateway } from './gateways/types.js';
-import { showPhone, toPhone } from './phone.js';
-import { linkBase, measure } from './sms.js';
+import { GATEWAYS, gatewaysFor } from './gateways/index.js';
+import type { SmsGateway } from './gateways/types.js';
+import { linkBase } from './sms.js';
 
 /**
- * Setting up the Marketing widget (docs/marketing/EMAIL_SMS.md E1a–E1e): what it sends (SMS, email or both), the country
- * and its gateway, the email account (mail.ts), the business and its hours — then on, off or removed. It saves as it
+ * Setting up the Marketing widget (docs/marketing/EMAIL_SMS.md E1a–E1e): what it sends (SMS, email or both), the countries
+ * and their gateways (accounts.ts), the email account (mail.ts), the business and its hours — then on, off or removed. It saves as it
  * goes; it can only be turned on once each channel chosen passed its test with its keys as they are.
  */
 
-const SECRET = '+credentials';
-const asObject = (m: any): Record<string, string> => (m instanceof Map ? Object.fromEntries(m) : m || {});
-const opened = (v?: string) => {
-	if (!v) return '';
-	try {
-		return open(v);
-	} catch {
-		return '';
-	}
-};
-
-/* ------------------------------------------------------ the SMS account */
-
-export const connectionDoc = (): Promise<any> => MessagingConnection.findOne({ channel: 'sms' }).select(SECRET).lean() as any;
-
-export const keysOf = (g: SmsGateway, doc: any): Record<string, string> => {
-	const secret = asObject(doc?.credentials);
-	const shown = asObject(doc?.public);
-	return Object.fromEntries(g.fields.map(f => [f.key, f.secret ? opened(secret[f.key]) : shown[f.key] || '']));
-};
-
-const hashOf = (g: SmsGateway, keys: Record<string, string>) => fingerprint(`${g.id}|${g.fields.map(f => `${f.key}=${keys[f.key] || ''}`).join('|')}`);
-
-/** The account ready to send with: its gateway, its keys opened — or null when it isn't connected or its test is out of date. */
-export const usableSms = async () => {
-	const doc = await connectionDoc();
-	const gateway = gatewayOf(doc?.gateway);
-	if (!doc || !gateway?.ready) return null;
-	const keys = keysOf(gateway, doc);
-	if (!doc.test?.ok || doc.test.keysHash !== hashOf(gateway, keys)) return null;
-	return { doc, gateway, conn: { keys } as Conn };
-};
-
-const connectionView = (doc: any) => {
-	const g = gatewayOf(doc?.gateway);
-	if (!doc || !g) return null;
-	const keys = keysOf(g, doc);
-	return {
-		gateway: g.id,
-		name: g.name,
-		countries: doc.countries || [],
-		keys: Object.fromEntries(g.fields.map(f => [f.key, f.secret ? { set: !!keys[f.key] } : { set: !!keys[f.key], value: keys[f.key] }])),
-		price: doc.price || 0,
-		currency: doc.currency || g.price.currency,
-		tested: !!doc.test?.ok && doc.test.keysHash === hashOf(g, keys),
-		test: doc.test ? { ok: !!doc.test.ok, message: doc.test.message, at: doc.test.at, to: showPhone(doc.test.to) } : null,
-		balance: doc.balance || null,
-	};
-};
+/* ------------------------------------------------------------ the view */
 
 const gatewayView = (g: SmsGateway) => ({
 	id: g.id,
@@ -79,9 +30,10 @@ const gatewayView = (g: SmsGateway) => ({
 	price: g.price,
 	links: g.links,
 	fields: g.fields,
+	guide: g.guide || '',
+	/** It says whether each SMS arrived. */
+	reports: !!g.hooks,
 });
-
-/* ------------------------------------------------------------ the view */
 
 /** What a new set-up starts with: the project's own name, address and country. */
 const defaults = async (project: any) => {
@@ -95,12 +47,14 @@ const defaults = async (project: any) => {
 
 /** GET / — everything set-up and the section's header need. */
 export const marketingView = async (req: any) => {
-	const [s, doc, d] = await Promise.all([settingsOf(), connectionDoc(), defaults(req.project)]);
+	const [s, d] = await Promise.all([settingsOf(), defaults(req.project)]);
+	const cover = await coverage(s);
 	const { mail, accounts, mayConnect } = await mailPart(req, s);
 	const status = !s || s.status === 'removed' ? 'none' : s.status;
-	const country = doc?.countries?.[0] || d.country;
+	const country = cover.countries.length ? cover.home : d.country;
 	const home = countryByCode(country);
-	const sms = connectionView(doc);
+	const { accounts: smsAccounts, sending } = smsView(cover);
+	const first = smsAccounts[0];
 	const can = { view: may(req.permissions, 'view'), write: may(req.permissions, 'write'), send: may(req.permissions, 'send'), setup: may(req.permissions, 'setup') };
 	return {
 		status,
@@ -118,7 +72,11 @@ export const marketingView = async (req: any) => {
 		// All of them, the country's own first: set-up filters as the country is picked.
 		gateways: [...new Set([...gatewaysFor(country), ...GATEWAYS])].map(gatewayView),
 		// Sender IDs and balances are for those who can use them; the key never leaves the server.
-		sms: can.setup || can.write ? sms : sms && { name: sms.name, tested: sms.tested, currency: sms.currency, price: sms.price },
+		smsAccounts: smsAccounts.map(a => (can.setup || can.write ? a : { gateway: a.gateway, name: a.name, countries: a.countries, tested: a.tested, currency: a.currency, reports: a.reports })),
+		/** The countries it sends to: each one's gateway, price and how people stop. */
+		sending,
+		/** The first account, as the panel from before ES-15 reads it. */
+		sms: first ? { ...(can.setup || can.write ? first : { name: first.name, tested: first.tested, currency: first.currency }), price: sending.find(x => x.gateway === first.gateway)?.price || 0 } : null,
 		mail: can.setup || can.write ? mail : mail && { name: mail.name, email: mail.email, fromName: mail.fromName, tested: mail.tested },
 		// Set-up's choice of accounts, and whether this person may connect another.
 		...(can.setup && { mailAccounts: accounts, mayConnect }),
@@ -126,25 +84,24 @@ export const marketingView = async (req: any) => {
 		// What's kept when it was removed or never on: contacts from before.
 		contacts: await MarketingContact.countDocuments({}),
 		turnedOnAt: s?.turnedOnAt || null,
-		problems: problemsOf(s, sms, mail, d),
+		problems: problemsOf(s, cover, mail, d),
 	};
 };
 
 /** What's still missing before it can be turned on, each with the step it's on. */
-const problemsOf = (s: any, sms: any, mail: any, d: any) => {
+const problemsOf = (s: any, cover: Coverage, mail: any, d: any) => {
 	const out: { step: 'sms' | 'email' | 'business'; text: string }[] = [];
 	const on = channelsOf(s);
-	if (on.sms) out.push(...smsProblems(sms));
+	if (on.sms) out.push(...smsProblems(cover));
 	if (on.email) out.push(...mailProblems(mail));
 	if (!(s?.business?.name || d.name)) out.push({ step: 'business', text: 'Give your business name' });
 	return out;
 };
 
-const smsProblems = (sms: any) => {
-	const out: { step: 'sms'; text: string }[] = [];
-	if (!sms) out.push({ step: 'sms', text: 'Connect the gateway your SMS go through' });
-	else if (!sms.tested) out.push({ step: 'sms', text: sms.test?.ok ? 'The key or sender ID changed. Send yourself a test SMS again' : 'Send yourself a test SMS' });
-	return out;
+const smsProblems = ({ accounts, countries }: Coverage): { step: 'sms'; text: string }[] => {
+	if (!countries.length) return [{ step: 'sms', text: 'Connect the gateway your SMS go through' }];
+	const through = (a: Coverage['accounts'][number]) => (accounts.length > 1 ? ` through ${a.gateway.name}` : '');
+	return accounts.filter(a => !a.tested && a.doc.countries.length).map(a => ({ step: 'sms', text: a.doc.test?.ok ? `The keys or the sender changed. Send yourself a test SMS${through(a)} again` : `Send yourself a test SMS${through(a)}` }));
 };
 
 const mailProblems = (mail: any): { step: 'email'; text: string }[] =>
@@ -187,6 +144,11 @@ export const saveMarketing = async (req: any, body: any) => {
 		const stopWord = text(r.stopWord, 20).replace(/[{}\n:]/g, '').trim() || 'Stop';
 		set.rules = { from, to, skipRecent: r.skipRecent !== false, monthlyLimit: limit, stopWord };
 	}
+	if (body.home !== undefined) {
+		const home = String(body.home || '').toUpperCase();
+		if (!(await coverage(was)).countries.includes(home)) throw new TenancyError(400, 'Choose one of the countries you send SMS to.');
+		set.home = home;
+	}
 	// Adding it again after it was removed carries on from what was kept.
 	if (!was || was.status === 'removed') set.status = 'setup';
 	await MarketingSettings.updateOne({}, { $set: set }, { upsert: true });
@@ -196,7 +158,7 @@ export const saveMarketing = async (req: any, body: any) => {
 /** While it's on: a channel joins once it can send, and leaves once nothing of it is waiting. */
 const mayChange = async (req: any, s: any, on: { sms: boolean; email: boolean }, next: { sms: boolean; email: boolean }) => {
 	if (next.sms && !on.sms) {
-		const [p] = smsProblems(connectionView(await connectionDoc()));
+		const [p] = smsProblems(await coverage(s));
 		if (p) throw new TenancyError(409, `${p.text} first.`, 'not_ready');
 	}
 	if (next.email && !on.email) {
@@ -221,63 +183,6 @@ export const testMailAccount = async (req: any, body: any) => {
 	return { ...r, view: await marketingView(req) };
 };
 
-/**
- * PUT /sms — { country, gateway, keys: { name: value }, price } — a key left blank keeps the one stored. Saving looks
- * the balance up, which also checks the API key; the test SMS (testSms) checks the sender.
- */
-export const saveSms = async (req: any, body: any) => {
-	const country = String(body?.country || '').toUpperCase();
-	if (!countryByCode(country)) throw new TenancyError(400, 'Choose the country you send SMS to.');
-	const g = gatewayOf(body?.gateway);
-	if (!g || !gatewaysFor(country).includes(g)) throw new TenancyError(400, 'Choose a gateway that works in that country.');
-	if (!g.ready) throw new TenancyError(400, `${g.name} is coming soon. For now you can send SMS in Bangladesh, through BulkSMSBD.`, 'gateway_coming');
-	const was = await connectionDoc();
-	const mine = was?.gateway === g.id ? was : null;
-	// Read before the new ones are put in: they may be the same object.
-	const old = mine && keysOf(g, mine);
-	const credentials = asObject(mine?.credentials);
-	const shown = asObject(mine?.public);
-	for (const f of g.fields) {
-		const v = String(body?.keys?.[f.key] ?? '').trim().slice(0, 500);
-		if (!v) continue;
-		if (f.secret)
-			try {
-				credentials[f.key] = seal(v);
-			} catch {
-				throw new TenancyError(500, 'This server can’t store keys yet (SECRET_ENCRYPTION_KEY isn’t set). Tell MINT’s team.', 'secret_key_missing');
-			}
-		else shown[f.key] = v;
-	}
-	const keys = Object.fromEntries(g.fields.map(f => [f.key, f.secret ? opened(credentials[f.key]) : shown[f.key] || '']));
-	for (const f of g.fields) if (!keys[f.key]) throw new TenancyError(400, `Paste your ${g.name} ${f.label}.`);
-	const bad = g.checkKeys?.(keys);
-	if (bad) throw new TenancyError(400, `${bad}.`);
-	const price = body?.price === undefined || body?.price === '' ? mine?.price || g.price.from : Number(body.price);
-	if (!Number.isFinite(price) || price < 0 || price > 1000) throw new TenancyError(400, 'The price of one SMS is a number, like 0.35.');
-	const b = await g.balance!({ keys });
-	// A mistyped key doesn't take the place of one that works: scheduled campaigns still need it.
-	if (!b.ok && old && mine.test?.ok && mine.test.keysHash === hashOf(g, old) && !mine.balance?.error && hashOf(g, keys) !== hashOf(g, old))
-		throw new TenancyError(400, `${b.message} Nothing was changed: the key you had is still in use.`, 'key_refused');
-	await settingsReady();
-	await MessagingConnection.updateOne(
-		{ channel: 'sms', gateway: g.id },
-		{
-			$set: {
-				countries: [country],
-				credentials,
-				public: shown,
-				price,
-				currency: g.price.currency,
-				balance: b.ok ? { amount: b.amount, at: new Date(), error: '' } : { amount: null, at: new Date(), error: b.message },
-				...(!mine && { connectedBy: req.user?.name || '' }),
-			},
-			$setOnInsert: { channel: 'sms', gateway: g.id },
-		},
-		{ upsert: true }
-	);
-	return marketingView(req);
-};
-
 /** A settings document to hang the rest on (a connection saved before anything else). */
 const settingsReady = async () => {
 	const s = await settingsOf();
@@ -285,52 +190,20 @@ const settingsReady = async () => {
 	else if (s.status === 'removed') await MarketingSettings.updateOne({}, { $set: { status: 'setup' } });
 };
 
-/** Sends one real SMS now, to one number — set-up's test and the composer's "Send me a test". */
-export const sendTest = async (req: any, to: any, message: string) => {
-	const doc = await connectionDoc();
-	const g = gatewayOf(doc?.gateway);
-	if (!doc || !g?.ready) throw new TenancyError(409, 'Connect your SMS gateway first.', 'sms_not_connected');
-	const phone = toPhone(to, doc.countries?.[0] || 'BD');
-	if (!phone) throw new TenancyError(400, 'Type your mobile number, like 01712 345678.');
-	const keys = keysOf(g, doc);
-	const problem = g.textProblem?.(keys, message);
-	if (problem) throw new TenancyError(400, problem);
-	allowTest(String(req.project._id));
-	const r = await g.send!({ keys }, [{ to: phone, text: message }]);
-	const s = await settingsOf();
-	if (r.state === 'sent') {
-		const parts = measure(message).parts;
-		await count(s?.business?.timeZone || 'UTC', { tests: 1, parts, cost: parts * (doc.price || 0) });
-	}
-	return { ok: r.state === 'sent', message: r.state === 'sent' ? '' : r.message, phone, gateway: g, keys, doc };
+/** PUT /sms, DELETE /sms/:gateway, POST /sms/test: the SMS accounts (accounts.ts). */
+export const saveSmsAccount = async (req: any, body: any) => {
+	await saveSms(req, body, settingsReady);
+	return marketingView(req);
 };
-
-/** POST /sms/test — { to }: the set-up's test. Passing it with these keys is what lets the widget be turned on. */
-export const testSms = async (req: any, body: any) => {
+export const removeSmsAccount = async (req: any, gateway: any) => {
 	const s = await settingsOf();
-	const d = s?.business?.name ? null : await defaults(req.project);
-	const name = s?.business?.name || d?.name || req.project.name;
-	const doc = await connectionDoc();
-	const g = gatewayOf(doc?.gateway);
-	// A brand-name sender only takes Bangla.
-	const bangla = !!g?.textProblem?.(keysOf(g, doc), 'x');
-	const r = await sendTest(req, body?.to, bangla ? `${name}: পরীক্ষামূলক মেসেজ। আপনার এসএমএস ঠিকমতো কাজ করছে।` : `${name}: this is a test. Your SMS works.`);
-	const message = r.ok ? `Sent to ${showPhone(r.phone)}. It should arrive in a minute.` : r.message;
-	await MessagingConnection.updateOne({ _id: r.doc._id }, { $set: { test: { ok: r.ok, message, at: new Date(), to: r.phone, keysHash: r.ok ? hashOf(r.gateway, r.keys) : '' } } });
-	return { ok: r.ok, message, view: await marketingView(req) };
+	await removeSms(gateway, s?.status === 'on' && channelsOf(s).sms);
+	return marketingView(req);
 };
-
-/** The balance now, kept for a minute so opening pages doesn't ask the gateway each time. */
-export const balanceNow = async (fresh = false) => {
-	const doc = await connectionDoc();
-	const g = gatewayOf(doc?.gateway);
-	if (!doc || !g?.balance) return null;
-	const age = Date.now() - new Date(doc.balance?.at || 0).getTime();
-	if (age < (fresh ? 5_000 : 60_000)) return { ...doc.balance, currency: doc.currency };
-	const b = await g.balance({ keys: keysOf(g, doc) });
-	const balance = b.ok ? { amount: b.amount, at: new Date(), error: '' } : { amount: doc.balance?.amount ?? null, at: new Date(), error: b.message };
-	await MessagingConnection.updateOne({ _id: doc._id }, { $set: { balance } });
-	return { ...balance, currency: doc.currency };
+export const testSmsAccount = async (req: any, body: any) => {
+	const s = await settingsOf();
+	const r = await testSms(req, body, s?.business?.name || (await defaults(req.project)).name || req.project.name);
+	return { ...r, view: await marketingView(req) };
 };
 
 /* ------------------------------------------------------ on, off, gone */
@@ -374,6 +247,8 @@ export const remove = async (req: any) => {
 export const deleteData = async (req: any) => {
 	const s = await settingsOf();
 	if (s && s.status !== 'removed') throw new TenancyError(409, 'Remove Marketing from Widgets first.');
+	// Answers at the gateway aren't passed here any more.
+	for (const a of (await coverage(s)).accounts) if (a.gateway.hooks && a.doc.hooks) await a.gateway.hooks.leave(a.conn, hookUrl(a.doc, 'reply')).catch(() => null);
 	for (const M of MARKETING_MODELS) await (M as any).deleteMany({});
 	return marketingView(req);
 };

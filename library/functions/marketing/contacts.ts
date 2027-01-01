@@ -4,7 +4,7 @@ import { CampaignRecipient, MarketingCampaign, MarketingContact, MarketingGroup,
 import { TenancyError, isId } from '../tenancy.function.js';
 import { currentScope } from '../tenantScope.function.js';
 import { count, settingsOf, text } from './common.js';
-import { connectionDoc } from './setup.js';
+import { coverage } from './accounts.js';
 import { countryOfPhone, phoneProblem, showPhone, toPhone } from './phone.js';
 
 /**
@@ -19,8 +19,8 @@ export const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 const oid = (v: any) => new mongoose.Types.ObjectId(String(v));
 export const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The country numbers without a code belong to: the one the project sends to. */
-export const homeCountry = async (): Promise<string> => (await connectionDoc())?.countries?.[0] || 'BD';
+/** The country numbers without a code belong to: the project's own, of those it sends to. */
+export const homeCountry = async (): Promise<string> => (await coverage()).home;
 
 /* --------------------------------------------------- extra details */
 

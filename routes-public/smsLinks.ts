@@ -5,6 +5,7 @@ import { rateLimit } from '../library/functions/rateLimit.function.js';
 import { isBotAgent } from '../library/functions/botDetect.function.js';
 import { CODE } from '../library/functions/marketing/codes.js';
 import { count } from '../library/functions/marketing/common.js';
+import { comeBack, consentOf, stopThem } from '../library/functions/marketing/consent.js';
 import { linksIn } from '../library/functions/marketing/sms.js';
 import { CONFIRM_CODE, askedBy, confirmSignUp, type Asked } from '../library/functions/marketing/signup.js';
 
@@ -152,16 +153,14 @@ router.get('/:code', async (req, res) => {
 			return;
 		}
 		const b = await businessOf(f.scope);
-		return stopPage(res, f, b, !!f.recipient && (await consentOf(f))?.can === 'off');
+		return stopPage(res, f, b, !!f.recipient && (await runInScope(f.scope, () => consentOf(themOf(f))))?.[f.mail ? 'mail' : 'sms']?.can === 'off');
 	} catch (e: any) {
 		console.error('marketing link:', e?.message);
 		if (!res.headersSent) send(res, 500, 'Try again', '<h1>Something went wrong</h1><p>Try again in a minute.</p>');
 	}
 });
 
-/** Whoever has that number or address now, and what they said about its messages. */
-const whoOf = (f: Found): Promise<any> => MarketingContact.findOne(f.mail ? { email: f.recipient.to } : { phone: f.recipient.to }, { sms: 1, mail: 1 }).lean() as any;
-const consentOf = (f: Found) => runInScope(f.scope, async () => (await whoOf(f))?.[f.mail ? 'mail' : 'sms']);
+const themOf = (f: Found) => ({ mail: f.mail, to: f.recipient.to, recipient: f.recipient });
 
 const countDay = async (f: Found, inc: Record<string, number>) => count((await businessOf(f.scope)).timeZone, inc);
 
@@ -203,7 +202,7 @@ router.post('/:code', async (req, res) => {
 		const b = await businessOf(f.scope);
 		const inbox = !!req.body?.['List-Unsubscribe'];
 		const stop = inbox || req.body?.do !== 'back';
-		if (f.recipient) await runInScope(f.scope, () => decide(f, stop, inbox ? 'inbox' : 'link'));
+		if (f.recipient) await runInScope(f.scope, () => (stop ? stopThem(themOf(f), inbox ? 'inbox' : 'link') : comeBack(themOf(f), 'link')));
 		if (inbox) return res.status(200).type('text').send('Unsubscribed');
 		return stopPage(res, f, b, stop);
 	} catch (e: any) {
@@ -211,25 +210,5 @@ router.post('/:code', async (req, res) => {
 		send(res, 500, 'Try again', '<h1>Something went wrong</h1><p>Nothing changed. Try again in a minute.</p>');
 	}
 });
-
-const decide = async (f: Found, stop: boolean, how: string) => {
-	const now = new Date();
-	const key = f.mail ? 'mail' : 'sms';
-	const was = await whoOf(f);
-	if (!stop) {
-		if (was?.[key]?.can === 'off') await MarketingContact.updateOne({ _id: was._id }, { $set: { [key]: { can: 'yes', at: now, how } } });
-		return;
-	}
-	if (was?.[key]?.can === 'off') return;
-	const off = { can: 'off', at: now, how };
-	// Deleted since: kept as a number or address not to message, out of sight.
-	if (was) await MarketingContact.updateOne({ _id: was._id }, { $set: { [key]: off } });
-	else await MarketingContact.create({ ...(f.mail ? { email: f.recipient.to } : { phone: f.recipient.to }), sms: { can: 'none' }, mail: { can: 'none' }, [key]: off, deleted: true, source: { how: 'link' } });
-	// Counted once per message, however often they change their mind.
-	const first = await CampaignRecipient.updateOne({ _id: f.recipient._id, stoppedAt: { $exists: false } }, { $set: { stoppedAt: now } });
-	if (!first.modifiedCount) return;
-	await MarketingCampaign.updateOne({ _id: f.recipient.campaign }, { $inc: { 'counts.stopped': 1 } }, { timestamps: false });
-	await countDay(f, f.mail ? { unsubscribed: 1 } : { stopped: 1 });
-};
 
 export default router;

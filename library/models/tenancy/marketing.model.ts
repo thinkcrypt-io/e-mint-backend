@@ -58,6 +58,8 @@ const settings = new Schema<any>(
 		},
 		/** How emails look (ES-12, marketing/email/brand.ts): only what this project set itself; the rest is its email design's. */
 		brand: { type: Schema.Types.Mixed, default: undefined },
+		/** The country numbers without a country code belong to, one of those it sends to; '' = the first account's first. */
+		home: { type: String, default: '' },
 		/** Extra details contacts have (an import's columns): key → label. */
 		details: { type: [new Schema({ key: String, label: String }, { _id: false })], default: [] },
 		/** Pages whose records are kept as contacts (ES-09). */
@@ -95,7 +97,10 @@ export const MarketingSettings = mongoose.model<any>('MarketingSettings', settin
 
 /* ------------------------------------------------------ the SMS account */
 
-/** A project's own account with an SMS gateway: secret keys sealed and never sent back (as couriers', docs/couriers CR3). */
+/**
+ * A project's own accounts with SMS gateways, one per gateway: secret keys sealed and never sent back (as couriers',
+ * docs/couriers CR3). A country is in one account's `countries` at most: that's the one its numbers go through (ES-15).
+ */
 const connection = new Schema<any>(
 	{
 		channel: { type: String, enum: ['sms'], default: 'sms' },
@@ -104,12 +109,17 @@ const connection = new Schema<any>(
 		countries: { type: [String], default: [] },
 		credentials: { type: Map, of: String, select: false, default: () => ({}) },
 		public: { type: Map, of: String, default: () => ({}) },
-		/** What one SMS costs the business, typed from the gateway's price list (gateways don't say over the API). */
+		/** What one SMS costs the business: per country, and `price` for those without one of their own (accounts from before ES-15). */
 		price: { type: Number, min: 0, default: 0 },
+		prices: { type: Schema.Types.Mixed, default: undefined },
 		currency: { type: String, default: '' },
 		/** The last test SMS: `keysHash` ties it to the keys and sender it was sent with. */
 		test: { type: new Schema({ ok: Boolean, message: String, at: Date, to: String, keysHash: String }, { _id: false }), default: null },
 		balance: { type: new Schema({ amount: Number, at: Date, error: String }, { _id: false }), default: null },
+		/** This server's address as the gateway was given it, for delivery reports and answers; its signature covers it. */
+		hooks: { type: String, default: '' },
+		/** Whether answers (STOP) reach us: gateways/types.ts Replies. */
+		replies: { type: new Schema({ state: String, message: String }, { _id: false }), default: undefined },
 		connectedBy: String,
 	},
 	{ timestamps: true, minimize: false }
@@ -222,15 +232,22 @@ const campaign = new Schema<any>(
 		reason: { type: String, default: '' },
 		counts: {
 			type: new Schema(
-				Object.fromEntries(['people', 'sent', 'failed', 'unsure', 'skipped', 'parts', 'opened', 'clicked', 'clicks', 'stopped'].map(k => [k, { type: Number, default: 0 }])),
+				Object.fromEntries(['people', 'sent', 'failed', 'unsure', 'skipped', 'parts', 'opened', 'clicked', 'clicks', 'stopped', 'delivered', 'undelivered'].map(k => [k, { type: Number, default: 0 }])),
 				{ _id: false }
 			),
 			default: () => ({}),
 		},
 		/** What was expected when it was scheduled: people, SMS, cost. */
 		estimate: { type: Schema.Types.Mixed, default: null },
+		/** Before ES-15: one price for everyone. */
 		price: { type: Number, default: 0 },
 		currency: { type: String, default: '' },
+		/** What an SMS to each country cost when it was sent off: { US: { gateway, price, currency } }. */
+		routes: { type: Schema.Types.Mixed, default: undefined },
+		/** What it has cost so far, by currency. */
+		spent: { type: Schema.Types.Mixed, default: undefined },
+		/** Carried on after a pause: what went out before says nothing about now. */
+		resumedAt: Date,
 		/** The addresses in it, in order; a recipient's link n is <code><n> (E7). */
 		links: { type: [new Schema({ url: String, clicks: { type: Number, default: 0 }, people: { type: Number, default: 0 } }, { _id: false })], default: [] },
 		/** The code in test messages: its links work like a person's, and are never counted. */
@@ -282,7 +299,14 @@ const recipient = new Schema<any>(
 		parts: { type: Number, default: 0 },
 		reason: { type: String, default: '' },
 		gatewayId: { type: String, default: '' },
+		/** Which gateway took it, and where the number is (rules.ts placeOf). Absent before ES-15: BulkSMSBD, Bangladesh. */
+		gateway: String,
+		place: String,
 		sentAt: Date,
+		/** What the gateway said came of it, where it says: on the phone, or why not. */
+		delivery: { type: String, enum: ['delivered', 'undelivered'] },
+		deliveredAt: Date,
+		undelivered: String,
 		/** They opened the email, as far as can be told (E17). */
 		openedAt: Date,
 		clickedAt: Date,
@@ -295,9 +319,11 @@ const recipient = new Schema<any>(
 recipient.plugin(tenantScoped);
 recipient.index({ code: 1 }, { unique: true });
 recipient.index({ campaign: 1, contact: 1 }, { unique: true });
-recipient.index({ campaign: 1, state: 1 });
+recipient.index({ campaign: 1, state: 1, place: 1 });
 recipient.index({ contact: 1, createdAt: -1 });
 recipient.index({ claim: 1 }, { sparse: true });
+/** Someone answered STOP: the last SMS we sent that number. */
+recipient.index({ project: 1, to: 1, sentAt: -1 });
 recipient.index({ account: 1, sentAt: 1 }, { partialFilterExpression: { account: { $exists: true } } });
 export const CampaignRecipient = mongoose.model<any>('CampaignRecipient', recipient, 'campaignrecipients');
 
@@ -328,10 +354,11 @@ email.index({ project: 1, updatedAt: -1 });
 export const MarketingEmail = mongoose.model<any>('MarketingEmail', email, 'marketingemails');
 
 /** One day (in the business's time zone) of a project's marketing, added to as things happen — what the dashboard reads. */
-export const SMS_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'tests'] as const;
+export const SMS_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'tests', 'delivered', 'undelivered'] as const;
 export const MAIL_KEYS = ['emails', 'mailFailed', 'mailUnsure', 'opened', 'mailClicked', 'mailClicks', 'unsubscribed'] as const;
 export const DAY_KEYS = [...SMS_KEYS, ...MAIL_KEYS, 'added'] as const;
-const day = new Schema<any>({ day: { type: String, required: true }, ...Object.fromEntries(DAY_KEYS.map(k => [k, { type: Number, default: 0 }])) }, { timestamps: false });
+/** `cost` is taka from before ES-15; since then it's `spent`, by currency. */
+const day = new Schema<any>({ day: { type: String, required: true }, spent: { type: Schema.Types.Mixed, default: undefined }, ...Object.fromEntries(DAY_KEYS.map(k => [k, { type: Number, default: 0 }])) }, { timestamps: false });
 day.plugin(tenantScoped);
 day.index({ organization: 1, project: 1, day: 1 }, { unique: true });
 export const MarketingDay = mongoose.model<any>('MarketingDay', day, 'marketingdays');

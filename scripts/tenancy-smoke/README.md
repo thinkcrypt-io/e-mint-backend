@@ -112,6 +112,7 @@ Then, from this folder:
 | `node marketing-email-saved.mjs` | saved emails, the brand, ready designs, products and test sends (ES-12) | as marketing-email-design.mjs; uses port 2587, so not beside mail-accounts.mjs or mail-designs.mjs |
 | `node marketing-email-campaign.mjs` | email campaigns (ES-13): the steps, who gets it, limits, sending, a server that breaks off, opens, clicks, one-click unsubscribe, wrong addresses, pause and carry on, the report | as marketing-email-design.mjs, with `MAIL_MINUTE_MS=100`; uses port 2525, so not beside marketing-mail.mjs |
 | `node marketing-signup.mjs` | the website's Sign-up form and the contacts API (ES-14): what's public, who it adds, what a stranger can't change, confirming by email, limits, server keys | as marketing-email-design.mjs; uses port 2525, so not beside marketing-mail.mjs or marketing-email-campaign.mjs |
+| `node marketing-twilio.mjs` | Twilio and more than one country (ES-15): accounts and countries, prices, hours by country, links, stop lines, delivery reports, STOP and START, signatures | as marketing.mjs, `node twilio-stub.mjs 4589` running, and the backend started with `TWILIO_STUB_URL=http://127.0.0.1:4589 SMS_LOOK_MS=50 SMS_HOURS_STUB=<file>` (the same file for the script); `npx tsc` first. Not beside marketing.mjs: they share sms-stub |
 
 `./run-all.sh` runs them all in order (exit 1 on any FAIL).
 

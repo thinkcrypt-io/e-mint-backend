@@ -2,8 +2,8 @@
 
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
-no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** Next: ES-15. What
-differs from the plan is in §15 to §20.
+no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** ES-15
+(Twilio, more countries) is built and committed locally since 2027-01-01, **not deployed**. Next: ES-16. What differs from the plan is in §15 to §21.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -212,7 +212,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | deployed 2027-01-01 |
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done, live 2027-01-01 (§20) |
-| ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | open |
+| ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | done, not deployed (§21) |
 | ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | open |
 | ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
 | ES-18 | Bounce and complaint webhooks (SES, Brevo, SendGrid, Mailgun, Resend) | M | open |
@@ -398,3 +398,41 @@ Decided while building:
 - **Not checked**: a real inbox. **Left out**: the form in the site builder's blocks, a pop-up by itself, a CAPTCHA.
 - **Deployed 2027-01-01** (backend v360, mint-tenant, mint-docs), no migration. mint-webpage (`860f036`) says so too: feature, widget list, changelog.
 - Smoke: `marketing-signup.mjs` (62; its SMTP stand-in is on 2525, so not beside `marketing-mail` or `marketing-email-campaign`).
+
+## 21. As built: ES-15, Twilio and more than one country
+
+Backend `functions/marketing/`: `gateways/twilio` (and `gateways/http`, what the gateways share), `accounts` (one account per gateway, which country
+goes where, prices, tests, balances), `rules` (the table of countries), `smsCampaign` (check, test and start of an SMS campaign), `delivery` and
+`consent` (reports, answers). Gateways call `routes-public/smsHooks.ts`: `POST /public/sms/<gateway>/<account>/status/<code>` and `…/reply`. Panel:
+`_components/SmsAccount.tsx` is now every account with its countries.
+
+Decided while building:
+
+- **A country is in one account at most.** The number decides the country, the country the gateway, price, hours and how people stop. Costs are kept by
+  currency and never added up across two. A country can't move while a campaign is on its way there (409).
+- **Numbers without a country code** belong to the project's `home` country. All others need `+`. +1 is told apart by area code; the Caribbean isn't US.
+- **Countries with rules of their own**: BD, US, CA, GB, AU, SG, PK, IN, MY, AE, SA, from Twilio's guideline pages. Any other gets 8 am to 9 pm, a stop
+  link and "look at the rules of this country". Not legal advice; set-up links to Twilio's page.
+- **Hours are by the clock where the person is**: the business's own hours and the country's, whichever is narrower. In a country with more zones, its own
+  hours have to be met in all of them, and the business's in the one most people live in; Hawaii and Alaska have their own. Each country of a campaign starts by itself; the campaign ends when the last one has.
+- **Links**: IN, MY, AE and SA block them. People there are left out of a message with a web address, and get no stop line.
+- **How people stop**: "Reply STOP to opt out" in the US and Canada, and in the UK and Australia when the number is from that same country; otherwise the link. A name
+  can't be answered, so it always gets the link.
+- **Twilio wants the auth token, not an API key**: only the token can check that a report or an answer is really from Twilio. Each call is checked with it.
+- **Answers**: on connecting, the reply address is set only if nothing (or Twilio's demo) was there. Anything else stays (`taken`) until the owner presses
+  "Send answers to Mint". STOP stops them; START brings back only who had stopped by themselves. Other answers are ignored. Works with the widget off.
+- **Delivery reports** come in any order and more than once; the first that says how it ended counts. "Not sure" becomes sent when one arrives. A
+  report that says the account or sender is at fault (an unregistered US number) pauses the campaign. Twilio only; BulkSMSBD stays at Sent.
+- **One number sends three SMS every two seconds**, so a stop reaches what hasn't left yet. A Messaging Service goes faster.
+- **Price** from Twilio's list, the dearest network of the country, without the US and Canadian networks' extra fee. The owner can type their own.
+- **A test waits a few seconds** for the report, so an unregistered number shows in set-up and not in the first campaign.
+- **The panel from before ES-15 keeps working** (`view.sms`, `price`, `cost`, `currency`, `balance` of the first account): the backend may go first.
+
+No migration, no new package, no new env needed. Old accounts read as Bangladesh; campaigns already on their way go on as they were (tested). Two
+indexes on the recipients change. **Before deploying**: Twilio is given this server's address from `PUBLIC_API_URL`, or from the request without it.
+Check that it's a public https address, and that nothing in front of it changes the body, or reports and STOP answers are refused.
+
+- **Not checked**: a real Twilio account, a real phone, real delivery reports. Everything was tested against `twilio-stub.mjs`, written from Twilio's
+  documentation.
+- **Left out**: reading answers other than STOP and START, a local number per country without a Messaging Service, registering for A2P 10DLC from Mint.
+- Smoke: `marketing-twilio.mjs` (92), with `twilio-stub.mjs` on 4589. `marketing.mjs` is 104: a campaign from before ES-15 goes on as it was.

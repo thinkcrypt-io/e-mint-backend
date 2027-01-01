@@ -1,23 +1,22 @@
 import { CampaignRecipient, MarketingCampaign, MarketingTemplate } from '../../models/tenancy/marketing.model.js';
 import { TenancyError, isId } from '../tenancy.function.js';
 import { notifyTenant, projectAudience, projectHrefFor } from '../tenantNotify.function.js';
-import { dayKey, hourOn, hoursText, nextOpen, partsThisMonth, plural, settingsOf, settingsOn, text } from './common.js';
-import { newCode } from './codes.js';
+import { reportsOf } from './accounts.js';
+import { plural, rulesOf, settingsOn, text } from './common.js';
 import { escapeRe, groupIds } from './contacts.js';
 import { NO_MAIL, checkMailCampaign, readyToSend, showMail, testMailCampaign } from './email/campaign.js';
 import { checkDoc } from './email/validate.js';
 import { usableMail } from './mail.js';
 import { skipRest } from './running.js';
-import { balanceNow, channelsOf, connectionDoc, keysOf, sendTest, usableSms } from './setup.js';
-import { gatewayOf } from './gateways/index.js';
+import { channelsOf } from './setup.js';
 import { showPhone } from './phone.js';
-import { MAX_LINKS, MAX_PARTS, SAMPLE_CODE, compose, hasTags, linksIn, measure, tagsIn } from './sms.js';
-import { firstPerson, isMail, personOf, reachCursor, whoOf } from './who.js';
+import { checkSms, mayResume, readyToGo, startOf, testSmsCampaign } from './smsCampaign.js';
+import { isMail } from './who.js';
 
 /**
  * Campaigns up to the moment they start (docs/marketing/EMAIL_SMS.md E4, E5, E11, E18): a draft in four steps — Who,
- * Message (or Email), When, Check and send — then scheduled, moved, cancelled, paused. What only an email has is in
- * email/campaign.ts; engine.ts does the sending.
+ * Message (or Email), When, Check and send — then scheduled, moved, cancelled, paused. What only an SMS has is in
+ * smsCampaign.ts, an email in email/campaign.ts; engine.ts does the sending.
  *
  *   draft → scheduled → sending ⇄ paused → sent
  *     ↑________|  (cancel before it starts; "now" waits a minute for it)      sending/paused → stopped
@@ -27,23 +26,17 @@ const HOUR = 60 * 60 * 1000;
 export const UNDO_MS = () => (process.env.NODE_ENV !== 'production' && Number(process.env.SMS_UNDO_MS)) || 60_000;
 /** Over this many people, the number has to be typed (E18). */
 export const TYPE_OVER = 1000;
-/** About what one batch takes, for "it ends at". */
-const BATCH_SECONDS = 5;
-
-/**
- * The blanks of the panel's ready-made messages (marketing/_lib/starters.ts), and any [20]: left in, a customer would
- * read "10% off at [shop name]". Other brackets are the writer's own ("[HINT] Sale today") and go out as they are.
- */
-const BLANKS = new Set(['shop name', 'code', 'date', 'link', 'friday', '10 pm', 'what is new', 'দোকানের নাম', 'তারিখ', 'লিংক', 'শুক্রবার'].map(w => w.normalize('NFC')));
-const blankIn = (text: string) =>
-	(text.match(/\[[^\[\]\n]{1,40}\]/g) || []).find(b => {
-		const word = b.slice(1, -1).trim().normalize('NFC');
-		return BLANKS.has(word.toLowerCase()) || /^[\d০-৯]+$/.test(word);
-	});
-const RULES = { from: 9, to: 21, skipRecent: true, monthlyLimit: 0, stopWord: 'Stop' };
-export const rulesOf = (s: any) => ({ ...RULES, ...(s?.rules || {}) });
-
 /* ---------------------------------------------------------- reading */
+
+type Money = { currency: string; amount: number };
+/** One sum per currency, the biggest first: taka and dollars don't add up. */
+export const moneyOf = (by: Record<string, number> = {}): Money[] =>
+	Object.entries(by)
+		.map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }))
+		.sort((a, b) => b.amount - a.amount);
+const costsOf = (accounts: { cost: number; currency: string }[]) => moneyOf(accounts.reduce((all: any, a) => ({ ...all, [a.currency]: (all[a.currency] || 0) + a.cost }), {}));
+/** What it has cost. Before ES-15 a campaign had one price for everyone. */
+const costsSoFar = (c: any): Money[] => (isMail(c) ? [] : c.routes ? moneyOf(c.spent) : moneyOf({ [c.currency || 'BDT']: (c.counts?.parts || 0) * (c.price || 0) }));
 
 export const campaignView = (c: any) => ({
 	_id: String(c._id),
@@ -62,11 +55,15 @@ export const campaignView = (c: any) => ({
 	finishedAt: c.finishedAt || null,
 	reason: c.reason || '',
 	waiting: c.status === 'sending' && c.retryAt && new Date(c.retryAt).getTime() > Date.now() ? c.retryAt : null,
-	counts: { people: 0, sent: 0, failed: 0, unsure: 0, skipped: 0, parts: 0, opened: 0, clicked: 0, clicks: 0, stopped: 0, ...(c.counts || {}) },
+	counts: { people: 0, sent: 0, failed: 0, unsure: 0, skipped: 0, parts: 0, opened: 0, clicked: 0, clicks: 0, stopped: 0, delivered: 0, undelivered: 0, ...(c.counts || {}) },
 	estimate: c.estimate || null,
 	price: c.price || 0,
-	currency: c.currency || '',
-	cost: Math.round((c.counts?.parts || 0) * (c.price || 0) * 100) / 100,
+	// The first one is what the panel from before ES-15 reads.
+	currency: costsSoFar(c)[0]?.currency || c.currency || '',
+	cost: costsSoFar(c)[0]?.amount || 0,
+	costs: costsSoFar(c),
+	/** Whether its gateways say what arrived: for all of its people, some, or none. */
+	reports: isMail(c) ? 'none' : reportsOf(c),
 	askedBy: c.status === 'draft' ? c.askedBy || '' : '',
 	createdByName: c.createdByName || '',
 	scheduledBy: c.scheduledBy || '',
@@ -108,97 +105,10 @@ export const listCampaigns = async (q: any) => {
 /** `block`: the part of the email it's about. */
 export type Problem = { step: 'who' | 'message' | 'when' | 'setup'; text: string; block?: string };
 
-/** When it starts, and when the last one is out, sending only in the hours allowed. */
-const finishAt = (start: Date, people: number, batch: number, hours: any, tz: string) => {
-	let left = Math.ceil(people / Math.max(1, batch)) * BATCH_SECONDS * 1000;
-	let at = nextOpen(start, hours, tz);
-	for (let i = 0; i < 60; i++) {
-		const close = hourOn(dayKey(at, tz), hours.to, tz).getTime();
-		if (at.getTime() + left <= close) return new Date(at.getTime() + left);
-		left -= Math.max(0, close - at.getTime());
-		at = nextOpen(close, hours, tz);
-	}
-	return at;
-};
-
 /** Everything the last step shows. */
 export const checkCampaign = async (c: any, project: any, at: Date | null = c.at) => {
-	const check = isMail(c) ? await checkMailCampaign(c, project, at, UNDO_MS()) : await checkSms(c, at);
+	const check = isMail(c) ? await checkMailCampaign(c, project, at, UNDO_MS()) : await checkSms(c, at, UNDO_MS());
 	return { ...check, typeNumber: check.who.reach > TYPE_OVER };
-};
-
-/** Who, how many SMS exactly, about what it costs, when it ends, and what's in the way. */
-const checkSms = async (c: any, at: Date | null) => {
-	const s = await settingsOf();
-	const tz = s?.business?.timeZone || 'UTC';
-	const rules = rulesOf(s);
-	const conn = await connectionDoc();
-	const gateway = gatewayOf(conn?.gateway);
-	const problems: Problem[] = [];
-	const notes: string[] = [];
-	const body = String(c.text || '').trim();
-	const links = linksIn(body);
-	const wanted = at ? new Date(at) : new Date(Date.now() + UNDO_MS());
-	const sendAt = nextOpen(wanted, rules, tz);
-	const who = await whoOf(c, sendAt.getTime());
-
-	if (!channelsOf(s).sms) problems.push({ step: 'setup', text: 'SMS isn’t turned on. Add it in Marketing settings.' });
-	else if (!(await usableSms())) problems.push({ step: 'setup', text: 'Your SMS account needs a test SMS before it can send. Open Marketing settings.' });
-	if (!c.everyone && !c.groups?.length) problems.push({ step: 'who', text: 'Choose who gets it.' });
-	else if (!who.reach) problems.push({ step: 'who', text: who.total ? 'Nobody here can get an SMS right now.' : 'There’s nobody in these groups yet.' });
-	if (!body) problems.push({ step: 'message', text: 'Write the message.' });
-	if (links.length > MAX_LINKS) problems.push({ step: 'message', text: `A message can have ${MAX_LINKS} links.` });
-	const blank = blankIn(body);
-	if (blank) problems.push({ step: 'message', text: `${blank} is still in the message. Write your own words there.` });
-	const brand = gateway && body && gateway.textProblem?.(keysOf(gateway, conn), body);
-	if (brand) problems.push({ step: 'message', text: brand });
-	const known = new Set(['name', 'firstName', 'phone', 'email', ...(s?.details || []).map((d: any) => d.key)]);
-	const unknown = tagsIn(body).filter(t => !known.has(t));
-	if (unknown.length) problems.push({ step: 'message', text: `Your contacts have no “${unknown[0]}”. Take it out, or pick a detail from the list.` });
-	if (at && new Date(at).getTime() < Date.now() - 60_000) problems.push({ step: 'when', text: 'That time has passed. Pick another.' });
-
-	// One message counted for everyone, or each person's own when it has their details in it.
-	const size = (person: any) => measure(compose({ text: body, links, stopWord: rules.stopWord, code: SAMPLE_CODE, person })).parts;
-	let parts = 0;
-	let most = body ? size({ name: '' }) : 0;
-	let over = 0;
-	if (body && who.reach) {
-		if (hasTags(body)) {
-			most = 0;
-			for await (const p of await reachCursor(c, sendAt.getTime())) {
-				const n = size(personOf(p));
-				most = Math.max(most, n);
-				if (n > MAX_PARTS) over++;
-				else parts += n;
-			}
-		} else if (most > MAX_PARTS) over = who.reach;
-		else parts = most * who.reach;
-	}
-	if ((over && over === who.reach) || (!who.reach && most > MAX_PARTS)) problems.push({ step: 'message', text: `This is too long: it would be sent as ${most} SMS each, and the most is ${MAX_PARTS}.` });
-	else if (over) notes.push(`${plural(over, 'person', 'people')} won’t get it: with their details in it, the message is over ${MAX_PARTS} SMS.`);
-
-	const price = conn?.price || 0;
-	const cost = Math.round(parts * price * 100) / 100;
-	const balance = conn && gateway?.ready ? await balanceNow() : null;
-	const enough = balance?.amount === null || balance?.amount === undefined || !cost ? null : balance.amount >= cost;
-	const used = rules.monthlyLimit ? await partsThisMonth(tz) : 0;
-	if (rules.monthlyLimit && parts && used + parts > rules.monthlyLimit)
-		problems.push({ step: 'setup', text: `This goes over your limit of ${plural(rules.monthlyLimit, 'SMS', 'SMS')} a month: ${used.toLocaleString('en-US')} are used. Raise it in Marketing settings, or send to fewer people.` });
-	return {
-		who,
-		sms: { parts, most, over, price, cost, currency: conn?.currency || '', balance: balance ? { amount: balance.amount, error: balance.error } : null, enough },
-		when: {
-			now: !at,
-			sendAt,
-			/** It was moved into the sending hours. */
-			moved: sendAt.getTime() !== wanted.getTime(),
-			hours: hoursText(rules),
-			endsAt: finishAt(sendAt, who.reach, gateway?.batch || 100, rules, tz),
-			timeZone: tz,
-		},
-		problems,
-		notes,
-	};
 };
 
 /* ----------------------------------------------------- the draft (E5) */
@@ -314,7 +224,7 @@ export const sendCampaign = async (req: any, id: any, body: any) => {
 	if (check.problems.length) throw new TenancyError(409, check.problems[0].text, 'not_ready');
 	if (check.typeNumber && Number(body?.people) !== check.who.reach) throw new TenancyError(409, `This goes to ${plural(check.who.reach, 'person', 'people')}. Type that number to send it.`, 'type_number');
 	const sms = 'sms' in check ? check.sms : null;
-	const own = sms ? { links: linksIn(c.text).map(url => ({ url })), price: sms.price, currency: sms.currency } : await readyToSend(c, req.project);
+	const own = sms ? { ...readyToGo(c, sms), spent: {} } : await readyToSend(c, req.project);
 	const saved = await MarketingCampaign.findOneAndUpdate(
 		{ _id: c._id, status: 'draft', updatedAt: c.updatedAt },
 		{
@@ -329,7 +239,7 @@ export const sendCampaign = async (req: any, id: any, body: any) => {
 				listed: false,
 				checked: false,
 				...own,
-				estimate: { people: check.who.reach, parts: sms?.parts || 0, cost: sms?.cost || 0, endsAt: check.when.endsAt },
+				estimate: { people: check.who.reach, parts: sms?.parts || 0, cost: sms?.cost || 0, costs: sms ? costsOf(sms.accounts) : [], endsAt: check.when.endsAt },
 				scheduledBy: req.user?.name || '',
 				sender: req.user?._id,
 				askedBy: '',
@@ -349,9 +259,8 @@ export const moveCampaign = async (id: any, body: any) => {
 	const at = dateOf(body?.at);
 	if (!at || at.getTime() < Date.now()) throw new TenancyError(400, 'Pick a time that hasn’t passed.');
 	if (c.status === 'draft') return campaignView(await MarketingCampaign.findOneAndUpdate({ _id: c._id }, { $set: { at } }, { new: true }).lean());
-	const s = await settingsOf();
 	// Only SMS keep to the sending hours: an email waits quietly in the inbox.
-	const sendAt = isMail(c) ? at : nextOpen(at, rulesOf(s), s?.business?.timeZone || 'UTC');
+	const sendAt = isMail(c) ? at : await startOf(c, at);
 	const moved = await MarketingCampaign.findOneAndUpdate({ _id: c._id, ...NOT_STARTED }, { $set: { at, sendAt } }, { new: true }).lean();
 	if (!moved) throw new TenancyError(409, 'It has started, so it can’t move any more.');
 	return campaignView(moved);
@@ -385,9 +294,9 @@ export const resumeCampaign = async (id: any) => {
 	if (c.status !== 'paused') throw new TenancyError(409, 'It isn’t paused.');
 	if (isMail(c)) {
 		if (!(await usableMail(c.project))) throw new TenancyError(409, NO_MAIL, 'mail_not_ready');
-	} else if (!(await usableSms())) throw new TenancyError(409, 'Your SMS account needs a test SMS first. Open Marketing settings.', 'sms_not_ready');
+	} else await mayResume(c);
 	// Not started and its time is still ahead: back to waiting. Otherwise it goes on now.
-	const p = await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: 'paused' }, { $set: { status: c.startedAt ? 'sending' : 'scheduled', reason: '', retryAt: null, tries: 0 } }, { new: true }).lean();
+	const p = await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: 'paused' }, { $set: { status: c.startedAt ? 'sending' : 'scheduled', reason: '', retryAt: null, tries: 0, resumedAt: new Date() } }, { new: true }).lean();
 	if (!p) throw new TenancyError(409, 'It isn’t paused.');
 	return campaignView(p);
 };
@@ -399,20 +308,7 @@ export const showEmail = async (req: any, id: any) => showMail(await campaignOf(
 export const testCampaign = async (req: any, id: any, body: any) => {
 	const c = await campaignOf(id);
 	if (isMail(c)) return testMailCampaign(req, c, body);
-	const s = await settingsOf();
-	const message = String(c.text || '').trim();
-	if (!message) throw new TenancyError(400, 'Write the message first.');
-	let code = c.testCode;
-	if (!code) {
-		code = newCode();
-		await MarketingCampaign.updateOne({ _id: c._id }, { $set: { testCode: code } }, { timestamps: false });
-	}
-	const person = await firstPerson(c);
-	const sms = compose({ text: message, links: linksIn(message), stopWord: rulesOf(s).stopWord, code, person: person || { name: req.user?.name || '' } });
-	if (measure(sms).parts > MAX_PARTS) throw new TenancyError(400, `This is too long: the most is ${MAX_PARTS} SMS.`);
-	const r = await sendTest(req, body?.to, sms);
-	if (!r.ok) throw new TenancyError(502, r.message, 'gateway');
-	return { ok: true, message: `Sent to ${showPhone(r.phone)}. It should arrive in a minute.` };
+	return testSmsCampaign(req, c, body?.to);
 };
 
 /** POST /campaigns/:id/ask — someone who can't send asks those who can (E1f). */
@@ -446,7 +342,8 @@ export const askToSend = async (req: any, id: any) => {
 
 export const campaignReport = async (id: any) => {
 	const c = await campaignOf(id);
-	const reasons = await CampaignRecipient.aggregate([{ $match: { campaign: c._id, state: { $in: ['failed', 'unsure', 'skipped'] } } }, { $group: { _id: { state: '$state', reason: '$reason' }, n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 20 }]);
+	const why = (match: any, state: any, reason: string) => CampaignRecipient.aggregate([{ $match: { campaign: c._id, ...match } }, { $group: { _id: { state, reason }, n: { $sum: 1 } } }, { $sort: { n: -1 } }, { $limit: 20 }]);
+	const reasons = [...(await why({ state: { $in: ['failed', 'unsure', 'skipped'] } }, '$state', '$reason')), ...(c.counts?.undelivered ? await why({ delivery: 'undelivered' }, 'undelivered', '$undelivered') : [])].sort((a: any, b: any) => b.n - a.n).slice(0, 20);
 	return {
 		...campaignView(c),
 		links: (c.links || []).map((l: any) => ({ url: l.url, clicks: l.clicks || 0, people: l.people || 0 })),
@@ -464,6 +361,7 @@ export const campaignPeople = async (id: any, q: any) => {
 	if (q?.state === 'clicked') filter.clickedAt = { $exists: true };
 	if (q?.state === 'opened') filter.openedAt = { $exists: true };
 	if (q?.state === 'stopped') filter.stoppedAt = { $exists: true };
+	if (['delivered', 'undelivered'].includes(q?.state)) filter.delivery = q.state;
 	const [rows, total] = await Promise.all([
 		CampaignRecipient.find(filter)
 			.sort({ _id: 1 })
@@ -473,7 +371,7 @@ export const campaignPeople = async (id: any, q: any) => {
 		CampaignRecipient.countDocuments(filter),
 	]);
 	return {
-		doc: rows.map((r: any) => ({ _id: String(r._id), contact: String(r.contact), name: r.name, ...(isMail(c) ? { email: r.to, opened: !!r.openedAt } : { phone: showPhone(r.to) }), state: r.state, reason: r.reason || '', at: r.sentAt || null, clicked: !!r.clickedAt, stopped: !!r.stoppedAt })),
+		doc: rows.map((r: any) => ({ _id: String(r._id), contact: String(r.contact), name: r.name, ...(isMail(c) ? { email: r.to, opened: !!r.openedAt } : { phone: showPhone(r.to) }), state: r.state, reason: r.reason || r.undelivered || '', ...(r.delivery && { delivery: r.delivery, deliveredAt: r.deliveredAt || null }), at: r.sentAt || null, clicked: !!r.clickedAt, stopped: !!r.stoppedAt })),
 		total,
 		page,
 		limit,

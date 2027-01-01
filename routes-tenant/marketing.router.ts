@@ -3,7 +3,8 @@ import { handle } from '../library/functions/tenancy.function.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { need } from '../library/functions/marketing/common.js';
 import { mailDomain } from '../library/functions/marketing/mail.js';
-import { balanceNow, deleteData, marketingView, openCampaigns, remove, saveMailAccount, saveMarketing, saveSms, testMailAccount, testSms, turnOff, turnOn } from '../library/functions/marketing/setup.js';
+import { balancesNow, countryRules } from '../library/functions/marketing/accounts.js';
+import { deleteData, marketingView, openCampaigns, remove, removeSmsAccount, saveMailAccount, saveMarketing, saveSmsAccount, testMailAccount, testSmsAccount, turnOff, turnOn } from '../library/functions/marketing/setup.js';
 import { addDetails, deleteContacts, deleteGroup, exportContacts, getContact, importRows, listContacts, listGroups, lookGroup, moveContacts, saveContact, saveGroup } from '../library/functions/marketing/contacts.js';
 import {
 	askToSend,
@@ -70,12 +71,19 @@ router.put('/', setup, handle(async (req: any) => {
 	return out;
 }));
 router.put('/sms', setup, handle(async (req: any) => {
-	const out = await saveSms(req, req.body);
-	note(req, `connected ${(out.sms as any)?.name || 'an SMS gateway'} for SMS`);
+	const out = await saveSmsAccount(req, req.body);
+	note(req, `connected ${out.smsAccounts.find(a => a.gateway === req.body?.gateway)?.name || 'an SMS gateway'} for SMS`);
 	return out;
 }));
-router.post('/sms/test', setup, handle(async (req: any) => testSms(req, req.body)));
-router.get('/sms/balance', either, handle(async () => ({ balance: await balanceNow(true) })));
+router.post('/sms/test', setup, handle(async (req: any) => testSmsAccount(req, req.body)));
+router.get('/sms/balance', either, handle(async () => balancesNow()));
+router.get('/sms/country/:code', setup, handle(async (req: any) => countryRules(req.params.code)));
+router.delete('/sms/:gateway', setup, handle(async (req: any) => {
+	const name = (await marketingView(req)).smsAccounts.find(a => a.gateway === req.params.gateway)?.name;
+	const out = await removeSmsAccount(req, req.params.gateway);
+	note(req, `disconnected ${name || 'an SMS gateway'}`);
+	return out;
+}));
 router.put('/mail', setup, handle(async (req: any) => {
 	const out = await saveMailAccount(req, req.body);
 	note(req, `chose ${(out.mail as any)?.email || 'an email account'} for marketing emails`);

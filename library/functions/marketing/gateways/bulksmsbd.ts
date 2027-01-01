@@ -1,5 +1,6 @@
 import type { Balance, Conn, SendResult, SmsGateway, SmsMessage } from './types.js';
 import { hasBangla } from '../sms.js';
+import { neverLeft, stubOf } from './http.js';
 
 /**
  * BulkSMSBD (docs/marketing EMAIL_SMS.md §7), from its API page: `smsapimany` — a text of its own per number, since
@@ -10,10 +11,7 @@ import { hasBangla } from '../sms.js';
  * outside it.
  */
 
-const base = () => {
-	const stub = process.env.NODE_ENV !== 'production' && process.env.SMS_STUB_URL;
-	return stub ? stub.replace(/\/$/, '') : 'https://bulksmsbd.net/api';
-};
+const base = () => stubOf('SMS_STUB_URL') || 'https://bulksmsbd.net/api';
 const TIMEOUT = 30_000;
 
 /** Each error code in words the owner can act on. `fix`: the campaign waits until they do. */
@@ -33,9 +31,6 @@ const ERRORS: Record<string, { text: string; fix?: boolean; number?: boolean; un
 for (const c of [1013, 1014, 1015]) ERRORS[c] = { text: 'This sender ID isn’t set up for your BulkSMSBD account. Ask its support', fix: true };
 for (const c of [1016, 1017, 1019, 1021]) ERRORS[c] = { text: 'BulkSMSBD has no price set for this sender on your account. Ask its support', fix: true };
 for (const c of [1018, 1020]) ERRORS[c] = { text: 'Your BulkSMSBD account is disabled. Ask its support', fix: true };
-
-/** Errors before the request left: the address couldn't be found or refused the connection. */
-const NEVER_LEFT = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'UND_ERR_CONNECT_TIMEOUT', 'CERT_HAS_EXPIRED']);
 
 const post = async (path: string, body: any) => {
 	const r = await fetch(`${base()}/${path}`, {
@@ -70,6 +65,8 @@ export const bulksmsbd: SmsGateway = {
 		{ key: 'senderId', label: 'Sender ID', secret: false, placeholder: '8809617XXXXXX', helper: 'The number or brand name people see. In your BulkSMSBD panel, open Sender ID and copy it exactly.' },
 	],
 	batch: 100,
+	guide: 'marketing-bulksmsbd',
+	senderOf: k => ({ kind: /[a-z]/i.test(k.senderId || '') ? 'name' : 'number', show: k.senderId || '' }),
 	checkKeys: k => (/^[A-Za-z0-9 ._-]{3,20}$/.test(k.senderId || '') ? '' : 'The sender ID is a number like 8809617XXXXXX, or a brand name of up to 11 letters'),
 	textProblem: (k, text) => (/[a-z]/i.test(k.senderId || '') && !hasBangla(text) ? 'Your sender ID is a brand name, and BulkSMSBD only sends Bangla from those. Write the message in Bangla, or use a number sender.' : ''),
 
@@ -92,8 +89,7 @@ export const bulksmsbd: SmsGateway = {
 		try {
 			a = await post('smsapimany', { api_key: keys.apiKey, senderid: keys.senderId, messages: messages.map(m => ({ to: m.to.replace(/^\+/, ''), message: m.text })) });
 		} catch (e: any) {
-			const code = e?.cause?.code || e?.code || '';
-			if (NEVER_LEFT.has(code)) return { state: 'unreached', message: 'BulkSMSBD can’t be reached right now.' };
+			if (neverLeft(e)) return { state: 'unreached', message: 'BulkSMSBD can’t be reached right now.' };
 			return { state: 'unsure', message: 'BulkSMSBD didn’t answer, so we can’t tell if this one went out.' };
 		}
 		const code = codeOf(a.json);

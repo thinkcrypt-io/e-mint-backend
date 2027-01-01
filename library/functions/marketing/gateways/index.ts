@@ -1,5 +1,6 @@
 import type { SmsGateway } from './types.js';
 import { bulksmsbd } from './bulksmsbd.js';
+import { twilio } from './twilio.js';
 
 /**
  * The SMS gateways, in the order they're planned (docs/marketing EMAIL_SMS.md §8). The country comes first in set-up:
@@ -16,15 +17,7 @@ const coming = (g: Pick<SmsGateway, 'id' | 'name' | 'countries' | 'summary' | 'n
 
 export const GATEWAYS: SmsGateway[] = [
 	bulksmsbd,
-	coming({
-		id: 'twilio',
-		name: 'Twilio',
-		countries: ['*'],
-		summary: 'Sends to almost every country, with delivery reports and replies.',
-		needs: 'In the US, your business registers with the phone networks first. That takes days to a week or more.',
-		price: { from: 0.0083, to: 0.0832, currency: 'USD', note: 'US $0.0083 plus the network’s fee, UK $0.056, India $0.0832' },
-		site: 'https://www.twilio.com',
-	}),
+	twilio,
 	coming({
 		id: 'telnyx',
 		name: 'Telnyx',
@@ -48,4 +41,7 @@ export const GATEWAYS: SmsGateway[] = [
 export const gatewayOf = (id?: string) => GATEWAYS.find(g => g.id === id) || null;
 
 /** The gateways for a country: its own first, then the ones that work everywhere. */
-export const gatewaysFor = (country: string) => [...GATEWAYS.filter(g => g.countries.includes(country)), ...(country === 'BD' ? [] : GATEWAYS.filter(g => g.countries.includes('*')))];
+export const gatewaysFor = (country: string) => [...GATEWAYS.filter(g => g.countries.includes(country)), ...GATEWAYS.filter(g => g.countries.includes('*'))];
+
+/** Works in most countries, rather than being made for one. */
+export const isInternational = (g: SmsGateway) => g.countries.includes('*');

@@ -2213,3 +2213,16 @@ Decisions D14–D17 (README).
   (computer, phone, dark), confirming, contacts. No migration. Not seen in a real inbox.
 - Deployed the same day: backend v360, mint-tenant, mint-docs. Left: mint-webpage.
 - `projects.mjs` has 2 old failures: since WO-59 a new project starts with the Key values model, and the script expects none.
+
+## 2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country (not deployed)
+
+- A project can connect Twilio beside BulkSMSBD and send to any number of countries; each country goes through one gateway, at its own price.
+- Country rules in one table (`functions/marketing/rules.ts`): hours by the clock there, whether links get through, how people stop.
+- Delivery reports and STOP / START answers from Twilio, signed: `routes-public/smsHooks.ts`. The reply address is never taken over without asking.
+- mint-tenant: set-up and Settings with accounts and countries, "As seen in", cost and start per country in Check and send, Delivered in the report and on
+  the dashboard, costs in two currencies side by side, gateways that work listed before those that are coming.
+- mint-docs: Choosing an SMS gateway, Your Twilio account, SMS to more than one country, People who answer STOP; the report, stopping and check sections.
+- Verified: `marketing-twilio` (92, new), `marketing` (104), `marketing-signup` (62), `marketing-mail` (37), `marketing-email-campaign` (74),
+  `marketing-email-design` (103), `marketing-email-saved` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48), `customer-reset` (32), `public` (42),
+  `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13); `projects` has its 2 old failures. In Chrome:
+  set-up with both gateways, settings, writing, checking, report, dashboard; computer, phone, dark. Never a real gateway or phone.

@@ -4,6 +4,8 @@
  * change them together.
  */
 
+import type { Stop } from './rules.js';
+
 /** The plain letters and signs an SMS carries 160 of; anything else makes it a 70-character one. */
 const GSM = new Set('@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà');
 /** …and the ones that take two places. */
@@ -92,10 +94,18 @@ const withLinks = (text: string, links: string[], code: string) =>
 		return n < 0 ? m : `${linkBase()}/${code}${n + 1}${m.slice(url.length)}`;
 	});
 
+/** What people read where they stop by answering. STOP is the word the phone networks act on, whatever the owner's own is. */
+export const REPLY_LINE = 'Reply STOP to opt out';
+
 /** The SMS as one person gets it. The links are shortened before their details go in, so a name can't add one. */
-export const compose = ({ text, links, stopWord, code, person }: { text: string; links: string[]; stopWord: string; code: string; person: Person }) =>
-	`${fill(withLinks(text.trim(), links, code), person).replace(/[ \t]+\n/g, '\n').trim()}\n${stopWord || 'Stop'}: ${linkBase()}/${code}`;
+export const compose = ({ text, links, stopWord, code, person, stop = 'link' }: { text: string; links: string[]; stopWord: string; code: string; person: Person; stop?: Stop }) => {
+	const body = fill(withLinks(text.trim(), links, code), person).replace(/[ \t]+\n/g, '\n').trim();
+	return stop === 'none' ? body : `${body}\n${stop === 'reply' ? REPLY_LINE : `${stopWord || 'Stop'}: ${linkBase()}/${code}`}`;
+};
 
 export const MAX_LINKS = 9;
+
+/** Whether phone networks would see a web address in it, with or without https://. */
+export const hasAddress = (text: string) => linksIn(text).length > 0 || /\bwww\.[a-z0-9-]|\b[a-z0-9-]{2,}\.(com|net|org|shop|store|online|site|app|xyz|co|io|ly|me)(?![a-z0-9-])|\b[a-z0-9-]+(\.[a-z]{2,})+\//i.test(text);
 
 export const hasBangla = (text: string) => /[\u0980-\u09ff]/.test(text);

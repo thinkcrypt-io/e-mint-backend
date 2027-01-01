@@ -27,6 +27,7 @@ import { resolveHost } from '../library/siteBuilder/render.js';
 import { projectByKey } from '../library/functions/projectKey.function.js';
 import { resetPage } from './resetPage.js';
 import smsLinksRouter from './smsLinks.js';
+import smsHooksRouter from './smsHooks.js';
 import metaRouter from './meta.js';
 import whatsappRouter from './whatsapp.js';
 
@@ -328,6 +329,8 @@ router.use('/whatsapp', whatsappRouter);
 
 // Marketing SMS links: stop pages and counted clicks, reached as mintapp.site/l/<code> (docs/marketing/EMAIL_SMS.md E7).
 router.use('/l', smsLinksRouter);
+// What SMS gateways call back: delivery reports and answers like STOP (docs/marketing/EMAIL_SMS.md §21).
+router.use('/sms', smsHooksRouter);
 router.use('/api', publicApiRouter);
 
 export default router;

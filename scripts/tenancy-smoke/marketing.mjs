@@ -39,7 +39,7 @@ r = await m('PUT', '/', { channels: { sms: true }, business: { name: 'Tea & Co',
 ok('set-up saves as it goes', r.body.status === 'setup' && r.body.business.name === 'Tea & Co');
 r = await m('POST', '/on');
 ok('can’t turn on before the test', r.status === 409 && /gateway/i.test(r.body.message), r.body?.message);
-r = await m('PUT', '/sms', { country: 'IN', gateway: 'twilio', keys: {} });
+r = await m('PUT', '/sms', { country: 'IN', gateway: 'msg91', keys: {} });
 ok('a coming gateway is refused', r.status === 400 && r.body.code === 'gateway_coming', r.body?.message);
 r = await m('PUT', '/sms', { country: 'BD', gateway: 'bulksmsbd', keys: { apiKey: 'bad-key', senderId: '8809617000001' }, price: 0.35 });
 ok('a wrong key says so', r.status === 200 && /API key/.test(r.body.sms.balance.error), r.body?.sms?.balance?.error);
@@ -238,6 +238,17 @@ await db.collection('campaignrecipients').insertOne({ organization: conn.organiz
 await stub('/control', { clear: true });
 x = await reach(c._id, 'sent');
 ok('a batch lost with its server is “not sure”, not sent again', x?.counts?.unsure === 1 && (await stub('/sent')).sent.length === 0, JSON.stringify(x?.counts));
+
+// One already going out when ES-15 was deployed: no routes, nobody's place written down.
+await stub('/control', { clear: true });
+c = await make({ skipRecent: false });
+await db.collection('marketingcampaigns').updateOne({ _id: oid(c._id) }, { $set: { status: 'sending', listed: true, startedAt: new Date(), price: 0.35, currency: 'BDT', 'counts.people': 1 }, $unset: { routes: 1 } });
+await db.collection('campaignrecipients').insertOne({ organization: conn.organization, project: oid(project._id), campaign: oid(c._id), contact: oid(rahim._id), to: rahim.phone, code: `m${String(stamp).slice(-7)}`, state: 'pending', parts: 0 });
+const rahimWas = await db.collection('marketingcontacts').findOne({ _id: oid(rahim._id) });
+await db.collection('marketingcontacts').updateOne({ _id: oid(rahim._id) }, { $set: { sms: { can: 'yes' }, deleted: false } });
+x = await reach(c._id, 'sent');
+await db.collection('marketingcontacts').replaceOne({ _id: rahimWas._id }, rahimWas);
+ok('one from before several gateways goes on as it was', x?.counts.sent === 1 && x.cost === 0.35 && (await stub('/sent')).sent.length === 1, JSON.stringify([x?.counts, x?.cost, (await state(c._id)).reason]));
 
 /* a bigger list: a wrong number inside a batch, one time each, the first-200 check */
 const many = Array.from({ length: 260 }, (_, i) => ({ name: `P ${i}`, phone: `0151${String(1000001 + i)}` }));
