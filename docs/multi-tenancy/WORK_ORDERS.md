@@ -8,9 +8,9 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2027-01-01)
 
-**2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country (built and committed in backend, mint-tenant and mint-docs; NOT pushed or deployed).**
+**2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country (deployed 2027-01-01: backend v361, mint-tenant, mint-docs).**
 Each country goes through its own gateway: Twilio, or BulkSMSBD for Bangladesh. Country rules (hours, links, how people stop), delivery reports, STOP answers, costs by currency. No migration,
-no new package. Deploy the backend first (the old panel keeps working), then mint-tenant and mint-docs, then mint-webpage's text. Before it: check `PUBLIC_API_URL` on Heroku.
+no new package. Left: mint-webpage's text and changelog.
 Never tried with a real Twilio account. `docs/marketing/EMAIL_SMS.md` §21. Next: ES-16.
 
 **2027-01-01 — WO-65 ES-14, a sign-up form for websites and the contacts API (deployed 2027-01-01: backend v360, mint-tenant, mint-docs).** Widgets → Sign-up form: a card, a line or a button on
@@ -1912,7 +1912,7 @@ The user (2026-12-27): an MCP for the super admin, with a Connect AI item under 
 - Admin: the page moved to `/connect-ai`, on the shared Dialog shell; it still works for a project when built as the tenant panel.
 - Verified: `platform-mcp.mjs` 44; `mcp`, `oversight`, `templates-mcp`, `commerce-mcp` pass; the page, a key made on it, in the browser.
 
-## WO-65 — SMS marketing (L) — SMS deployed 2026-12-31, email (ES-10…ES-13) 2027-01-01, sign-up form (ES-14) too; Twilio (ES-15) built, not deployed
+## WO-65 — SMS marketing (L) — SMS deployed 2026-12-31, email (ES-10…ES-13) 2027-01-01, sign-up form (ES-14) too; Twilio (ES-15) too
 
 The user (2026-12-30): marketing is a widget with its own set-up; a sidebar section with a dashboard, calendar and the rest
 appears after it; SMS through BulkSMSBD first, email later. Plan, decisions and what differs: `docs/marketing/EMAIL_SMS.md`.

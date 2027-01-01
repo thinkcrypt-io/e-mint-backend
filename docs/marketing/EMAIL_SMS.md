@@ -2,8 +2,8 @@
 
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
-no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** ES-15
-(Twilio, more countries) is built and committed locally since 2027-01-01, **not deployed**. Next: ES-16. What differs from the plan is in §15 to §21.
+no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** **ES-15
+(Twilio, more countries) live since 2027-01-01.** Next: ES-16. What differs from the plan is in §15 to §21.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -212,7 +212,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | deployed 2027-01-01 |
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done, live 2027-01-01 (§20) |
-| ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | done, not deployed (§21) |
+| ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | done, live 2027-01-01 (§21) |
 | ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | open |
 | ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
 | ES-18 | Bounce and complaint webhooks (SES, Brevo, SendGrid, Mailgun, Resend) | M | open |
@@ -429,8 +429,10 @@ Decided while building:
 - **The panel from before ES-15 keeps working** (`view.sms`, `price`, `cost`, `currency`, `balance` of the first account): the backend may go first.
 
 No migration, no new package, no new env needed. Old accounts read as Bangladesh; campaigns already on their way go on as they were (tested). Two
-indexes on the recipients change. **Before deploying**: Twilio is given this server's address from `PUBLIC_API_URL`, or from the request without it.
-Check that it's a public https address, and that nothing in front of it changes the body, or reports and STOP answers are refused.
+indexes on the recipients change. Twilio is given this server's address from `PUBLIC_API_URL`, or without it the one the panel called. On live
+it isn't set, and the panel calls `https://api.mintapp.cloud`, straight to Heroku. Changing that address later means saving each Twilio account again.
+
+**Deployed 2027-01-01** (backend v361, mint-tenant, mint-docs). Left: mint-webpage's text and changelog.
 
 - **Not checked**: a real Twilio account, a real phone, real delivery reports. Everything was tested against `twilio-stub.mjs`, written from Twilio's
   documentation.

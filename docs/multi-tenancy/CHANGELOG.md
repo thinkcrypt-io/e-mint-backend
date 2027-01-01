@@ -2214,7 +2214,7 @@ Decisions D14–D17 (README).
 - Deployed the same day: backend v360, mint-tenant, mint-docs. Left: mint-webpage.
 - `projects.mjs` has 2 old failures: since WO-59 a new project starts with the Key values model, and the script expects none.
 
-## 2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country (not deployed)
+## 2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country
 
 - A project can connect Twilio beside BulkSMSBD and send to any number of countries; each country goes through one gateway, at its own price.
 - Country rules in one table (`functions/marketing/rules.ts`): hours by the clock there, whether links get through, how people stop.
@@ -2226,3 +2226,4 @@ Decisions D14–D17 (README).
   `marketing-email-design` (103), `marketing-email-saved` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48), `customer-reset` (32), `public` (42),
   `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13); `projects` has its 2 old failures. In Chrome:
   set-up with both gateways, settings, writing, checking, report, dashboard; computer, phone, dark. Never a real gateway or phone.
+- Deployed the same day: backend v361, mint-tenant, mint-docs. Left: mint-webpage.
