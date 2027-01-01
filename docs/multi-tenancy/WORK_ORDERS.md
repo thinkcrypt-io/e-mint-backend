@@ -11,7 +11,7 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 **2027-01-01 — WO-65 ES-14, a sign-up form for websites and the contacts API (deployed 2027-01-01: backend v360, mint-tenant, mint-docs).** Widgets → Sign-up form: a card, a line or a button on
 any website; people become Marketing contacts, by email after pressing a button in it. Contacts API with a server key under
 `/public/api/marketing/`. No migration, no new package. `marketing` is now reserved as the
-start of a custom endpoint's address (no live project had one). Left: mint-webpage's text and changelog. `docs/marketing/EMAIL_SMS.md` §20. Next: ES-15.
+start of a custom endpoint's address (no live project had one). mint-webpage's text and changelog say so too. `docs/marketing/EMAIL_SMS.md` §20. Next: ES-15.
 
 **2027-01-01 — WO-65 ES-13, email campaigns (deployed 2027-01-01 with ES-10…ES-12: backend v359, mint-tenant, mint-docs).** Who, Email, When, Check and send; one-click unsubscribe, opens,
 clicks, the report, and email on the Dashboard, Calendar, Contacts and Groups. The `MARKETING_EMAIL` switch is gone, so every

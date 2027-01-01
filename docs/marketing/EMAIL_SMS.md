@@ -396,5 +396,5 @@ Decided while building:
   listed. `marketing` is now a reserved first part of a custom endpoint's address: checked before deploying: no live project had one.
 - `Mint.signUp({ email, phone, name, agreed })` for a site's own form, and the `signup` event.
 - **Not checked**: a real inbox. **Left out**: the form in the site builder's blocks, a pop-up by itself, a CAPTCHA.
-- **Deployed 2027-01-01** (backend v360, mint-tenant, mint-docs), no migration. Left: mint-webpage's text and changelog.
+- **Deployed 2027-01-01** (backend v360, mint-tenant, mint-docs), no migration. mint-webpage (`860f036`) says so too: feature, widget list, changelog.
 - Smoke: `marketing-signup.mjs` (62; its SMTP stand-in is on 2525, so not beside `marketing-mail` or `marketing-email-campaign`).
