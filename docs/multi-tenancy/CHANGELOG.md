@@ -2210,5 +2210,6 @@ Decisions D14–D17 (README).
 - Verified: `marketing-signup` (62, new), `marketing` (103), `marketing-email-campaign` (74), `marketing-email-design` (103), `marketing-email-saved` (24),
   `marketing-mail` (37), `mail` (26), `mail-designs` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48), `customer-reset` (32), `public` (42),
   `api-builder` (78), `project-keys` (26); production builds of mint-tenant and mint-docs; in Chrome: the wizard, the three layouts on a plain page
-  (computer, phone, dark), confirming, contacts. Not deployed; no migration. Not seen in a real inbox.
+  (computer, phone, dark), confirming, contacts. No migration. Not seen in a real inbox.
+- Deployed the same day: backend v360, mint-tenant, mint-docs. Left: mint-webpage.
 - `projects.mjs` has 2 old failures: since WO-59 a new project starts with the Key values model, and the script expects none.

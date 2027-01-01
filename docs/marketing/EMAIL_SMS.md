@@ -2,7 +2,7 @@
 
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
-no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) done 2027-01-01, not deployed.** What
+no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** Next: ES-15. What
 differs from the plan is in §15 to §20.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
@@ -211,7 +211,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-12 | The designer: blocks, edit in place, images from the media library, undo, autosave, preview, test; Brand; quick email; 12 starters; Templates page | L | done 2026-12-31, not deployed (§18) |
 | ES-13 | Email campaigns: steps, one-click unsubscribe, opens and clicks, report; email on the Dashboard and Calendar | M | deployed 2027-01-01 |
 | **Phase 3 — Growing** | | | |
-| ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done 2027-01-01, not deployed (§20) |
+| ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done, live 2027-01-01 (§20) |
 | ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | open |
 | ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | open |
 | ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
@@ -393,8 +393,8 @@ Decided while building:
 - **Private options and texts** (`private: true`): the group, the confirming and the email's words aren't in the public config.
 - **Contacts API**, with a server key, never a browser: `POST /public/api/marketing/contacts` (`agreed` is needed), `GET …/contacts?email=|phone=`,
   `POST …/contacts/stop`, `GET …/groups`. It fills in and renames, never undoes a stop, and refuses unknown details and groups with the known ones
-  listed. `marketing` is now a reserved first part of a custom endpoint's address: **before deploying, check that no live project has one**.
+  listed. `marketing` is now a reserved first part of a custom endpoint's address: checked before deploying: no live project had one.
 - `Mint.signUp({ email, phone, name, agreed })` for a site's own form, and the `signup` event.
 - **Not checked**: a real inbox. **Left out**: the form in the site builder's blocks, a pop-up by itself, a CAPTCHA.
-- Deploy: backend, mint-tenant, mint-docs. mint-webpage's changelog after.
+- **Deployed 2027-01-01** (backend v360, mint-tenant, mint-docs), no migration. Left: mint-webpage's text and changelog.
 - Smoke: `marketing-signup.mjs` (62; its SMTP stand-in is on 2525, so not beside `marketing-mail` or `marketing-email-campaign`).
