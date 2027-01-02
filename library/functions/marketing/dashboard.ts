@@ -57,8 +57,8 @@ export const dashboard = async (project: any, q: any) => {
 	for (const [i, a] of accounts.entries()) {
 		const amount = balances[i]?.amount;
 		if (typeof amount !== 'number') continue;
-		// What's scheduled costs in this account's money; two accounts in one currency don't happen with the gateways there are.
-		const waiting = open.reduce((n: number, c: any) => n + (c.status === 'scheduled' ? (c.estimate?.costs || [{ currency: c.currency, amount: c.estimate?.cost || 0 }]).filter((x: any) => x.currency === currencyOf(a)).reduce((m: number, x: any) => m + x.amount, 0) : 0), 0);
+		// What's scheduled costs through this account; campaigns from before ES-16 only know it by currency.
+		const waiting = open.reduce((n: number, c: any) => n + (c.status === 'scheduled' ? (c.estimate?.through?.map((x: any) => ({ amount: x.cost, currency: x.gateway === a.gateway.id ? currencyOf(a) : '' })) || c.estimate?.costs || [{ currency: c.currency, amount: c.estimate?.cost || 0 }]).filter((x: any) => x.currency === currencyOf(a)).reduce((m: number, x: any) => m + x.amount, 0) : 0), 0);
 		if (amount >= waiting && amount >= 50 * Math.max(0, ...a.doc.countries.map((x: string) => priceIn(a, x)))) continue;
 		const which = accounts.length > 1 ? `${a.gateway.name} balance` : 'SMS balance';
 		attention.push({ kind: 'balance', text: waiting > amount ? `Your ${which} is lower than what’s scheduled needs.` : `Your ${which} is almost empty.`, href: '/marketing/settings', action: 'See balance' });

@@ -3,7 +3,8 @@
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
 no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** **ES-15
-(Twilio, more countries) live since 2027-01-01.** Next: ES-16. What differs from the plan is in §15 to §21.
+(Twilio, more countries) live since 2027-01-01.** **ES-16 (any other SMS company) built 2027-01-02, not deployed.** Next: ES-17. What differs from
+the plan is in §15 to §22.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -213,7 +214,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done, live 2027-01-01 (§20) |
 | ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | done, live 2027-01-01 (§21) |
-| ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | open |
+| ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | "Any gateway" built 2027-01-02, not deployed (§22); the three others wait until asked |
 | ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
 | ES-18 | Bounce and complaint webhooks (SES, Brevo, SendGrid, Mailgun, Resend) | M | open |
 | ES-19 | Stores: product and coupon blocks, orders and revenue per campaign and on the Dashboard, shopping rules in groups | M | open |
@@ -438,3 +439,33 @@ it isn't set, and the panel calls `https://api.mintapp.cloud`, straight to Herok
   documentation.
 - **Left out**: reading answers other than STOP and START, a local number per country without a Messaging Service, registering for A2P 10DLC from Mint.
 - Smoke: `marketing-twilio.mjs` (92), with `twilio-stub.mjs` on 4589. `marketing.mjs` is 104: a campaign from before ES-15 goes on as it was.
+
+## 22. As built: ES-16, any other SMS company
+
+Backend `functions/marketing/gateways/`: `own` (the request, its fields, what a yes looks like) and `ownHttp` (one safe request to an address an owner
+typed). Panel: `_components/OwnGateway.tsx` (the form, the answer, the question after a test), `_lib/ownSms.ts` (reads a pasted example). New route:
+`POST /sms/confirm`. In the panel it's called **Another SMS company**.
+
+Decided while building:
+
+- **Paste the example, and the form fills itself in**: a web address, a `curl` command or JSON. It's read in the browser and nothing is sent. Keys in an
+  example that look like placeholders are left empty.
+- **A field holds one of seven things**: their number, the message, the sender ID, a secret key, a fixed value, one of two values by letters (English, or
+  others like Bangla), or a new code each time. It goes in the address, a form, JSON (also nested: `messages[0].to`) or a header.
+- **A yes is learned from the test, not typed.** The panel shows what the company answered and asks if the SMS arrived. On "yes" the owner picks the part
+  of the answer that shows it. Parts that change each time (ids, times, balances) are only offered as "it has one".
+- **Any other answer isn't a yes.** 401, 402, 403, 404 and redirects stop the campaign; 429 tries again later; 5xx and no answer are "not sure", and are
+  never sent again by themselves. If everyone in a batch of more than two is refused, the campaign pauses, because the cause is most likely the account.
+- **Changing anything but the name, the currency or the price needs a new test.** If the address moves to another server, saved keys aren't sent there:
+  they have to be pasted again.
+- **Only https and public addresses**, checked at the moment of connecting, no redirects, 64 KB of answer, 30 seconds. Keys are sealed, never shown again,
+  and hidden in answers the panel shows.
+- **One request a person, ten every three seconds.** No balance, delivery reports or STOP answers: an SMS stays at Sent and people stop with the link.
+- Up to **five** in a project, each with its own currency and countries. Only people who can set Marketing up see the address and fields.
+
+No migration, no new package, no new env. `webExtract/fetch.ts` now exports its public-address check.
+
+- **Not checked**: a real SMS company or phone. Everything was tested against `own-sms-stub.mjs`, whose answers follow the API pages of several companies.
+- **Can't be connected**: companies that want messages encrypted, or that only take requests from a fixed IP address (Heroku has none).
+- **Left out**: many people in one request, a company's balance or delivery reports, a list of ready-made companies, Infobip, Telnyx and MSG91.
+- Smoke: `marketing-own-gateway.mjs` (104), with `own-sms-stub.mjs` on 4591.

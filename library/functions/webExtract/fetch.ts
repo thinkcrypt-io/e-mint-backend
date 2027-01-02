@@ -37,8 +37,9 @@ export const isPrivate = (ip: string): boolean => {
 /** For the tests only: one exact host:port on this machine that may be read, never set on a server. */
 const testHost = () => (process.env.NODE_ENV === 'production' ? '' : process.env.WEB_EXTRACT_TEST_HOST || '');
 
-const PRIVATE = 'EPRIVATE';
-const lookup = (host: string, opts: any, cb: any) => {
+export const PRIVATE = 'EPRIVATE';
+/** For http.request: only public addresses, checked on the one the connection is made to. */
+export const lookup = (host: string, opts: any, cb: any) => {
 	dns.lookup(host, { ...opts, all: true }, (err, list: any) => {
 		if (err) return cb(err);
 		const open = (list as dns.LookupAddress[]).filter(a => !isPrivate(a.address));

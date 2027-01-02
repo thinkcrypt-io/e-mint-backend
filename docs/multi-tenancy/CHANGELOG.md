@@ -2227,3 +2227,17 @@ Decisions D14–D17 (README).
   `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13); `projects` has its 2 old failures. In Chrome:
   set-up with both gateways, settings, writing, checking, report, dashboard; computer, phone, dark. Never a real gateway or phone.
 - Deployed the same day: backend v361, mint-tenant, mint-docs; mint-webpage on 2027-01-02.
+
+## 2027-01-02 — WO-65 ES-16, any other SMS company
+
+- A project can connect up to five SMS companies of its own: the address, the fields, the key and how numbers are written
+  (`functions/marketing/gateways/own.ts`, `ownHttp.ts`, `POST /sms/confirm`).
+- The test shows the company's answer and asks if the SMS arrived; the owner picks the part that shows it worked, and campaigns count only that as sent.
+- Only https and public addresses, no redirects. Keys are sealed and never sent to another server than the one they were saved for.
+- mint-tenant: "Another SMS company" in set-up and Settings, a form that fills itself in from a pasted example.
+- mint-docs: Another SMS company; the gateway, report and dashboard sections.
+- Verified: `marketing-own-gateway` (104, new), `marketing` (104), `marketing-twilio` (92), `marketing-signup` (62), `marketing-mail` (37),
+  `marketing-email-campaign` (74), `marketing-email-design` (103), `marketing-email-saved` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48),
+  `customer-reset` (32), `public` (42), `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13);
+  `projects` has its 2 old failures. In Chrome: set-up, test, changing it and a second country; computer, phone, dark. Never a real SMS company or phone.
+- Not deployed.

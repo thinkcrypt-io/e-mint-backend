@@ -21,11 +21,12 @@ export type Conn = { keys: Record<string, string> };
  *   unsure    it may have gone out: never sent again by itself (E14)
  * `stopped`: this person told the gateway to stop (they answered STOP), so it refuses anything to them.
  */
-export type SendResult =
+export type SendResult = (
 	| { state: 'sent'; id: string }
 	| { state: 'refused'; message: string; code?: string; fix?: boolean; number?: boolean; stopped?: boolean }
 	| { state: 'unreached'; message: string }
-	| { state: 'unsure'; message: string };
+	| { state: 'unsure'; message: string }
+) & { /** What the owner's own gateway (own.ts) said, word for word but its keys: shown in set-up's test. */ answer?: { status: number; text: string } };
 
 export type Balance = { ok: true; amount: number; currency?: string } | { ok: false; message: string };
 
@@ -62,7 +63,12 @@ export type SmsGateway = {
 	/** Why this sender can't send to a country, or ''. */
 	senderProblem?: (keys: Record<string, string>, country: string) => string;
 	checkKeys?: (keys: Record<string, string>) => string;
+	/** Absent: it isn't asked, and nothing is shown about a balance. */
 	balance?: (c: Conn) => Promise<Balance>;
+	/** More than its keys makes it what was tested: the request of an owner's own gateway. */
+	stamp?: string;
+	/** Its "no" doesn't tell us whether it's about one person or the whole account. */
+	vague?: boolean;
 	/** One request for many people… */
 	send?: (c: Conn, messages: SmsMessage[]) => Promise<SendResult>;
 	/** …or one each, some side by side. */

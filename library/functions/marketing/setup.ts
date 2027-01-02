@@ -5,10 +5,11 @@ import { projectBusiness } from '../business.function.js';
 import { countryByCode } from '../countries.function.js';
 import { TenancyError } from '../tenancy.function.js';
 import { validZone, zoneForCountry } from '../commerce/zones.js';
-import { coverage, hookUrl, removeSms, saveSms, smsView, testSms, type Coverage } from './accounts.js';
+import { confirmSms, coverage, hookUrl, removeSms, saveSms, smsView, testSms, type Coverage } from './accounts.js';
 import { may, settingsOf, settingsOn, text } from './common.js';
 import { mailPart, saveMail, testMail } from './mail.js';
 import { GATEWAYS, gatewaysFor } from './gateways/index.js';
+import { MAX_OWN, isOwn } from './gateways/own.js';
 import type { SmsGateway } from './gateways/types.js';
 import { linkBase } from './sms.js';
 
@@ -71,12 +72,14 @@ export const marketingView = async (req: any) => {
 		country: { code: country, name: home?.name || country, dialCode: home?.dialCode || '' },
 		// All of them, the country's own first: set-up filters as the country is picked.
 		gateways: [...new Set([...gatewaysFor(country), ...GATEWAYS])].map(gatewayView),
+		/** Whether another SMS company can be filled in by hand (ES-16). */
+		ownGateways: { most: MAX_OWN, left: MAX_OWN - smsAccounts.filter(a => isOwn(a.gateway)).length },
 		// Sender IDs and balances are for those who can use them; the key never leaves the server.
-		smsAccounts: smsAccounts.map(a => (can.setup || can.write ? a : { gateway: a.gateway, name: a.name, countries: a.countries, tested: a.tested, currency: a.currency, reports: a.reports })),
+		smsAccounts: smsAccounts.map(a => (can.setup ? a : can.write ? withoutOwn(a) : { gateway: a.gateway, name: a.name, countries: a.countries, tested: a.tested, currency: a.currency, reports: a.reports })),
 		/** The countries it sends to: each one's gateway, price and how people stop. */
 		sending,
 		/** The first account, as the panel from before ES-15 reads it. */
-		sms: first ? { ...(can.setup || can.write ? first : { name: first.name, tested: first.tested, currency: first.currency }), price: sending.find(x => x.gateway === first.gateway)?.price || 0 } : null,
+		sms: first ? { ...(can.setup || can.write ? withoutOwn(first) : { name: first.name, tested: first.tested, currency: first.currency }), price: sending.find(x => x.gateway === first.gateway)?.price || 0 } : null,
 		mail: can.setup || can.write ? mail : mail && { name: mail.name, email: mail.email, fromName: mail.fromName, tested: mail.tested },
 		// Set-up's choice of accounts, and whether this person may connect another.
 		...(can.setup && { mailAccounts: accounts, mayConnect }),
@@ -87,6 +90,9 @@ export const marketingView = async (req: any) => {
 		problems: problemsOf(s, cover, mail, d),
 	};
 };
+
+/** How an own gateway is asked, and what it answered, is for those who set it up. */
+const withoutOwn = ({ own, ...a }: any) => (own ? { ...a, keys: {}, test: a.test && { ok: a.test.ok, message: a.test.message, at: a.test.at, to: a.test.to } } : a);
 
 /** What's still missing before it can be turned on, each with the step it's on. */
 const problemsOf = (s: any, cover: Coverage, mail: any, d: any) => {
@@ -190,7 +196,7 @@ const settingsReady = async () => {
 	else if (s.status === 'removed') await MarketingSettings.updateOne({}, { $set: { status: 'setup' } });
 };
 
-/** PUT /sms, DELETE /sms/:gateway, POST /sms/test: the SMS accounts (accounts.ts). */
+/** PUT /sms, DELETE /sms/:gateway, POST /sms/test, POST /sms/confirm: the SMS accounts (accounts.ts). */
 export const saveSmsAccount = async (req: any, body: any) => {
 	await saveSms(req, body, settingsReady);
 	return marketingView(req);
@@ -205,6 +211,8 @@ export const testSmsAccount = async (req: any, body: any) => {
 	const r = await testSms(req, body, s?.business?.name || (await defaults(req.project)).name || req.project.name);
 	return { ...r, view: await marketingView(req) };
 };
+
+export const confirmSmsAccount = async (req: any, body: any) => ({ ...(await confirmSms(body)), view: await marketingView(req) });
 
 /* ------------------------------------------------------ on, off, gone */
 

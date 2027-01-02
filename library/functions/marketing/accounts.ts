@@ -4,6 +4,7 @@ import { countryByCode } from '../countries.function.js';
 import { TenancyError } from '../tenancy.function.js';
 import { allowTest, count, settingsOf } from './common.js';
 import { GATEWAYS, gatewayOf, gatewaysFor, isInternational } from './gateways/index.js';
+import { MAX_OWN, OWN, currencyFor, isOwn, marksOf, newOwnId, ownFrom, ownGateway, sayYes, yesFrom } from './gateways/own.js';
 import type { Conn, SendResult, SmsGateway } from './gateways/types.js';
 import { countryOfPhone, exampleFor, numbersOf, showPhone, toPhone } from './phone.js';
 import { ruleOf, rulesPage, stopFor, type Sender, type Stop } from './rules.js';
@@ -12,7 +13,7 @@ import { measure } from './sms.js';
 /**
  * The project's SMS accounts (docs/marketing/EMAIL_SMS.md E1c, §8, §21): one per gateway, each sending to countries of
  * its own. The gateway follows the number: a country is in one account at most. An account sends once a test passed with
- * its keys as they are.
+ * its keys as they are. One the owner filled in themself (gateways/own.ts, ES-16) is an account like the others.
  */
 
 const asObject = (m: any): Record<string, string> => (m instanceof Map ? Object.fromEntries(m) : m || {});
@@ -30,12 +31,16 @@ const keysOf = (g: SmsGateway, doc: any): Record<string, string> => {
 	const shown = asObject(doc?.public);
 	return Object.fromEntries(g.fields.map(f => [f.key, f.secret ? opened(secret[f.key]) : shown[f.key] || '']));
 };
-const hashOf = (g: SmsGateway, keys: Record<string, string>) => fingerprint(`${g.id}|${g.fields.map(f => `${f.key}=${keys[f.key] || ''}`).join('|')}`);
+const hashOf = (g: SmsGateway, keys: Record<string, string>) => fingerprint(`${g.id}|${g.fields.map(f => `${f.key}=${keys[f.key] || ''}`).join('|')}${g.stamp ? `|${g.stamp}` : ''}`);
+/** The gateway a saved account is with: one of ours, or the one the owner filled in. */
+const gatewayFor = (doc: any): SmsGateway | null => (isOwn(doc?.gateway) ? (doc.own ? ownGateway(doc) : null) : gatewayOf(doc?.gateway));
+/** An own gateway's request and keys, whatever its yes looks like: what an answer was to. */
+const askedOf = (doc: any, keys: Record<string, string>) => hashOf(ownGateway({ ...doc, own: { ...doc.own, yes: null } }), keys);
 
 export type Account = { doc: any; gateway: SmsGateway; conn: Conn; sender: Sender | null; /** Its last test passed with these keys. */ tested: boolean };
 
 export const accountFrom = (doc: any): Account | null => {
-	const gateway = gatewayOf(doc?.gateway);
+	const gateway = gatewayFor(doc);
 	if (!doc || !gateway?.ready) return null;
 	const keys = keysOf(gateway, doc);
 	return { doc, gateway, conn: { keys }, sender: gateway.senderOf?.(keys) || null, tested: !!doc.test?.ok && doc.test.keysHash === hashOf(gateway, keys) };
@@ -72,12 +77,32 @@ const accountView = (a: Account) => {
 		sender: a.sender,
 		currency: currencyOf(a),
 		tested: a.tested,
-		test: doc.test ? { ok: !!doc.test.ok, message: doc.test.message, at: doc.test.at, to: showPhone(doc.test.to) } : null,
+		test: doc.test ? { ok: !!doc.test.ok, message: doc.test.message, at: doc.test.at, to: showPhone(doc.test.to), ...(doc.own && answerOf(a)) } : null,
+		...(doc.own && { own: ownView(doc.own, conn.keys) }),
 		balance: doc.balance || null,
 		/** It says whether each SMS arrived. */
 		reports: !!g.hooks,
 		replies: g.hooks && a.sender?.kind !== 'name' ? { state: doc.replies?.state || 'off', message: doc.replies?.message || '', url: hookUrl(doc, 'reply') } : null,
 	};
+};
+
+/** As the panel's form shows it again: a key is only said to be there. */
+const ownView = (o: any, keys: Record<string, string>) => ({
+	name: o.name,
+	method: o.method,
+	url: o.url,
+	body: o.body,
+	numbers: o.numbers,
+	parts: o.parts.map((p: any) => (p.role === 'key' ? { ...p, value: '', set: !!keys[p.id] } : p)),
+	/** What its yes looks like, in words; '' until a test showed it. */
+	yes: sayYes(o.yes),
+});
+/** What it said to the last test, and whether we still have to hear if the SMS arrived. */
+const answerOf = ({ doc, conn }: Account) => {
+	const t = doc.test;
+	if (!t.answer && !t.status) return {};
+	const asking = !t.ok && t.status >= 200 && t.status < 300 && !!t.asked && t.asked === askedOf(doc, conn.keys);
+	return { status: t.status, answer: t.answer, asking, marks: asking ? marksOf(t.answer || '', t.to).map(m => m.label) : [] };
 };
 
 const clock = (h: number) => `${h % 12 || 12} ${h < 12 || h === 24 ? 'am' : 'pm'}`;
@@ -140,22 +165,27 @@ const aPrice = (v: any) => {
  * PUT /sms — { gateway, countries, keys: { name: value }, prices: { US: 0.0083 }, takeReplies? }. A key left blank keeps
  * the one stored; a country taken here leaves the account it was in. Saving looks the balance up, which also checks the
  * keys; the test SMS (testSms) checks the sender. ({ country, price } is the panel's from before ES-15.)
+ * One of the owner's own: gateway `own` for a new one or its id, `own` its request (gateways/own.ts), and `currency`.
  */
 export const saveSms = async (req: any, body: any, ready: () => Promise<any>) => {
-	const g = gatewayOf(body?.gateway);
-	if (!g) throw new TenancyError(400, 'Choose an SMS gateway.');
 	const all = await docs();
-	const mine = all.find(d => d.gateway === g.id) || null;
+	const mine = all.find(d => d.gateway === body?.gateway) || null;
+	const own = isOwn(body?.gateway) ? await ownSaved(all, mine, body) : null;
+	const g = own ? ownGateway({ gateway: own.id, own: own.own }) : gatewayOf(body?.gateway);
+	if (!g) throw new TenancyError(400, 'Choose an SMS gateway.');
 	const countries = [...new Set((Array.isArray(body?.countries) ? body.countries : body?.country ? [body.country] : mine?.countries || []).map((c: any) => String(c || '').toUpperCase()))] as string[];
 	if (countries.some(c => !countryByCode(c)) || (!countries.length && !mine)) throw new TenancyError(400, 'Choose the country you send SMS to.');
-	for (const c of countries) if (!gatewaysFor(c).includes(g)) throw new TenancyError(400, `${g.name} doesn’t send to ${countryByCode(c)!.name}. Choose another gateway there.`);
+	for (const c of countries) if (!own && !gatewaysFor(c).includes(g)) throw new TenancyError(400, `${g.name} doesn’t send to ${countryByCode(c)!.name}. Choose another gateway there.`);
 	if (!g.ready) throw new TenancyError(400, `${g.name} is coming soon.`, 'gateway_coming');
 	// Read before the new ones are put in: they may be the same object.
-	const old = mine && keysOf(g, mine);
-	const credentials = { ...asObject(mine?.credentials) };
+	const before = mine && gatewayFor(mine);
+	const old = before && keysOf(before, mine);
+	const sealed = asObject(mine?.credentials);
+	// An own gateway's fields come and go: a key that's gone isn't kept.
+	const credentials = own ? Object.fromEntries(g.fields.filter(f => sealed[f.key]).map(f => [f.key, sealed[f.key]])) : { ...sealed };
 	const shown = { ...asObject(mine?.public) };
 	for (const f of g.fields) {
-		const typed = String(body?.keys?.[f.key] ?? '').trim().slice(0, 500);
+		const typed = String((own ? own.typed : body?.keys)?.[f.key] ?? '').trim().slice(0, own ? 1000 : 500);
 		if (!typed) continue;
 		const v = g.tidy?.(f.key, typed) ?? typed;
 		if (f.secret)
@@ -178,16 +208,16 @@ export const saveSms = async (req: any, body: any, ready: () => Promise<any>) =>
 	const typedPrices: Record<string, any> = { ...(body?.price !== undefined && countries[0] && { [countries[0]]: body.price }), ...(body?.prices || {}) };
 	for (const c of countries) if (typedPrices[c] !== undefined && typedPrices[c] !== '') typedPrices[c] = aPrice(typedPrices[c]);
 	const conn = { keys };
-	const b = await g.balance!(conn);
-	const same = !!old && hashOf(g, keys) === hashOf(g, old);
+	const b = g.balance ? await g.balance(conn) : null;
+	const same = !!old && hashOf(g, keys) === hashOf(before!, old);
 	// A mistyped key doesn't take the place of one that works: scheduled campaigns still need it.
-	if (!b.ok && old && !same && accountFrom(mine)?.tested && !mine.balance?.error) throw new TenancyError(400, `${b.message} Nothing was changed: the key you had is still in use.`, 'key_refused');
-	const currency = (b.ok && b.currency) || mine?.currency || g.price.currency;
+	if (b && !b.ok && old && !same && accountFrom(mine)?.tested && !mine.balance?.error) throw new TenancyError(400, `${b.message} Nothing was changed: the key you had is still in use.`, 'key_refused');
+	const currency = (b?.ok && b.currency) || (own && own.currency) || mine?.currency || (own ? currencyFor(countries[0]) : g.price.currency);
 	const prices: Record<string, number> = {};
 	for (const c of countries) {
 		const typed = typedPrices[c];
 		// The gateway's own price list, where it has one; else what it usually is at a local one. 0: we don't know.
-		prices[c] = typed !== undefined && typed !== '' ? typed : mine?.prices?.[c] || (mine?.countries?.includes(c) && mine.price) || (b.ok && (await listPrice(g, conn, c, currency))) || (isInternational(g) ? 0 : g.price.from);
+		prices[c] = typed !== undefined && typed !== '' ? typed : mine?.prices?.[c] || (mine?.countries?.includes(c) && mine.price) || (b?.ok && (await listPrice(g, conn, c, currency))) || (isInternational(g) ? 0 : g.price.from);
 	}
 	await ready();
 	const doc: any = await MessagingConnection.findOneAndUpdate(
@@ -200,7 +230,8 @@ export const saveSms = async (req: any, body: any, ready: () => Promise<any>) =>
 				prices,
 				price: prices[countries[0]] ?? mine?.price ?? 0,
 				currency,
-				balance: b.ok ? { amount: b.amount, at: new Date(), error: '' } : { amount: null, at: new Date(), error: b.message },
+				...(own && { own: own.own }),
+				balance: !b ? null : b.ok ? { amount: b.amount, at: new Date(), error: '' } : { amount: null, at: new Date(), error: b.message },
 				...(reachable(origin(req)) && { hooks: origin(req) }),
 				...(!mine && { connectedBy: req.user?.name || '' }),
 			},
@@ -209,11 +240,26 @@ export const saveSms = async (req: any, body: any, ready: () => Promise<any>) =>
 		{ upsert: true, new: true }
 	).lean();
 	await MessagingConnection.updateMany({ channel: 'sms', gateway: { $ne: g.id } }, { $pull: { countries: { $in: countries } } });
-	if (b.ok && g.hooks && doc.hooks && (!same || body?.takeReplies === true || doc.replies?.state !== 'on')) {
+	if (b?.ok && g.hooks && doc.hooks && (!same || body?.takeReplies === true || doc.replies?.state !== 'on')) {
 		const replies = await g.hooks.listen(conn, hookUrl(doc, 'reply'), body?.takeReplies === true);
 		await MessagingConnection.updateOne({ _id: doc._id }, { $set: { replies } });
 	}
 	await knowCountries(countries.filter(c => !mine?.countries?.includes(c)));
+};
+
+/** The owner's own gateway as it's to be saved: what was typed, or what's there when only its countries or prices change. */
+const ownSaved = async (all: any[], mine: any, body: any) => {
+	if (!mine && body.gateway !== OWN) throw new TenancyError(404, 'This gateway isn’t connected.');
+	if (!mine && all.filter(d => isOwn(d.gateway)).length >= MAX_OWN) throw new TenancyError(409, `That’s ${MAX_OWN} SMS companies of your own. Remove one you don’t use first.`);
+	const currency = body.currency === undefined ? '' : String(body.currency || '').toUpperCase();
+	if (currency && !/^[A-Z]{3}$/.test(currency)) throw new TenancyError(400, 'Choose the currency from the list.');
+	const id: string = mine?.gateway || newOwnId();
+	if (mine && !body.own) return { id, own: mine.own, typed: {} as Record<string, string>, currency };
+	const made = await ownFrom(body.own, mine?.own || null, mine ? keysOf(ownGateway(mine), mine) : {});
+	const names = [...GATEWAYS.filter(g => g.ready).map(g => g.name), ...all.filter(d => d !== mine && d.own).map(d => d.own.name)];
+	const twin = names.find(n => n.toLowerCase() === made.own.name.toLowerCase());
+	if (twin) throw new TenancyError(400, `There’s already one called ${twin}. Give this one another name.`);
+	return { id, ...made, currency };
 };
 
 const listPrice = async (g: SmsGateway, conn: Conn, country: string, currency: string) => {
@@ -288,7 +334,8 @@ export const sendTest = async (req: any, { phone, country, account: a }: Route, 
 	if (problem) throw new TenancyError(400, problem);
 	allowTest(String(req.project._id));
 	const r = await sendOne(a, phone, message);
-	if (r.state !== 'sent') return { ok: false, message: r.message };
+	// A company that fails after it answered may still have charged for it; one it refused isn't counted.
+	if (r.state !== 'sent') return { ok: false, message: r.message, answer: r.answer };
 	const parts = measure(message).parts;
 	await count((await settingsOf())?.business?.timeZone || 'UTC', { tests: 1, parts, ...spent(currencyOf(a), parts * priceIn(a, country)) });
 	// Some only say no after taking it: an unregistered US number, a country not switched on.
@@ -298,7 +345,7 @@ export const sendTest = async (req: any, { phone, country, account: a }: Route, 
 		if (o?.state === 'undelivered') return { ok: false, message: `${a.gateway.name} took it, but it didn’t arrive. ${o.message}` };
 		if (o) return { ok: true, message: `It arrived at ${showPhone(phone)}.` };
 	}
-	return { ok: true, message: `Sent to ${showPhone(phone)}. It should arrive in a minute.` };
+	return { ok: true, message: `Sent to ${showPhone(phone)}. It should arrive in a minute.`, answer: r.answer };
 };
 
 /** What was spent, as the daily and the campaign's totals keep it: by currency. */
@@ -311,8 +358,30 @@ export const testSms = async (req: any, body: any, name: string) => {
 	// A brand-name sender only takes Bangla.
 	const bangla = !!a.gateway.textProblem?.(a.conn.keys, 'x');
 	const r = await sendTest(req, route, bangla ? `${name}: পরীক্ষামূলক মেসেজ। আপনার এসএমএস ঠিকমতো কাজ করছে।` : `${name}: this is a test. Your SMS works.`);
-	await MessagingConnection.updateOne({ _id: a.doc._id }, { $set: { test: { ok: r.ok, message: r.message, at: new Date(), to: route.phone, keysHash: r.ok ? hashOf(a.gateway, a.conn.keys) : '' } } });
-	return r;
+	const asked = a.doc.own ? { status: r.answer?.status || 0, answer: r.answer?.text || '', asked: askedOf(a.doc, a.conn.keys) } : {};
+	await MessagingConnection.updateOne({ _id: a.doc._id }, { $set: { test: { ok: r.ok, message: r.message, at: new Date(), to: route.phone, keysHash: r.ok ? hashOf(a.gateway, a.conn.keys) : '', ...asked } } });
+	return { ok: r.ok, message: r.message };
+};
+
+/**
+ * POST /sms/confirm — { gateway, arrived, mark? | text? }: whether the test of an own gateway reached the phone, and the
+ * part of its answer that shows it did. That's how each later "yes" is known.
+ */
+export const confirmSms = async (body: any) => {
+	const a = (await coverage()).accounts.find(x => x.gateway.id === body?.gateway && x.doc.own);
+	if (!a) throw new TenancyError(404, 'This gateway isn’t connected.');
+	const { doc } = a;
+	const t = doc.test;
+	if (!t || (answerOf(a) as any).asking !== true) throw new TenancyError(409, 'Send yourself a test SMS first.');
+	if (body.arrived !== true) {
+		const message = `It didn’t arrive. What ${doc.own.name} answered may say why. Compare the fields with its API page, then test again.`;
+		await MessagingConnection.updateOne({ _id: doc._id }, { $set: { test: { ...t, ok: false, message, asked: '', keysHash: '' } } });
+		return { ok: false, message };
+	}
+	const own = { ...doc.own, yes: yesFrom(body, t.answer || '', t.to) };
+	const message = `It arrived at ${showPhone(t.to)}.`;
+	await MessagingConnection.updateOne({ _id: doc._id }, { $set: { own, test: { ...t, ok: true, message, keysHash: hashOf(ownGateway({ ...doc, own }), a.conn.keys) } } });
+	return { ok: true, message };
 };
 
 /* ------------------------------------------------------------- balance */
@@ -323,8 +392,9 @@ export type BalanceNow = { gateway: string; name: string; amount: number | null;
 export const balanceOf = async (a: Account, fresh = false): Promise<BalanceNow> => {
 	const { doc, gateway: g } = a;
 	const view = (b: any) => ({ gateway: g.id, name: g.name, amount: b?.amount ?? null, error: b?.error || '', at: b?.at, currency: currencyOf(a) });
+	if (!g.balance) return view(null);
 	if (Date.now() - new Date(doc.balance?.at || 0).getTime() < (fresh ? 5_000 : 60_000)) return view(doc.balance);
-	const b = await g.balance!(a.conn);
+	const b = await g.balance(a.conn);
 	const balance = b.ok ? { amount: b.amount, at: new Date(), error: '' } : { amount: doc.balance?.amount ?? null, at: new Date(), error: b.message };
 	await MessagingConnection.updateOne({ _id: doc._id }, { $set: { balance } });
 	return view(balance);

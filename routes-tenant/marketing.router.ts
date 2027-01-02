@@ -4,7 +4,7 @@ import { recordProjectEvent } from '../library/functions/recordHistory.function.
 import { need } from '../library/functions/marketing/common.js';
 import { mailDomain } from '../library/functions/marketing/mail.js';
 import { balancesNow, countryRules } from '../library/functions/marketing/accounts.js';
-import { deleteData, marketingView, openCampaigns, remove, removeSmsAccount, saveMailAccount, saveMarketing, saveSmsAccount, testMailAccount, testSmsAccount, turnOff, turnOn } from '../library/functions/marketing/setup.js';
+import { deleteData, marketingView, openCampaigns, remove, removeSmsAccount, saveMailAccount, saveMarketing, confirmSmsAccount, saveSmsAccount, testMailAccount, testSmsAccount, turnOff, turnOn } from '../library/functions/marketing/setup.js';
 import { addDetails, deleteContacts, deleteGroup, exportContacts, getContact, importRows, listContacts, listGroups, lookGroup, moveContacts, saveContact, saveGroup } from '../library/functions/marketing/contacts.js';
 import {
 	askToSend,
@@ -42,6 +42,7 @@ import { listSources, removeSource, saveSource, syncNow } from '../library/funct
  *   GET /                      status, what this person can do, channels, business, rules, the gateways for the country, problems
  *   PUT /                      { channels?, business?, rules? }                                              setup
  *   PUT /sms, POST /sms/test, GET /sms/balance       the SMS account; the key is never sent back              setup
+ *   POST /sms/confirm                                whether an own gateway's test arrived, and its yes       setup
  *   PUT /mail, POST /mail/test, GET /mail/domain     which email account, its limits and test, its domain's records  setup
  *   GET /open, POST /on, /off, /remove, DELETE /data   on, off, removed; what that would stop                 setup
  *   GET /dashboard?days, GET /calendar?from&to
@@ -72,10 +73,11 @@ router.put('/', setup, handle(async (req: any) => {
 }));
 router.put('/sms', setup, handle(async (req: any) => {
 	const out = await saveSmsAccount(req, req.body);
-	note(req, `connected ${out.smsAccounts.find(a => a.gateway === req.body?.gateway)?.name || 'an SMS gateway'} for SMS`);
+	note(req, `connected ${out.smsAccounts.find(a => a.gateway === req.body?.gateway)?.name || req.body?.own?.name || 'an SMS gateway'} for SMS`);
 	return out;
 }));
 router.post('/sms/test', setup, handle(async (req: any) => testSmsAccount(req, req.body)));
+router.post('/sms/confirm', setup, handle(async (req: any) => confirmSmsAccount(req, req.body)));
 router.get('/sms/balance', either, handle(async () => balancesNow()));
 router.get('/sms/country/:code', setup, handle(async (req: any) => countryRules(req.params.code)));
 router.delete('/sms/:gateway', setup, handle(async (req: any) => {

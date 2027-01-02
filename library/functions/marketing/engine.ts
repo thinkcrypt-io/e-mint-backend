@@ -58,7 +58,10 @@ const deliver = async (a: Account, list: Ready[]): Promise<{ outs: Out[]; last: 
 		const rs = await Promise.all(list.map(m => a.gateway.sendOne!(a.conn, message(m))));
 		const fix = rs.find(r => r.state === 'refused' && r.fix);
 		const quiet = rs.every(r => r.state === 'unsure' || r.state === 'unreached') && (rs.find(r => r.state === 'unsure') || rs[0]);
-		return { outs: list.map((m, i) => outOf(m, rs[i])), last: fix || quiet || { state: 'sent', id: '' } };
+		// It can't say whose fault a no is, and everyone got one: most likely the account's. They stay "didn't go": its yes may just read differently now, and nobody gets one twice.
+		const no = a.gateway.vague && list.length > 2 && rs.every(r => r.state === 'refused') && rs[0];
+		const all: SendResult | null = no && no.state === 'refused' ? { ...no, fix: true, message: `Nobody in the last ${list.length} got it. ${no.message} Put it right, then carry on.` } : null;
+		return { outs: list.map((m, i) => outOf(m, rs[i])), last: fix || all || quiet || { state: 'sent', id: '' } };
 	}
 	const r = await a.gateway.send!(a.conn, list.map(message));
 	if (r.state === 'refused' && r.number && list.length > 1) {

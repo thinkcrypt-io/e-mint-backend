@@ -109,12 +109,14 @@ const connection = new Schema<any>(
 		countries: { type: [String], default: [] },
 		credentials: { type: Map, of: String, select: false, default: () => ({}) },
 		public: { type: Map, of: String, default: () => ({}) },
+		/** A gateway the owner filled in themself (ES-16, gateways/own.ts): its request, and what its yes looks like. Keys are in `credentials`. */
+		own: { type: Schema.Types.Mixed, default: undefined },
 		/** What one SMS costs the business: per country, and `price` for those without one of their own (accounts from before ES-15). */
 		price: { type: Number, min: 0, default: 0 },
 		prices: { type: Schema.Types.Mixed, default: undefined },
 		currency: { type: String, default: '' },
 		/** The last test SMS: `keysHash` ties it to the keys and sender it was sent with. */
-		test: { type: new Schema({ ok: Boolean, message: String, at: Date, to: String, keysHash: String }, { _id: false }), default: null },
+		test: { type: new Schema({ ok: Boolean, message: String, at: Date, to: String, keysHash: String, /** An own gateway's answer, and for which request. */ status: Number, answer: String, asked: String }, { _id: false }), default: null },
 		balance: { type: new Schema({ amount: Number, at: Date, error: String }, { _id: false }), default: null },
 		/** This server's address as the gateway was given it, for delivery reports and answers; its signature covers it. */
 		hooks: { type: String, default: '' },

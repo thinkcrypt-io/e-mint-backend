@@ -239,7 +239,7 @@ export const sendCampaign = async (req: any, id: any, body: any) => {
 				listed: false,
 				checked: false,
 				...own,
-				estimate: { people: check.who.reach, parts: sms?.parts || 0, cost: sms?.cost || 0, costs: sms ? costsOf(sms.accounts) : [], endsAt: check.when.endsAt },
+				estimate: { people: check.who.reach, parts: sms?.parts || 0, cost: sms?.cost || 0, costs: sms ? costsOf(sms.accounts) : [], through: (sms?.accounts || []).map(a => ({ gateway: a.gateway, cost: a.cost })), endsAt: check.when.endsAt },
 				scheduledBy: req.user?.name || '',
 				sender: req.user?._id,
 				askedBy: '',
