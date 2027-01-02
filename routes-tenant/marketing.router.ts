@@ -1,4 +1,5 @@
 import express from 'express';
+import multer from 'multer';
 import { handle } from '../library/functions/tenancy.function.js';
 import { recordProjectEvent } from '../library/functions/recordHistory.function.js';
 import { need } from '../library/functions/marketing/common.js';
@@ -31,7 +32,9 @@ import {
 } from '../library/functions/marketing/campaigns.js';
 import { isMail, whoOf } from '../library/functions/marketing/who.js';
 import { brandView, saveBrand } from '../library/functions/marketing/email/brand.js';
-import { createDesign, deleteDesign, emailProducts, getDesign, listDesigns, listStarters, previewEmail, saveDesign, testEmail } from '../library/functions/marketing/email/designs.js';
+import { createDesign, deleteDesign, deleteSection, emailProducts, getDesign, keepSection, listDesigns, listSections, listStarters, nameSection, previewEmail, saveDesign, testEmail } from '../library/functions/marketing/email/designs.js';
+import { MAX_BYTES, emailPicture } from '../library/functions/marketing/email/pictures.js';
+import { getVersion, listVersions } from '../library/functions/marketing/email/versions.js';
 import { dashboard } from '../library/functions/marketing/dashboard.js';
 import { listSources, removeSource, saveSource, syncNow } from '../library/functions/marketing/sources.js';
 
@@ -53,6 +56,9 @@ import { listSources, removeSource, saveSource, syncNow } from '../library/funct
  *   /templates                 saved messages
  *   /email/designs             saved emails: their subject and design (PUT needs the `rev` it was opened with)
  *   GET /email/starters?lang, GET /email/products?search, GET|PUT /email/brand
+ *   /email/sections            the ready sections and the ones people kept (GET ?lang, POST { name, row }, PUT { name }, DELETE)
+ *   GET /email/versions?of, /email/versions/:id      an email as it was, a saved one's or a campaign's
+ *   POST /email/pictures       a file, or { src, crop, turn, flip }: a picture's copy made for email                         write
  *   POST /email/preview        { doc, subject, preview, contact? }: a design as the email one person gets, and its checks   write
  *   POST /email/test           the same and { to }: sent to one address                                                     write
  */
@@ -200,6 +206,15 @@ router.get('/email/designs/:id', view, handle(async (req: any) => getDesign(req.
 router.post('/email/designs', write, handle(async (req: any) => createDesign(req, req.body)));
 router.put('/email/designs/:id', write, handle(async (req: any) => saveDesign(req, req.params.id, req.body)));
 router.delete('/email/designs/:id', write, handle(async (req: any) => deleteDesign(req.params.id)));
+router.get('/email/sections', view, handle(listSections));
+router.post('/email/sections', write, handle(async (req: any) => keepSection(req, req.body)));
+router.put('/email/sections/:id', write, handle(async (req: any) => nameSection(req.params.id, req.body)));
+router.delete('/email/sections/:id', write, handle(async (req: any) => deleteSection(req.params.id)));
+router.get('/email/versions', view, handle(async (req: any) => listVersions(req.query.of)));
+router.get('/email/versions/:id', view, handle(async (req: any) => getVersion(req.params.id)));
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES, files: 1 } });
+const oneFile = (req: any, res: any, next: any) => upload.single('image')(req, res, (e: any) => (e ? res.status(400).json({ message: e.code === 'LIMIT_FILE_SIZE' ? 'That picture is over 10 MB. Make it smaller first.' : 'The picture couldn’t be uploaded. Try again.' }) : next()));
+router.post('/email/pictures', write, oneFile, handle(emailPicture));
 router.get('/email/starters', view, handle(listStarters));
 router.get('/email/products', write, handle(emailProducts));
 router.get('/email/brand', view, handle(async (req: any) => brandView(req.project)));

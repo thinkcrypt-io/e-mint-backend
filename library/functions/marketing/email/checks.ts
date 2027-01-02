@@ -17,6 +17,19 @@ export const GMAIL_BYTES = 102 * 1024;
 const BROKEN = 'A person’s detail is broken: its curly brackets would show. Take it out and add it again.';
 const KNOWN = ['name', 'firstName', 'phone', 'email'];
 
+/** Every picture a design shows. */
+export const picturesOf = (doc: EmailDoc): Set<string> => {
+	const all = new Set<string | undefined>(doc.rows.map(r => r.picture));
+	for (const b of blocksOf(doc)) {
+		if (b.type === 'image') all.add(b.src);
+		if (b.type === 'header') all.add(b.logo);
+		if (b.type === 'video') all.add(b.picture);
+		if (b.type === 'gallery') b.images.forEach(i => all.add(i.src));
+		if (b.type === 'products' || b.type === 'points') (b.items as { image?: string }[]).forEach(i => all.add(i.image));
+	}
+	return new Set([...all].filter((s): s is string => !!s));
+};
+
 /** Every text of a block people read, as text and as it's written (its tags). */
 const textsOf = (b: Block): string[] => {
 	switch (b.type) {
@@ -42,6 +55,14 @@ const textsOf = (b: Block): string[] => {
 			return [b.button || '', ...b.items.flatMap(p => [p.title, p.price || '', p.was || ''])];
 		case 'coupon':
 			return [b.code, b.text || '', b.note || ''];
+		case 'points':
+			return b.items.flatMap(p => [p.title, p.text || '']);
+		case 'table':
+			return b.rows.flat();
+		case 'menu':
+			return b.links.map(l => l.label);
+		case 'countdown':
+			return [b.text || ''];
 		case 'footer':
 			return [toText(b.html || '', false), b.why || '', b.unsubscribe || ''];
 		default:
@@ -80,7 +101,7 @@ export const checkEmail = (doc: EmailDoc, o: { brand: Brand; subject: string; pr
 	}
 	else say(false, 'preview', 'Add a preview line: the words the inbox shows after the subject.');
 
-	const shown = blocks.some(b => (b.type === 'text' && toText(b.html)) || (b.type === 'heading' && b.text.trim()) || (b.type === 'image' && b.src) || (b.type === 'gallery' && b.images.some(i => i.src)) || (b.type === 'products' && b.items.length) || (b.type === 'coupon' && b.code.trim()) || (b.type === 'quote' && b.text.trim()) || (b.type === 'video' && b.href));
+	const shown = blocks.some(b => (b.type === 'text' && toText(b.html)) || (b.type === 'heading' && b.text.trim()) || (b.type === 'image' && b.src) || (b.type === 'gallery' && b.images.some(i => i.src)) || (b.type === 'products' && b.items.length) || (b.type === 'coupon' && b.code.trim()) || (b.type === 'quote' && b.text.trim()) || (b.type === 'video' && b.href) || (b.type === 'points' && b.items.some(p => p.title || p.text)) || (b.type === 'table' && b.rows.flat().some(c => c.trim())));
 	if (!shown) say(true, 'empty', 'The email is empty. Add some words or a picture.');
 
 	const s = doc.settings;
@@ -95,7 +116,7 @@ export const checkEmail = (doc: EmailDoc, o: { brand: Brand; subject: string; pr
 		if (b.type === 'button') {
 			if (!b.label.trim()) say(true, 'button-words', 'A button has no words on it.', b.id);
 			else if (!b.href) say(true, 'button-link', `The button “${b.label}” goes nowhere yet. Add its link.`, b.id);
-			if (contrast(toneOf(b.color, look) || look.buttonText, toneOf(b.background, look) || look.button) < READABLE) say(false, 'faint', 'The words on a button are hard to read on its colour.', b.id);
+			if (!b.outline && contrast(toneOf(b.color, look) || look.buttonText, toneOf(b.background, look) || look.button) < READABLE) say(false, 'faint', 'The words on a button are hard to read on its colour.', b.id);
 		}
 		if (b.type === 'image') {
 			if (!b.src) say(true, 'picture', 'A picture hasn’t been chosen yet.', b.id);
@@ -108,13 +129,23 @@ export const checkEmail = (doc: EmailDoc, o: { brand: Brand; subject: string; pr
 		if (b.type === 'video' && !b.href) say(true, 'video', 'A video has no link yet.', b.id);
 		if (b.type === 'products' && !b.items.length) say(true, 'products', 'Choose the products to show.', b.id);
 		if (b.type === 'coupon' && !b.code.trim()) say(true, 'coupon', 'A coupon has no code yet.', b.id);
+		if (b.type === 'points' && !b.items.some(p => p.title || p.text)) say(false, 'points', 'The list of points is empty, so it won’t show.', b.id);
+		if (b.type === 'table' && !b.rows.flat().some(c => c.trim())) say(false, 'table', 'The table is empty, so it won’t show.', b.id);
+		if (b.type === 'menu' && b.links.some(l => l.label.trim() && !l.href)) say(true, 'menu-link', `“${b.links.find(l => l.label.trim() && !l.href)!.label}” in the menu goes nowhere yet. Add its link.`, b.id);
+		if (b.type === 'countdown') {
+			if (!b.until) say(true, 'countdown', 'Choose when the countdown ends.', b.id);
+			else if (Date.parse(b.until) < Date.now()) say(true, 'countdown-over', 'The countdown’s time has passed. Choose a later one, or take it out.', b.id);
+		}
 		if (b.type === 'social' && !b.links.some(l => l.url && l.name)) say(false, 'social', 'The social links are empty, so they won’t show.', b.id);
 	}
 	// Words given a colour of their own, on their row's.
 	for (const row of doc.rows) {
-		const { back } = frameOf(row, look);
-		for (const b of row.columns.flatMap(c => c.blocks)) if ((b.type === 'heading' || b.type === 'text') && b.color && contrast(toneOf(b.color, look)!, back) < READABLE) say(false, 'faint', 'These words are hard to read on their background. Pick another colour.', b.id);
+		const { columns } = frameOf(row, look);
+		for (const [i, c] of row.columns.entries()) for (const b of c.blocks) if ((b.type === 'heading' || b.type === 'text') && b.color && contrast(toneOf(b.color, look)!, columns[i].back) < READABLE) say(false, 'faint', 'These words are hard to read on their background. Pick another colour.', b.id);
 	}
+	const old = [...picturesOf(doc)].filter(src => /\.webp($|\?)/i.test(src)).length;
+	if (old) say(false, 'webp', `${old === 1 ? 'A picture is' : `${old} pictures are`} in a format (WebP) that Outlook on Windows doesn’t show. Mint can make a copy that works everywhere.`);
+	if (doc.rows.length && doc.rows.every(r => r.hide === 'phone')) say(true, 'phone-empty', 'Everything is hidden on phones, so people there would see an empty email.');
 	const words = blocks.flatMap(textsOf).join(' ').trim().split(/\s+/).filter(Boolean).length;
 	if (shown && words < 15 && blocks.some(b => b.type === 'image' && b.src)) say(false, 'only-pictures', 'This is almost only pictures. Emails like that often land in spam, and show empty where pictures are off. Add some words.');
 	if (!o.brand.address.trim()) say(true, 'address', 'Add your business’s address in Marketing settings. Emails to many people have to show one.');

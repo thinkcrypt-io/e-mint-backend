@@ -355,6 +355,30 @@ email.plugin(tenantScoped);
 email.index({ project: 1, updatedAt: -1 });
 export const MarketingEmail = mongoose.model<any>('MarketingEmail', email, 'marketingemails');
 
+/** A section kept to use again (§23): `row` is marketing/email/types.ts Row, checked when it's saved. */
+const section = new Schema<any>({ name: { type: String, trim: true, required: true, maxlength: 80 }, row: { type: Schema.Types.Mixed, required: true }, by: { type: String, default: '' } }, { timestamps: true, minimize: false });
+section.plugin(tenantScoped);
+section.index({ project: 1, createdAt: -1 });
+export const MarketingSection = mongoose.model<any>('MarketingSection', section, 'marketingsections');
+
+/** An email as it was (§23): `of` is the saved email or the campaign. Gone after 90 days, or with what it's of. */
+const version = new Schema<any>(
+	{
+		of: { type: id, required: true },
+		subject: { type: String, default: '' },
+		preview: { type: String, default: '' },
+		design: { type: Schema.Types.Mixed, required: true },
+		/** Who made it like this, and when. */
+		by: { type: String, default: '' },
+		savedAt: { type: Date, required: true },
+	},
+	{ timestamps: { createdAt: true, updatedAt: false }, minimize: false }
+);
+version.plugin(tenantScoped);
+version.index({ of: 1, savedAt: -1 });
+version.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 60 * 60, name: 'ttl_90d' });
+export const MarketingVersion = mongoose.model<any>('MarketingVersion', version, 'marketingversions');
+
 /** One day (in the business's time zone) of a project's marketing, added to as things happen — what the dashboard reads. */
 export const SMS_KEYS = ['messages', 'parts', 'cost', 'failed', 'unsure', 'clicked', 'clicks', 'stopped', 'tests', 'delivered', 'undelivered'] as const;
 export const MAIL_KEYS = ['emails', 'mailFailed', 'mailUnsure', 'opened', 'mailClicked', 'mailClicks', 'unsubscribed'] as const;
@@ -366,4 +390,4 @@ day.index({ organization: 1, project: 1, day: 1 }, { unique: true });
 export const MarketingDay = mongoose.model<any>('MarketingDay', day, 'marketingdays');
 
 /** Everything a project holds here (projectLifecycle removes it; Settings → Delete marketing data too). */
-export const MARKETING_MODELS = [MarketingSettings, MessagingConnection, MarketingContact, MarketingGroup, MarketingCampaign, CampaignRecipient, MarketingTemplate, MarketingEmail, MarketingDay];
+export const MARKETING_MODELS = [MarketingSettings, MessagingConnection, MarketingContact, MarketingGroup, MarketingCampaign, CampaignRecipient, MarketingTemplate, MarketingEmail, MarketingSection, MarketingVersion, MarketingDay];

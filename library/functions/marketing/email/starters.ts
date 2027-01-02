@@ -1,3 +1,5 @@
+import { band, blanksOf, bn, button, cols, heading, inLang, mid, numbered, p, picture, row, sameBlank, soft, words, type Lang, type T } from './parts.js';
+import { allSections } from './sections.js';
 import { blocksOf, type Block, type Brand, type EmailDoc, type Row } from './types.js';
 
 /**
@@ -6,29 +8,14 @@ import { blocksOf, type Block, type Brand, type EmailDoc, type Row } from './typ
  * let one of these out as it is.
  */
 
-export type Lang = 'en' | 'bn';
 export type Starter = { key: string; name: string; about: string; subject: string; preview: string; design: EmailDoc };
 
-type T = (en: string, bn: string) => string;
 type Make = { key: string; name: [string, string]; about: string; subject: [string, string]; preview: [string, string]; rows: (t: T, at: Date) => Row[] };
 
-/** Blocks and rows without their ids, which are numbered at the end. */
-const row = (blocks: any[], o: any = {}): Row => ({ layout: '1', ...o, columns: [{ blocks }] }) as any;
-const cols = (layout: Row['layout'], columns: any[][], o: any = {}): Row => ({ layout, ...o, columns: columns.map(blocks => ({ blocks })) }) as any;
-const heading = (text: string, o: any = {}) => ({ type: 'heading', text, level: 2, ...o });
-const words = (html: string, o: any = {}) => ({ type: 'text', html, ...o });
-const picture = (alt: string) => ({ type: 'image', alt });
-const button = (label: string, o: any = {}) => ({ type: 'button', label, ...o });
-const p = (...lines: string[]) => lines.map(l => `<p>${l}</p>`).join('');
 const top = row([{ type: 'header' }]);
 const end = row([{ type: 'footer' }]);
-const mid = { align: 'center' };
-/** A band in the brand's colour. */
-const band = { background: 'brand', padding: [24, 16] };
-const soft = { background: 'soft', padding: [16, 16] };
 
 const hi = (t: T) => t('Hi {{firstName|there}},', 'প্রিয় {{firstName|গ্রাহক}},');
-const bn = (n: number) => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[Number(d)]);
 
 const MAKE: Make[] = [
 	{
@@ -221,10 +208,9 @@ const MAKE: Make[] = [
 ];
 
 const make = (m: Make, lang: Lang, at: Date): Starter => {
-	const t: T = (en, inBangla) => (lang === 'bn' ? inBangla : en);
+	const t = inLang(lang);
 	const say = (pair: [string, string]) => t(...pair);
-	let n = 0;
-	const rows = m.rows(t, at).map(r => ({ ...r, id: `r${++n}`, columns: r.columns.map(c => ({ blocks: c.blocks.map((b: any) => ({ ...b, id: `b${++n}` })) })) })) as Row[];
+	const rows = numbered(m.rows(t, at));
 	return { key: m.key, name: say(m.name), about: m.about, subject: say(m.subject), preview: say(m.preview), design: { version: 1, settings: {}, rows } };
 };
 
@@ -237,8 +223,7 @@ export const startersFor = (brand: Brand, lang: Lang, at = new Date()): Starter[
 		return { ...s, subject: named(s.subject), preview: named(s.preview) };
 	});
 
-const BLANK = /\[[^\[\]\n]{1,80}\]/g;
-/** Every [blank] of the ready designs: one still there would reach people as it is. */
-const OURS = new Set((['en', 'bn'] as const).flatMap(lang => MAKE.flatMap(m => (JSON.stringify(make(m, lang, new Date(0))).match(BLANK) || []).map(b => b.toLowerCase().normalize('NFC')))));
+/** Every [blank] of the ready designs and sections: one still there would reach people as it is. */
+const OURS = new Set((['en', 'bn'] as const).flatMap(lang => blanksOf(JSON.stringify([MAKE.map(m => make(m, lang, new Date(0))), allSections(lang)])).map(sameBlank)));
 /** The first one a text still has; other brackets are the writer's own ("[HINT] Sale today"). */
-export const blankIn = (text: string) => (text.match(BLANK) || []).find(b => OURS.has(b.toLowerCase().normalize('NFC')) || /^\[[\d০-৯]+\]$/.test(b));
+export const blankIn = (text: string) => blanksOf(text).find(b => OURS.has(sameBlank(b)) || /^\[[\d০-৯]+\]$/.test(b));

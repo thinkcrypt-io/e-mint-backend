@@ -36,13 +36,28 @@ const say = (b: Block, brand: Brand): string => {
 				.join('\n\n');
 		case 'coupon':
 			return b.code && [b.text, b.code, b.note].filter(Boolean).join('\n');
+		case 'points':
+			return b.items
+				.filter(p => p.title || p.text)
+				.map((p, i) => `${b.numbers ? `${i + 1}.` : '-'} ${[p.title, p.text].filter(Boolean).join('\n  ')}`)
+				.join('\n');
+		case 'table':
+			return b.rows
+				.filter(r => r.some(c => c.trim()))
+				.map(r => r.map(c => c.replace(/\n/g, ' ')).join(' | '))
+				.join('\n');
+		case 'menu':
+			return b.links.filter(l => l.label && l.href).map(l => `${l.label}: ${bare(l.href!)}`).join('\n');
+		case 'countdown':
+			return b.text || '';
 		default:
 			return '';
 	}
 };
 
 export const plainText = (doc: EmailDoc, brand: Brand, unsubscribe: string) => {
-	const all = blocksOf(doc);
+	// What only a phone shows is there a second time for computers.
+	const all = blocksOf({ ...doc, rows: doc.rows.filter(r => r.hide !== 'computer') }).filter(b => b.hide !== 'computer');
 	const f = (all.find(b => b.type === 'footer') || {}) as Partial<FooterBlock>;
 	const end = [f.html && toText(f.html), [brand.name, brand.address].filter(Boolean).join('\n'), `${f.why || brand.why || whyOf(brand)}\n${f.unsubscribe || brand.unsubscribe || 'Unsubscribe'}: ${unsubscribe}`];
 	return `${[...all.map(b => say(b, brand)), RULE, ...end]

@@ -12,7 +12,8 @@ export const getS3 = (): AWS.S3 => {
 		secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
 		signatureVersion: 'v4',
 	});
-	return new AWS.S3();
+	// A stand-in for S3 in local tests.
+	return new AWS.S3(process.env.S3_ENDPOINT ? { endpoint: process.env.S3_ENDPOINT, s3ForcePathStyle: true } : undefined);
 };
 
 // "Make Copy" used to create a second File document pointing at the same S3 key,

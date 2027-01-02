@@ -6,6 +6,7 @@ import { plural, rulesOf, settingsOn, text } from './common.js';
 import { escapeRe, groupIds } from './contacts.js';
 import { NO_MAIL, checkMailCampaign, readyToSend, showMail, testMailCampaign } from './email/campaign.js';
 import { checkDoc } from './email/validate.js';
+import { dropVersions, keepVersion } from './email/versions.js';
 import { usableMail } from './mail.js';
 import { skipRest } from './running.js';
 import { channelsOf } from './setup.js';
@@ -199,7 +200,10 @@ export const saveCampaign = async (req: any, id: any, body: any) => {
 	const saved =
 		same &&
 		(await MarketingCampaign.findOneAndUpdate({ _id: c._id, status: 'draft', ...(mail && { rev }) }, { $set: { ...set, askedBy: '', ...(mail && { mailBy: req.user?.name || '' }) }, ...(mail && { $inc: { rev: 1 } }) }, { new: true }).lean());
-	if (saved) return oneCampaign(saved);
+	if (saved) {
+		if (mail && set.design) await keepVersion({ ...c, by: c.mailBy }, req.user?.name || '');
+		return oneCampaign(saved);
+	}
 	const now = await campaignOf(id);
 	if (now.status !== 'draft') throw new TenancyError(409, 'It was scheduled meanwhile. Open it again.', 'not_draft');
 	throw Object.assign(new TenancyError(409, `${now.mailBy || 'Someone'} changed this email while you had it open.`, 'changed'), { extra: { by: now.mailBy } });
@@ -209,6 +213,7 @@ export const deleteCampaign = async (id: any) => {
 	const c = await campaignOf(id);
 	if (c.status !== 'draft') throw new TenancyError(409, 'Only drafts can be deleted. A sent campaign is kept, so its links keep working.');
 	await MarketingCampaign.deleteOne({ _id: c._id, status: 'draft' });
+	await dropVersions(c._id);
 	return { ok: true };
 };
 

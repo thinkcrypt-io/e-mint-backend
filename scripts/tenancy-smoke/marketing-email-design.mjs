@@ -58,7 +58,7 @@ const no = [
 	['not an object', null, /no design/],
 	['no rows', {}, /list of rows/],
 	['a newer version', { version: 2, rows: [] }, /newer version/],
-	['an unknown block', { rows: [row([b('table')])] }, /no “table” block/],
+	['an unknown block', { rows: [row([b('canvas')])] }, /no “canvas” block/],
 	['a block named after an object’s own', { rows: [row([b('constructor')])] }, /no “constructor” block/],
 	['an unknown setting', { rows: [row([b('text', { onclick: 'x' })])] }, /isn’t a setting/],
 	['the same id twice', { rows: [row([same, same])] }, /used twice/],
@@ -95,6 +95,10 @@ const all = {
 	social: [{ links: [{ name: 'Facebook', url: 'facebook.com/teaco' }] }, 'href="https://facebook.com/teaco"', 'Facebook: https://facebook.com/teaco'],
 	products: [{ items: [{ title: 'Green tea', price: '৳350', was: '৳420', image: pic, href: 'https://teaco.example/green' }, { title: 'Milk tea' }], button: 'Buy' }, 'line-through', 'Green tea, ৳350 (was ৳420)\nhttps://teaco.example/green'],
 	coupon: [{ code: 'TEA20', text: '20% off' }, 'TEA20', '20% off\nTEA20'],
+	points: [{ items: [{ icon: '🚚', title: 'Quick & easy', text: 'In a day' }, { title: 'Fresh' }], numbers: true }, 'Quick &amp; easy', '1. Quick & easy\n  In a day\n2. Fresh'],
+	table: [{ rows: [['Tea', 'Price'], ['Green', '৳350'], ['', '']], head: true, ends: true }, 'text-align:right', 'Tea | Price\nGreen | ৳350'],
+	menu: [{ links: [{ label: 'Shop', href: 'teaco.example/shop' }, { label: 'No link yet' }] }, 'href="https://teaco.example/shop"', 'Shop: https://teaco.example/shop'],
+	countdown: [{ until: '2028-01-31T18:00:00+06:00', text: 'Ends soon' }, '/left/1832932800-', 'Ends soon'],
 	footer: [{ html: 'Open 9 to 9', unsubscribe: 'Stop these emails' }, 'Stop these emails</a>', 'Stop these emails: %%unsubscribe%%'],
 };
 ok('every block has a test here', Object.keys(BLOCKS).sort().join() === Object.keys(all).sort().join());
@@ -103,7 +107,8 @@ for (const [type, [o, html, text]] of Object.entries(all)) {
 	ok(`${type}: drawn, closed and in the text`, r.html.includes(html) && !balanced(r.html) && r.text.includes(text), balanced(r.html) || r.text);
 }
 const everything = Object.entries(all).map(([type, [o]]) => b(type, o));
-const wide = renderEmail(docOf(row(everything), ...['1-1', '1-2', '2-1', '1-1-1'].map(layout => ({ id: `r${++n}`, layout, columns: layout.split('-').map(() => ({ blocks: everything.filter(x => x.type !== 'footer').map(x => ({ ...x, id: `b${++n}` })) })) }))), brand);
+const inEvery = layouts => renderEmail(docOf(...layouts.map(layout => ({ id: `r${++n}`, layout, columns: layout.split('-').map(() => ({ blocks: everything.filter(x => x.type !== 'footer').map(x => ({ ...x, id: `b${++n}` })) })) }))), brand);
+const wide = { html: [renderEmail(docOf(row(everything)), brand), inEvery(['1-1', '1-2', '2-1']), inEvery(['1-1-1', '1-3']), inEvery(['1-1-1-1', '3-1'])].map(x => (balanced(x.html) ? `<b>${balanced(x.html)}` : x.html)).join('') };
 ok('every block in every layout is closed properly', !balanced(wide.html), balanced(wide.html));
 ok('…and no space or line is lost between a tag’s attributes', !/"[a-z-]+=/.test(wide.html.replace(/<[^>]*>/g, m => m.replace(/="[^"]*"/g, '="" '))));
 

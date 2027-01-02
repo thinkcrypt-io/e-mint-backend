@@ -1,4 +1,4 @@
-import { MarketingEmail } from '../../../models/tenancy/marketing.model.js';
+import { MarketingEmail, MarketingSection } from '../../../models/tenancy/marketing.model.js';
 import { storeOf } from '../../commerce/store.js';
 import { sendOrgMail } from '../../mail.function.js';
 import { TenancyError, isId } from '../../tenancy.function.js';
@@ -13,9 +13,11 @@ import { brandOf } from './brand.js';
 import { checkEmail } from './checks.js';
 import { cleanImage } from './clean.js';
 import { personalize, renderEmail } from './render.js';
+import { sectionsFor } from './sections.js';
 import { startersFor } from './starters.js';
 import { fill } from './tags.js';
 import { checkDoc } from './validate.js';
+import { dropVersions, keepVersion } from './versions.js';
 
 /**
  * Saved emails, their preview and test, the ready designs, and a store's products for one (docs/marketing/EMAIL_SMS.md
@@ -69,12 +71,15 @@ export const saveDesign = async (req: any, id: any, body: any) => {
 	const d =
 		Number(body?.rev) === was.rev &&
 		(await MarketingEmail.findOneAndUpdate({ _id: id, rev: was.rev }, { $set: { ...parts, updatedBy: req.user?.name || '' }, $inc: { rev: 1 } }, { new: true }).lean());
-	if (d) return view(d);
+	if (d) {
+		if (parts.design) await keepVersion({ ...was, by: was.updatedBy }, req.user?.name || '');
+		return view(d);
+	}
 	throw Object.assign(new TenancyError(409, `${(await getDesign(id)).updatedBy || 'Someone'} changed this email while you had it open.`, 'changed'), { extra: { by: was.updatedBy } });
 };
 
 export const deleteDesign = async (id: any) => {
-	if (isId(id)) await MarketingEmail.deleteOne({ _id: id });
+	if (isId(id) && (await MarketingEmail.deleteOne({ _id: id })).deletedCount) await dropVersions(id);
 	return { ok: true };
 };
 
@@ -127,6 +132,41 @@ export const testEmail = async (req: any) => {
 
 /** GET /email/starters?lang — the ready designs, in this project's look. */
 export const listStarters = async (req: any) => ({ doc: startersFor(await brandOf(req.project), req.query?.lang === 'bn' ? 'bn' : 'en') });
+
+/* ------------------------------------------------------------ sections */
+
+const MOST_SECTIONS = 100;
+const sectionView = (s: any) => ({ _id: String(s._id), name: s.name, row: s.row, by: s.by || '', createdAt: s.createdAt });
+
+/** GET /email/sections?lang — the ready ones in this project's look, and those people kept. */
+export const listSections = async (req: any) => {
+	const [brand, mine] = await Promise.all([brandOf(req.project), MarketingSection.find({}).sort({ createdAt: -1 }).limit(MOST_SECTIONS).lean()]);
+	return { ready: sectionsFor(brand, req.query?.lang === 'bn' ? 'bn' : 'en'), mine: mine.map(sectionView) };
+};
+
+/** POST /email/sections — { name, row }: kept to use again. */
+export const keepSection = async (req: any, body: any) => {
+	const [row] = checkDoc({ rows: [body?.row] }).rows;
+	const blocks = row.columns.flatMap(c => c.blocks);
+	if (!blocks.length && !row.picture) throw new TenancyError(400, 'This section is empty. Put something in it first.');
+	if (blocks.some(b => b.type === 'footer')) throw new TenancyError(400, 'The footer comes with every email already.');
+	if ((await MarketingSection.countDocuments({})) >= MOST_SECTIONS) throw new TenancyError(400, `A project can keep ${MOST_SECTIONS} sections. Delete some you don’t need.`);
+	return sectionView((await MarketingSection.create({ name: text(body?.name, 80) || 'My section', row, by: req.user?.name || '' })).toObject());
+};
+
+/** PUT /email/sections/:id — { name } */
+export const nameSection = async (id: any, body: any) => {
+	const name = text(body?.name, 80);
+	if (!name) throw new TenancyError(400, 'Give it a name.');
+	const s = isId(id) && (await MarketingSection.findOneAndUpdate({ _id: id }, { $set: { name } }, { new: true }).lean());
+	if (!s) throw new TenancyError(404, 'This section isn’t here any more.');
+	return sectionView(s);
+};
+
+export const deleteSection = async (id: any) => {
+	if (isId(id)) await MarketingSection.deleteOne({ _id: id });
+	return { ok: true };
+};
 
 /* ------------------------------------------------------ store products */
 

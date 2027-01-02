@@ -219,6 +219,12 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-18 | Bounce and complaint webhooks (SES, Brevo, SendGrid, Mailgun, Resend) | M | open |
 | ES-19 | Stores: product and coupon blocks, orders and revenue per campaign and on the Dashboard, shopping rules in groups | M | open |
 | ES-20 | MCP tools (drafts and tests only), commerce panel + panel app, marketing website | M | open |
+| **The designer, second time** ("like Mailchimp but way better", 2027-01-02; §23) | | | |
+| ED-01 | The format: more columns and widths, cards, background pictures, phone-only settings, new blocks (points, table, menu, countdown, social icons) | L | open |
+| ED-02 | The server: ready sections, saved sections, earlier versions, pictures made for email | M | open |
+| ED-03 | The designer: sections, outline, "+" on the email, resizing by hand, dropping pictures, picture editor, copy between emails | L | open |
+| ED-04 | Checks while you work, phone beside it, dark mode, looks, "Make it with your AI", earlier versions, HTML out | M | open |
+| ED-05 | Guide, tests, records | S | open |
 
 SMS goes first because it is shorter end to end and builds everything email needs: the widget, contacts, groups, consent, the queue, the four steps, the dashboard.
 
@@ -471,3 +477,29 @@ No migration, no new package, no new env. `webExtract/fetch.ts` now exports its 
 - **Can't be connected**: companies that want messages encrypted, or that only take requests from a fixed IP address (Heroku has none).
 - **Left out**: many people in one request, a company's balance or delivery reports, a list of ready-made companies, Infobip, Telnyx and MSG91.
 - Smoke: `marketing-own-gateway.mjs` (104), with `own-sms-stub.mjs` on 4591.
+
+## 23. The designer, second time (ED-01…ED-05)
+
+The user, 2027-01-02: "now build an email visual designer, like mailchimp but way better". ES-12's designer stays the base (the real email
+on the page, words typed on it, one drawing for the panel and the server); this adds what it lacks. Saved emails keep working as they are:
+everything new in the format is optional and the version stays 1.
+
+What the others have, from their help pages (read 2027-01-02): Mailchimp's new builder has up to four columns, ready layouts, separate phone
+styles and undo; some of its blocks can't go inside layouts, background pictures can look wrong on a phone with several columns, and
+reviewers' most common complaint is editing for the phone. Beefree adds rows saved for reuse, "hide on" per block and row, reverse order on
+a phone, and earlier versions.
+
+| What | How we do it |
+|---|---|
+| **Start from parts, not from nothing** | Ready sections in the project's own look, English and Bangla, seen as they will be; drag or click. Their [blanks] hold up sending, like the ready designs'. |
+| **Your own parts** | "Save for later" on any section; used from every email. A copy, not a link between emails. |
+| **Work on the email itself** | "+" between any two blocks; drag the line between columns; drag a picture's corner or a space's edge; drop or paste a picture from the computer; copy in one email, paste in another. |
+| **The phone isn't an afterthought** | Big headings shrink by themselves; hide on a phone or a computer; picture first or words first; columns kept side by side; a live phone beside the email. |
+| **Pictures** | Crop, turn and flip in the designer. Every picture picked gets a copy made for email: JPEG or PNG, 1200 px at most. (Uploads are WebP, which Outlook on Windows doesn't show.) |
+| **Know it's right before sending** | What's missing and the size, counted while you work, each with "Show me". A look at dark mode. |
+| **Nothing is lost** | Earlier versions, kept 90 days, to look at and go back to. |
+| **Any look in a click** | Looks made from the brand's colour and ready ones; separate heading font, letter size and corners. |
+| **Their own AI** | A prompt with the format and the brand in it to paste into ChatGPT, Claude or Gemini, and its answer pasted back becomes the email. No AI calls from our server (standing rule). |
+
+**Not in it**: sections that change in every email at once, raw HTML blocks, several people in one email at the same time, a free canvas
+(it breaks in Outlook), background pictures in Outlook on Windows (it shows the colour behind them).

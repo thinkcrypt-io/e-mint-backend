@@ -3,6 +3,7 @@ import { designCtx, designOf, fullDesign } from '../../mailDesign.function.js';
 import { TenancyError } from '../../tenancy.function.js';
 import { settingsOf } from '../common.js';
 import { cleanColor, cleanImage, cleanLink } from './clean.js';
+import { ART } from './draw.js';
 import { FONTS, type Brand } from './types.js';
 
 /**
@@ -29,6 +30,7 @@ const standard = async (project: any, settings: any): Promise<Brand> => {
 		link: d.colors.button,
 		font: d.font,
 		radius: Math.min(d.radius, 12),
+		art: process.env.EMAIL_ART_BASE || ART,
 	};
 };
 
