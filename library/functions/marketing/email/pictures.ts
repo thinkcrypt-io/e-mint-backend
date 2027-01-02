@@ -23,7 +23,7 @@ const bad = (message: string): never => {
 	throw new TenancyError(400, message);
 };
 
-/** `crop` in shares of the picture as it's turned, 0 to 1. */
+/** Turned clockwise, then flipped left to right, then cut: `crop` in shares of what that gives, 0 to 1. */
 const changeOf = (body: any): Change => {
 	const turn = Number(body?.turn) || 0;
 	if (![0, 90, 180, 270].includes(turn)) return bad('A picture turns by 90, 180 or 270.');
@@ -44,7 +44,8 @@ const make = async (from: Buffer, { crop, turn, flip }: Change): Promise<{ data:
 		}
 		// A phone's photo says which way is up in a note; it's turned for real, then as asked.
 		const up = await sharp(from, { limitInputPixels: 60_000_000 }).rotate().toBuffer({ resolveWithObject: true });
-		const turned = turn || flip ? await sharp(up.data).rotate(turn || 0).flop(!!flip).toBuffer({ resolveWithObject: true }) : up;
+		const round = turn ? await sharp(up.data).rotate(turn).toBuffer({ resolveWithObject: true }) : up;
+		const turned = flip ? await sharp(round.data).flop().toBuffer({ resolveWithObject: true }) : round;
 		let image = sharp(turned.data);
 		if (crop) {
 			const [w, h] = [turned.info.width, turned.info.height];

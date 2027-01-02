@@ -115,6 +115,9 @@ const drawFor = async (req: any) => {
 /** POST /email/preview — { doc, subject, preview, contact? }: as it will be sent, its plain text, and what's in the way. */
 export const previewEmail = async (req: any) => (await drawFor(req)).view;
 
+/** POST /email/read — a design from elsewhere, like one somebody's AI wrote: as it would be saved, or what's wrong with it. */
+export const readDesign = async (body: any) => ({ design: checkDoc(body?.design), subject: text(body?.subject, 200), preview: text(body?.preview, 200) });
+
 /** POST /email/test — the same, sent to `to` from the account campaigns go out through. */
 export const testEmail = async (req: any) => {
 	const to = addressOf(req.body?.to);

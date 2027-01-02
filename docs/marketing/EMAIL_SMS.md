@@ -3,8 +3,8 @@
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
 no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** **ES-15
-(Twilio, more countries) live since 2027-01-01.** **ES-16 (any other SMS company) live since 2027-01-02.** Next: ES-17. What differs from
-the plan is in §15 to §22.
+(Twilio, more countries) live since 2027-01-01.** **ES-16 (any other SMS company) live since 2027-01-02.** **ED-01…ED-05 (the email
+designer, second time) built 2027-01-02, not deployed.** Next: ES-17. What differs from the plan is in §15 to §23.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
 tenant panel. Where the two differ, this file wins; §11 lists what it replaces.
@@ -220,11 +220,11 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | ES-19 | Stores: product and coupon blocks, orders and revenue per campaign and on the Dashboard, shopping rules in groups | M | open |
 | ES-20 | MCP tools (drafts and tests only), commerce panel + panel app, marketing website | M | open |
 | **The designer, second time** ("like Mailchimp but way better", 2027-01-02; §23) | | | |
-| ED-01 | The format: more columns and widths, cards, background pictures, phone-only settings, new blocks (points, table, menu, countdown, social icons) | L | open |
-| ED-02 | The server: ready sections, saved sections, earlier versions, pictures made for email | M | open |
-| ED-03 | The designer: sections, outline, "+" on the email, resizing by hand, dropping pictures, picture editor, copy between emails | L | open |
-| ED-04 | Checks while you work, phone beside it, dark mode, looks, "Make it with your AI", earlier versions, HTML out | M | open |
-| ED-05 | Guide, tests, records | S | open |
+| ED-01 | The format: more columns and widths, cards, background pictures, phone-only settings, new blocks (points, table, menu, countdown, social icons) | L | **done 2027-01-02** |
+| ED-02 | The server: ready sections, saved sections, earlier versions, pictures made for email | M | **done 2027-01-02** |
+| ED-03 | The designer: sections, outline, "+" on the email, resizing by hand, dropping pictures, picture editor, copy between emails | L | **done 2027-01-02** |
+| ED-04 | Checks while you work, phone beside it, dark mode, looks, "Make it with your AI", earlier versions, HTML out | M | **done 2027-01-02** |
+| ED-05 | Guide, tests, records | S | **done 2027-01-02** |
 
 SMS goes first because it is shorter end to end and builds everything email needs: the widget, contacts, groups, consent, the queue, the four steps, the dashboard.
 
@@ -503,3 +503,19 @@ a phone, and earlier versions.
 
 **Not in it**: sections that change in every email at once, raw HTML blocks, several people in one email at the same time, a free canvas
 (it breaks in Outlook), background pictures in Outlook on Windows (it shows the colour behind them).
+
+**As built**
+
+- Backend, `functions/marketing/email/`: `sections.ts` (25 ready sections, en and bn), `versions.ts`, `pictures.ts`, `art.ts` with
+  `routes-public/emailArt.ts` (social icons and the countdown, drawn when the email is opened; shapes only, no font on the server).
+  Two new collections: `MarketingSection`, `MarketingVersion` (kept 90 days, 25 an email, 10 minutes apart). No migration, no new package. Icons and countdowns
+  load from `api.mintapp.cloud` (`ART` in `draw.ts`; `EMAIL_ART_BASE` changes it).
+- Panel, `marketing/_email/`: `Left` (Blocks, Sections, Outline), `InsertMenu` ("+" and "/"), `PictureEditor`, `Health`, `LiveEmail`, `Versions`,
+  `WithAI` + `ai.ts`, `KeepSection`, `Shortcuts`, `looks.ts`, `dark.ts`, `clip.ts`, `pictures.ts`.
+- `types.ts` and `draw.ts` are still the same file twice (backend and panel); `marketing-email-design.mjs` compares them.
+- **Deploy the backend first**: the panel asks it for sections, versions, picture copies and `/email/read`.
+- Where there's too little room for the computer layout, the canvas is drawn smaller instead of falling to the phone layout (`Frame`, `fit`).
+  Anything that turns a place in the frame into one on the page goes through `onPage`.
+- What was copied last is what's pasted: a copied block puts its words in the computer's clipboard, and comes back only while they're still there.
+- Dark mode is an imitation of the strongest apps (every colour turned over), not any one app's own rules.
+- **Not tried**: a real Gmail, Outlook or Apple Mail inbox; Safari and Firefox; a live S3 bucket.

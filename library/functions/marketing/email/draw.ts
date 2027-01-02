@@ -64,11 +64,19 @@ export const lookOn = (look: Look, back: string): Look => {
 	return { ...look, text: fit(look.text), heading: fit(look.heading), link: fit(look.link), muted: fit(look.muted), ...(lost && { button: best, buttonText: best === '#ffffff' ? '#111827' : '#ffffff' }) };
 };
 
+/** Small print: grey, or on a dark email a quieter kind of its words' colour. */
+const smallOn = ({ text, card }: Brand) => {
+	if (contrast(MUTED, card) >= 4) return MUTED;
+	const back = rgb(card);
+	const quiet = `#${rgb(text).map((c, i) => Math.round(c * 0.7 + back[i] * 0.3).toString(16).padStart(2, '0')).join('')}`;
+	return contrast(quiet, card) >= 4 ? quiet : text;
+};
+
 export const lookOf = (s: EmailSettings, b: Brand): Look => {
 	const own: any = Object.fromEntries((['page', 'card', 'text', 'heading', 'link', 'button', 'buttonText', 'font'] as const).filter(k => s[k]).map(k => [k, s[k]]));
 	const look = { ...b, ...own };
 	const stack = (FONTS[look.font] || FONTS.sans).stack;
-	return { ...look, ...(s.radius !== undefined && { radius: s.radius }), width: s.width || 600, size: s.size || 15, muted: MUTED, stack, headStack: (s.headingFont && FONTS[s.headingFont]?.stack) || stack };
+	return { ...look, ...(s.radius !== undefined && { radius: s.radius }), width: s.width || 600, size: s.size || 15, muted: smallOn(look), stack, headStack: (s.headingFont && FONTS[s.headingFont]?.stack) || stack };
 };
 
 /** Letters of another size on a phone: a class, which cssOf gives the size. */
@@ -426,10 +434,10 @@ const drawRow = (row: Row, whole: Look, sketch?: boolean): string => {
 	const image = row.picture ? behind(row.picture) : '';
 	const inside = `${columns.join('')}${note('</td></tr></table>')}`;
 	const cellOf = (style: string, of: string) => `<td style="direction:${dir};font-size:0;${style}text-align:center;">${of}</td>`;
-	const body = shade ? cellOf(`${round}${row.full ? '' : image}padding:0;`, `<table ${TABLE} width="100%" style="width:100%;border-collapse:separate;"><tr>${cellOf(`${round}background:${shade};padding:${pad};`, inside)}</tr></table>`) : cellOf(`${round}${row.full ? '' : image}padding:${pad};`, inside);
+	const body = shade && !row.full ? cellOf(`${round}${row.full ? '' : image}padding:0;`, `<table ${TABLE} width="100%" style="width:100%;border-collapse:separate;"><tr>${cellOf(`${round}background:${shade};padding:${pad};`, inside)}</tr></table>`) : cellOf(`${round}${row.full ? '' : image}padding:${pad};`, inside);
 	const colour = row.full && row.picture ? '' : `background:${back};`;
 	const html = `${note(`<table align="center" ${TABLE} width="${look.width}" style="width:${look.width}px;" bgcolor="${back}"><tr><td style="line-height:0;font-size:0;mso-line-height-rule:exactly;">`)}<div style="${colour}margin:0 auto;max-width:${look.width}px;${round}"><table align="center" ${TABLE} width="100%"${colour && ` bgcolor="${back}"`} style="${colour}${round && `${round}border-collapse:separate;`}width:100%;"><tr>${body}</tr></table></div>${note('</td></tr></table>')}`;
-	return veil(row.full ? `<table ${TABLE} width="100%" bgcolor="${back}" style="width:100%;background-color:${back};${image}"><tr><td align="center">${html}</td></tr></table>` : html, row.hide, 'div');
+	return veil(row.full ? `<table ${TABLE} width="100%" bgcolor="${back}" style="width:100%;background-color:${back};${image}"><tr><td align="center"${shade && ` style="background:${shade};"`}>${html}</td></tr></table>` : html, row.hide, 'div');
 };
 
 /** The footer an email without one gets. */
@@ -461,14 +469,14 @@ export const cssOf = (doc: EmailDoc, sketch?: boolean) => {
 };
 
 /** The whole email, with people's details and the unsubscribe link still marked. */
-export const drawEmail = (doc: EmailDoc, brand: Brand, o: { subject?: string; preview?: string; sketch?: boolean } = {}): string => {
+export const drawEmail = (doc: EmailDoc, brand: Brand, o: { subject?: string; preview?: string; sketch?: boolean; /** Of an email: no footer is added. */ part?: boolean } = {}): string => {
 	const look = lookOf(doc.settings, brand);
 	const rows = doc.rows.map(r => drawRow(r, look, o.sketch));
-	if (!blocksOf(doc).some(b => b.type === 'footer')) rows.push(drawRow(closingRow(look), look));
+	if (!o.part && !blocksOf(doc).some(b => b.type === 'footer')) rows.push(drawRow(closingRow(look), look));
 	const body = rows.join('');
 	// A price's ৳ alone doesn't make it Bangla.
 	const lang = /[\u0980-\u09ff]/.test(body.replace(/৳/g, '')) ? 'bn' : 'en';
 	return `<!doctype html>
-<html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><title>${esc(o.subject || brand.name)}</title><!--[if !mso]><!--><meta http-equiv="X-UA-Compatible" content="IE=edge"><!--<![endif]--><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><style type="text/css">${cssOf(doc)}</style><!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]--></head>
+<html lang="${lang}" dir="ltr" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><title>${esc(o.subject || brand.name)}</title><!--[if !mso]><!--><meta http-equiv="X-UA-Compatible" content="IE=edge"><!--<![endif]--><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><style type="text/css">${cssOf(doc, o.sketch)}</style><!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]--></head>
 <body style="margin:0;padding:0;word-spacing:normal;background:${look.page};" bgcolor="${look.page}">${o.preview ? `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;color:${look.page};mso-hide:all;">${esc(o.preview)}${HUSH}</div>` : ''}<div role="article" aria-roledescription="email" lang="${lang}" style="background:${look.page};padding:16px 0;">${body}</div></body></html>`;
 };

@@ -51,6 +51,10 @@ ok('a picture behind, with the colour over it and under it', h.includes('a=1&amp
 ok('…one without a colour still has light words', /color:#ffffff[^>]*><h2/.test(html(row([b('heading', { text: 'x' })], { picture: pic }))));
 h = html(row([b('text', { html: 'x' })], { full: true, background: 'brand' }));
 ok('a colour from edge to edge', h.includes('width:100%;background-color:#0f766e') && !balanced(h), balanced(h));
+h = html(row([b('text', { html: 'x' })], { full: true, picture: pic, shade: 50, background: '#111827' }));
+ok('…a picture too, with its colour over all of it', /<td align="center" style="background:rgba\(17,24,39,0.5\);">/.test(h) && (h.match(/rgba\(/g) || []).length === 1 && !balanced(h), balanced(h));
+h = drawEmail({ version: 1, settings: { card: '#151d2e', text: '#cbd5e1' }, rows: [] }, brand);
+ok('The small print can be read on a dark email', !/color:#6b7280/.test(h) && /Unsubscribe/i.test(h), h.match(/color:#[0-9a-f]{6}/g));
 ok('four sides of space', html(row([b('text', { html: 'x', padding: [1, 2, 3, 4] })], { padding: [5, 6, 7, 8] })).match(/padding:(1px 2px 3px 4px|5px 6px 7px 8px)/g)?.length === 2 && no({ rows: [row([], { padding: [1, 2, 3] })] }, /two whole numbers/) && no({ rows: [row([], { padding: [1, 2, 3, 161] })] }, /two whole numbers/));
 
 /* phone and computer */
@@ -110,6 +114,12 @@ ok('nobody else’s', [401, 403, 404].includes((await m('GET', '/email/sections'
 await m('DELETE', `/email/sections/${kept._id}`);
 ok('deleted', (await m('GET', '/email/sections')).body.mine.length === 0);
 
+/* a design from elsewhere */
+r = await m('POST', '/email/read', { subject: 'New tea', design: { version: 1, rows: [{ id: 'a', layout: '1', columns: [{ blocks: [{ id: 'b', type: 'text', html: 'Hi<script>x</script>' }] }] }] } });
+ok('read as it would be saved', r.status === 200 && r.body.design.rows[0].columns[0].blocks[0].html === '<p>Hi</p>' && r.body.subject === 'New tea', JSON.stringify(r.body));
+r = await m('POST', '/email/read', { design: { version: 1, rows: [{ id: 'a', layout: '1', columns: [{ blocks: [{ id: 'b', type: 'hero' }] }] }] } });
+ok('…or what’s wrong, with its place', r.status === 400 && r.body.issues?.[0]?.path === 'row 1, block 1' && (await m('POST', '/email/read', {})).status === 400, JSON.stringify(r.body));
+
 /* earlier versions */
 const say1 = x => ({ rows: [row([b('text', { html: x })])] });
 let e = (await m('POST', '/email/designs', { name: 'News', subject: 'One', design: say1('first') })).body;
@@ -142,6 +152,11 @@ got = r.status === 200 && (await look(r.body.url));
 ok('cut from its address: the right half', got && got.width === 600 && got.left === 'blue' && got.right === 'blue' && r.body.url !== up.body.url, JSON.stringify(r.body));
 r = await m('POST', '/email/pictures', { src: up.body.url, turn: 90 });
 ok('turned', r.body.width === 600 && r.body.height === 1200, JSON.stringify(r.body));
+r = await m('POST', '/email/pictures', { src: up.body.url, flip: true });
+got = r.status === 200 && (await look(r.body.url));
+r = await m('POST', '/email/pictures', { src: up.body.url, turn: 180, flip: true });
+got = r.status === 200 && (await look(r.body.url));
+ok('turned first, then flipped', got && got.left === 'red' && got.right === 'blue', JSON.stringify(r.body));
 r = await m('POST', '/email/pictures', { src: up.body.url, flip: true });
 got = r.status === 200 && (await look(r.body.url));
 ok('flipped', got && got.left === 'blue' && got.right === 'red', JSON.stringify(r.body));

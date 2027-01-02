@@ -8,6 +8,11 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 ## Handoff — read this first (kept current; last updated 2027-01-02)
 
+**2027-01-02 — WO-65 ED-01…ED-05, the email designer, second time (built, NOT deployed; backend v3, mint-tenant and mint-docs committed locally).**
+Ready and saved sections, an outline, "+" and "/" on the email, resizing by hand, dropped and pasted pictures with a crop tool, a live phone with dark mode, checks while you
+work, ten looks, earlier versions, and "Write it with your AI" (copy and paste, no AI calls). Saved emails work as they are. Deploy the backend first, then mint-tenant, then
+mint-docs; mint-webpage's text after that. No migration, no new package or env. `docs/marketing/EMAIL_SMS.md` §23. Next: ES-17.
+
 **2027-01-02 — WO-65 ES-16, any other SMS company (deployed 2027-01-02: backend v362, mint-tenant, mint-docs).**
 An owner connects a local gateway by pasting the example on its API page, sends a test, and picks the part of the answer that shows it worked. No migration, no new
 package or env. mint-webpage's text and changelog say so too. Never tried with a real company. `docs/marketing/EMAIL_SMS.md` §22.

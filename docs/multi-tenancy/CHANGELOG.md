@@ -2241,3 +2241,17 @@ Decisions D14–D17 (README).
   `customer-reset` (32), `public` (42), `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13);
   `projects` has its 2 old failures. In Chrome: set-up, test, changing it and a second country; computer, phone, dark. Never a real SMS company or phone.
 - Deployed the same day: backend v362, mint-tenant, mint-docs, mint-webpage.
+
+## 2027-01-02 — WO-65 ED-01…ED-05: the email designer, second time
+
+- Emails can have up to four columns of any width, cards, a colour or picture behind a section, parts only for phones or computers, points, tables, menus,
+  countdowns and social icons. All of it optional: saved emails are as they were.
+- 25 ready sections in English and Bangla, sections kept for later, earlier versions for 90 days, and a JPEG or PNG copy of every picture (`/marketing/email/sections`, `/versions`, `/pictures`, `/read`).
+- mint-tenant: blocks, sections and an outline beside the email; "+", "/", handles to resize, pictures dropped or pasted, crop, turn and flip, copy between emails,
+  a live phone with dark mode, checks and size while you work, ten looks, "Write it with your AI", the email's HTML.
+- mint-docs: six new parts under Designing an email.
+- Verified: `marketing-email-designer` (58, new), `marketing-email-design` (107), `marketing-email-saved` (24), `marketing-email-campaign` (74), `marketing` (104), `marketing-mail` (37),
+  `marketing-signup` (62), `marketing-twilio` (92), `marketing-own-gateway` (104), `mail-accounts` (33), `mail` (26), `mail-designs` (24), `customer-reset` (32), `widgets` (18),
+  `widgets-setup` (70), `widgets-cart` (48), `media` (15), `cms-media` (24), `public` (42), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13); `projects` has its 2 old
+  failures. In Chrome: everything above by hand, on computer, small laptop and phone widths, in the dark panel, in Bangla, and in a campaign. Never a real inbox.
+- Not deployed.
