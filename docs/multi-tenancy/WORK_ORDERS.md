@@ -10,7 +10,7 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 **2027-01-02 — WO-65 ES-16, any other SMS company (deployed 2027-01-02: backend v362, mint-tenant, mint-docs).**
 An owner connects a local gateway by pasting the example on its API page, sends a test, and picks the part of the answer that shows it worked. No migration, no new
-package or env. Left: mint-webpage's text and changelog. Never tried with a real company. `docs/marketing/EMAIL_SMS.md` §22.
+package or env. mint-webpage's text and changelog say so too. Never tried with a real company. `docs/marketing/EMAIL_SMS.md` §22.
 Next: ES-17.
 
 **2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country (deployed 2027-01-01: backend v361, mint-tenant, mint-docs).**

@@ -465,7 +465,7 @@ Decided while building:
 
 No migration, no new package, no new env. `webExtract/fetch.ts` now exports its public-address check.
 
-**Deployed 2027-01-02** (backend v362, mint-tenant, mint-docs). mint-webpage's text doesn't mention it yet.
+**Deployed 2027-01-02** (backend v362, mint-tenant, mint-docs). mint-webpage (`d3fcd65`, the same day) says so too: feature and changelog.
 
 - **Not checked**: a real SMS company or phone. Everything was tested against `own-sms-stub.mjs`, whose answers follow the API pages of several companies.
 - **Can't be connected**: companies that want messages encrypted, or that only take requests from a fixed IP address (Heroku has none).
