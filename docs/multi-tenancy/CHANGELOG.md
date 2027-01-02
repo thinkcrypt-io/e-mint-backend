@@ -2240,4 +2240,4 @@ Decisions D14–D17 (README).
   `marketing-email-campaign` (74), `marketing-email-design` (103), `marketing-email-saved` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48),
   `customer-reset` (32), `public` (42), `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13);
   `projects` has its 2 old failures. In Chrome: set-up, test, changing it and a second country; computer, phone, dark. Never a real SMS company or phone.
-- Not deployed.
+- Deployed the same day: backend v362, mint-tenant, mint-docs. mint-webpage's text waits.

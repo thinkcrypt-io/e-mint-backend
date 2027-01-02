@@ -3,7 +3,7 @@
 Status: **ES-01…ES-09 (SMS, WO-65) live since 2026-12-31. ES-10…ES-13 (email: the account, designs, the designer, campaigns) live since
 2027-01-01.** The user's go-ahead: "SMS first. Build the widget, set-up and SMS through BulkSMSBD; email shows as Coming". There is
 no switch any more: every project can choose email. **ES-14 (sign-up form, contacts API) live since 2027-01-01.** **ES-15
-(Twilio, more countries) live since 2027-01-01.** **ES-16 (any other SMS company) built 2027-01-02, not deployed.** Next: ES-17. What differs from
+(Twilio, more countries) live since 2027-01-01.** **ES-16 (any other SMS company) live since 2027-01-02.** Next: ES-17. What differs from
 the plan is in §15 to §22.
 Work orders ES-01…ES-20 are in §12. This plan widens the campaign part of
 `README.md` (MK-02, MK-12…MK-16, stores only) into a **Marketing widget any project can add** in the
@@ -214,7 +214,7 @@ Sizes: S small, M medium, L large. Each one ends with its guide, a smoke test ag
 | **Phase 3 — Growing** | | | |
 | ES-14 | Sign-up form (a website widget that fills Contacts) + public API for contacts | M | done, live 2027-01-01 (§20) |
 | ES-15 | Twilio, more countries in set-up, gateway by country, country rules, delivery reports, STOP replies | L | done, live 2027-01-01 (§21) |
-| ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | "Any gateway" built 2027-01-02, not deployed (§22); the three others wait until asked |
+| ES-16 | "Any gateway"; Infobip, Telnyx, MSG91 when asked | M | "Any gateway" done, live 2027-01-02 (§22); the three others wait until asked |
 | ES-17 | Repeats, send again to people who didn't open, two subjects tested | M | open |
 | ES-18 | Bounce and complaint webhooks (SES, Brevo, SendGrid, Mailgun, Resend) | M | open |
 | ES-19 | Stores: product and coupon blocks, orders and revenue per campaign and on the Dashboard, shopping rules in groups | M | open |
@@ -464,6 +464,8 @@ Decided while building:
 - Up to **five** in a project, each with its own currency and countries. Only people who can set Marketing up see the address and fields.
 
 No migration, no new package, no new env. `webExtract/fetch.ts` now exports its public-address check.
+
+**Deployed 2027-01-02** (backend v362, mint-tenant, mint-docs). mint-webpage's text doesn't mention it yet.
 
 - **Not checked**: a real SMS company or phone. Everything was tested against `own-sms-stub.mjs`, whose answers follow the API pages of several companies.
 - **Can't be connected**: companies that want messages encrypted, or that only take requests from a fixed IP address (Heroku has none).
