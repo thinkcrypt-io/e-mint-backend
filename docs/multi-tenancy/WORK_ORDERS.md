@@ -10,7 +10,7 @@ Update the **Status** column and `CHANGELOG.md` as each item lands.
 
 **2027-01-01 — WO-65 ES-15, Twilio and SMS to more than one country (deployed 2027-01-01: backend v361, mint-tenant, mint-docs).**
 Each country goes through its own gateway: Twilio, or BulkSMSBD for Bangladesh. Country rules (hours, links, how people stop), delivery reports, STOP answers, costs by currency. No migration,
-no new package. Left: mint-webpage's text and changelog.
+no new package. mint-webpage's text and changelog say so too.
 Never tried with a real Twilio account. `docs/marketing/EMAIL_SMS.md` §21. Next: ES-16.
 
 **2027-01-01 — WO-65 ES-14, a sign-up form for websites and the contacts API (deployed 2027-01-01: backend v360, mint-tenant, mint-docs).** Widgets → Sign-up form: a card, a line or a button on

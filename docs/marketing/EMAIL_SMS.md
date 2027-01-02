@@ -432,7 +432,7 @@ No migration, no new package, no new env needed. Old accounts read as Bangladesh
 indexes on the recipients change. Twilio is given this server's address from `PUBLIC_API_URL`, or without it the one the panel called. On live
 it isn't set, and the panel calls `https://api.mintapp.cloud`, straight to Heroku. Changing that address later means saving each Twilio account again.
 
-**Deployed 2027-01-01** (backend v361, mint-tenant, mint-docs). Left: mint-webpage's text and changelog.
+**Deployed 2027-01-01** (backend v361, mint-tenant, mint-docs). mint-webpage (`6998c20`, 2027-01-02) says so too: feature and changelog.
 
 - **Not checked**: a real Twilio account, a real phone, real delivery reports. Everything was tested against `twilio-stub.mjs`, written from Twilio's
   documentation.

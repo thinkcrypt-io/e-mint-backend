@@ -2226,4 +2226,4 @@ Decisions D14–D17 (README).
   `marketing-email-design` (103), `marketing-email-saved` (24), `widgets` (18), `widgets-setup` (70), `widgets-cart` (48), `customer-reset` (32), `public` (42),
   `mail` (26), `mail-designs` (24), `api-builder` (78), `project-keys` (26), `tenant-auth` (27), `org-1` (13); `projects` has its 2 old failures. In Chrome:
   set-up with both gateways, settings, writing, checking, report, dashboard; computer, phone, dark. Never a real gateway or phone.
-- Deployed the same day: backend v361, mint-tenant, mint-docs. Left: mint-webpage.
+- Deployed the same day: backend v361, mint-tenant, mint-docs; mint-webpage on 2027-01-02.
